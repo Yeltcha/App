@@ -6,12 +6,15 @@ export type EquipmentKind =
   | 'machine' | 'poulie' | 'barre' | 'halteres' | 'banc' | 'rack' | 'kettlebell' | 'autre'
 
 export type MuscleGroup =
-  | 'pectoraux' | 'dos' | 'epaules' | 'biceps' | 'triceps' | 'avant_bras'
-  | 'quadriceps' | 'ischios' | 'fessiers' | 'mollets' | 'abdominaux' | 'cardio' | 'corps_entier'
+  | 'pectoraux' | 'dos' | 'trapezes' | 'lombaires' | 'epaules' | 'biceps' | 'triceps' | 'avant_bras'
+  | 'quadriceps' | 'ischios' | 'fessiers' | 'adducteurs' | 'abducteurs' | 'mollets'
+  | 'abdominaux' | 'obliques' | 'cardio' | 'corps_entier'
 
 export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
   pectoraux: 'Pectoraux',
   dos: 'Dos',
+  trapezes: 'Trapèzes',
+  lombaires: 'Lombaires',
   epaules: 'Épaules',
   biceps: 'Biceps',
   triceps: 'Triceps',
@@ -19,11 +22,22 @@ export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
   quadriceps: 'Quadriceps',
   ischios: 'Ischio-jambiers',
   fessiers: 'Fessiers',
+  adducteurs: 'Adducteurs',
+  abducteurs: 'Abducteurs',
   mollets: 'Mollets',
   abdominaux: 'Abdominaux',
+  obliques: 'Obliques',
   cardio: 'Cardio',
   corps_entier: 'Corps entier',
 }
+
+/** Groupes musculaires par zone, pour les listes de choix */
+export const MUSCLE_ZONES: { label: string; muscles: MuscleGroup[] }[] = [
+  { label: 'Haut du corps', muscles: ['pectoraux', 'dos', 'trapezes', 'lombaires', 'epaules', 'biceps', 'triceps', 'avant_bras'] },
+  { label: 'Bas du corps', muscles: ['quadriceps', 'ischios', 'fessiers', 'adducteurs', 'abducteurs', 'mollets'] },
+  { label: 'Sangle abdominale', muscles: ['abdominaux', 'obliques'] },
+  { label: 'Autre', muscles: ['cardio', 'corps_entier'] },
+]
 
 export const EQUIPMENT_LABELS: Record<EquipmentKind, string> = {
   machine: 'Machine guidée',
