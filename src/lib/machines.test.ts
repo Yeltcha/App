@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { exerciseChoices, machinesFor, resolveMachine } from './machines'
-import type { Equipment, Exercise } from './types'
+import { MUSCLE_LABELS, MUSCLE_ZONES, type Equipment, type Exercise } from './types'
 
 const eq = (id: string, gym_id: string, brand: string | null): Equipment =>
   ({ id, gym_id, name: id, brand_id: brand ? `${gym_id}-${brand}` : null, brand, kind: 'machine', notes: null })
@@ -56,5 +56,13 @@ describe('exerciseChoices', () => {
     expect(choices.brands.map((g) => g.brand)).toEqual(['GYM80', 'Hammer Strength', 'technogym', 'Sans marque'])
     expect(choices.brands[0].items.map((i) => `${i.exercise.id}/${i.machine.id}`)).toEqual(['viking/viking-nord'])
     expect(choices.brands.flatMap((g) => g.items).some((i) => i.machine.gym_id !== 'nord')).toBe(false)
+  })
+})
+
+describe('MUSCLE_ZONES', () => {
+  it('range chaque groupe musculaire dans une seule zone', () => {
+    const all = MUSCLE_ZONES.flatMap((z) => z.muscles)
+    expect(new Set(all).size).toBe(all.length)
+    expect([...all].sort()).toEqual(Object.keys(MUSCLE_LABELS).sort())
   })
 })

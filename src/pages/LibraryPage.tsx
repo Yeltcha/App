@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase'
 import { byId, useEquipment, useExerciseEquipment, useExercises, useGymBrands, useGyms } from '../lib/queries'
 import { machinesFor, matchesExercise } from '../lib/machines'
 import {
-  EQUIPMENT_LABELS, MUSCLE_LABELS,
+  EQUIPMENT_LABELS, MUSCLE_LABELS, MUSCLE_ZONES,
   type Equipment, type EquipmentKind, type Exercise, type Gym, type GymBrand, type MuscleGroup,
 } from '../lib/types'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
@@ -145,7 +145,11 @@ function ExerciseForm({ exercise, onDone }: { exercise: Exercise | null; onDone:
       <div className="field">
         <label htmlFor="ex-muscle">Muscle principal</label>
         <select id="ex-muscle" name="muscle_group" defaultValue={exercise?.muscle_group ?? 'pectoraux'}>
-          {Object.entries(MUSCLE_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          {MUSCLE_ZONES.map((zone) => (
+            <optgroup key={zone.label} label={zone.label}>
+              {zone.muscles.map((m) => <option key={m} value={m}>{MUSCLE_LABELS[m]}</option>)}
+            </optgroup>
+          ))}
         </select>
       </div>
       <label className="check-row">
