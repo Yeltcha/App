@@ -25,6 +25,7 @@ import { restsAfter, sessionSupersets, slotLabel, splitSuperset } from '../lib/s
 import { formatRpe, percentOf1RM, RPE_VALUES, rirFor } from '../lib/rpe'
 import { SET_KIND_LABELS } from '../lib/setPlan'
 import { planDropSet, setLabels } from '../lib/dropSet'
+import { describeTempo, parseTempo } from '../lib/tempo'
 
 export default function ActiveSessionPage() {
   const { profile } = useAuth()
@@ -102,6 +103,8 @@ function SessionRunner({ session }: { session: Session }) {
   })
   const [reordering, setReordering] = useState(false)
   const [removing, setRemoving] = useState<{ position: number; name: string } | null>(null)
+  // Exercice dont on règle le tempo (position)
+  const [editingTempo, setEditingTempo] = useState<number | null>(null)
   const folded = useCollapsed(`praug:seance-repliee:${session.id}`, 'session')
 
   const exerciseIds = useMemo(
@@ -155,6 +158,7 @@ function SessionRunner({ session }: { session: Session }) {
       rest_sec: last.rest_sec,
       specialty: last.specialty,
       target_rpe: last.target_rpe,
+      tempo: last.tempo,
       set_kind: last.set_kind === 'top' ? 'backoff' : last.set_kind,
       superset_group: last.superset_group,
     })
@@ -188,6 +192,7 @@ function SessionRunner({ session }: { session: Session }) {
       exercise_position: chainEnd.exercise_position,
       specialty: chainEnd.specialty,
       superset_group: chainEnd.superset_group,
+      tempo: chainEnd.tempo,
       set_kind: 'drop',
       ...drop,
     })
@@ -233,6 +238,17 @@ function SessionRunner({ session }: { session: Session }) {
       : await supabase.from('session_exercise_notes').delete().eq('session_id', session.id).eq('exercise_position', position)
     if (error) setError(error.message)
     await queryClient.invalidateQueries({ queryKey: notesKey })
+  }
+
+  /** Tempo de l'exercice pour toute la séance (null : retiré). */
+  async function saveTempo(position: number, tempo: string | null) {
+    setEditingTempo(null)
+    queryClient.setQueryData<SessionSet[]>(setsKey, (old) => old?.map((s) => (s.exercise_position === position ? { ...s, tempo } : s)))
+    const { error } = await supabase.from('session_sets').update({ tempo }).eq('session_id', session.id).eq('exercise_position', position)
+    if (error) {
+      setError(error.message)
+      await sets.refetch()
+    }
   }
 
   async function addExercise(exercise: Exercise) {
@@ -375,6 +391,22 @@ function SessionRunner({ session }: { session: Session }) {
                 <span>{varied ? `cible de la série ${nextSet.set_number}` : 'cible'}, soit {formatRpe(rirFor(targetRpe))} rép. en réserve{targetPercent !== null ? ` · ${formatNumber(targetPercent)} % du 1RM` : ''}</span>
               </p>
             )}
+            {!cardio && editingTempo === position && (
+              <TempoEditor exerciseName={exercise?.name ?? 'l’exercice'} tempo={nextSet.tempo}
+                onSave={(tempo) => saveTempo(position, tempo)} onCancel={() => setEditingTempo(null)} />
+            )}
+            {!cardio && editingTempo !== position && nextSet.tempo && (
+              <div className="tempo-target">
+                <span className="tempo-target-value">Tempo {nextSet.tempo}</span>
+                <span className="tempo-target-text">{describeTempo(nextSet.tempo)}</span>
+                <span className="tempo-target-actions">
+                  <button type="button" className="link" onClick={() => setEditingTempo(position)}
+                    aria-label={`Modifier le tempo, ${exercise?.name ?? 'exercice'}`}>Modifier</button>
+                  <button type="button" className="link" onClick={() => saveTempo(position, null)}
+                    aria-label={`Retirer le tempo, ${exercise?.name ?? 'exercice'}`}>Retirer</button>
+                </span>
+              </div>
+            )}
             {!cardio && isBarbellExercise(exercise?.name) && <BarLoad weightKg={Number(nextSet.weight_kg)} />}
             <table className={withRpe ? 'sets-table with-rpe' : 'sets-table'}>
               <caption className="visually-hidden">Séries de {exercise?.name}</caption>
@@ -403,6 +435,10 @@ function SessionRunner({ session }: { session: Session }) {
             </table>
             <div className="set-actions">
               <button type="button" className="add-set" onClick={() => addSet(group)}>+ Ajouter une série</button>
+              {!cardio && !nextSet.tempo && editingTempo !== position && (
+                <button type="button" className="add-set" onClick={() => setEditingTempo(position)}
+                  aria-label={`Ajouter un tempo, ${exercise?.name ?? 'exercice'}`}>+ Tempo</button>
+              )}
             </div>
             <ExerciseNote key={`${position}:${notes.data?.get(position) ?? ''}`} exerciseName={exercise?.name ?? 'l’exercice'} position={position}
               note={notes.data?.get(position) ?? ''} onSave={(text) => saveNote(position, text)} />
@@ -634,6 +670,37 @@ function ExercisePicker({ gymId, onPick }: { gymId: string | null; onPick: (e: E
       </ul>
       {!available.isPending && list.length === 0 && <Empty>Aucun exercice ne correspond.</Empty>}
     </div>
+  )
+}
+
+/** Saisie du tempo d'un exercice pendant la séance. */
+function TempoEditor({ exerciseName, tempo, onSave, onCancel }: {
+  exerciseName: string; tempo: string | null; onSave: (tempo: string | null) => void; onCancel: () => void
+}) {
+  const [value, setValue] = useState(tempo ?? '')
+  const [invalid, setInvalid] = useState(false)
+  const parsed = parseTempo(value)
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (parsed === undefined) return setInvalid(true)
+    onSave(parsed)
+  }
+  return (
+    <form className="tempo-editor" onSubmit={onSubmit}>
+      <label className="tempo-editor-field">
+        <span>Tempo</span>
+        <input value={value} placeholder="3-1-X-0" autoFocus autoCapitalize="characters" autoComplete="off" spellCheck={false}
+          enterKeyHint="done" aria-label={`Tempo, ${exerciseName}`} aria-invalid={invalid || undefined} aria-describedby="tempo-editor-help"
+          onChange={(e) => { setValue(e.target.value); setInvalid(false) }} />
+      </label>
+      <button type="submit" className="primary">OK</button>
+      <button type="button" className="link" onClick={onCancel}>Annuler</button>
+      <span id="tempo-editor-help" className={invalid ? 'hint error' : 'hint'} role={invalid ? 'alert' : undefined}>
+        {invalid
+          ? 'Tempo invalide : 4 temps séparés par des tirets, par exemple 3-1-X-0.'
+          : parsed ? describeTempo(parsed) : 'Descente, pause en bas, montée, pause en haut (s). X = explosif. Vide : tempo libre.'}
+      </span>
+    </form>
   )
 }
 

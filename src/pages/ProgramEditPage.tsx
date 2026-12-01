@@ -7,6 +7,7 @@ import { SPECIALTY_LABELS, type Program, type Specialty, type Workout, type Work
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { plannedRpeLoad, referenceMaxes, type ReferenceMax } from '../lib/oneRepMax'
 import { formatRpe, RPE_VALUES, rirFor } from '../lib/rpe'
+import { describeTempo, parseTempo } from '../lib/tempo'
 import { formatShortDate } from '../lib/dates'
 import { exerciseChoices, machineLabel } from '../lib/machines'
 import { restsAfter, slotLabel, supersetSlots, type SupersetSlot } from '../lib/superset'
@@ -383,6 +384,7 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
         <span className="muted small">
           <span className={`specialty-tag ${item.specialty}`}>{SPECIALTY_LABELS[item.specialty]}</span>
           {summary}, {!restsAfter(slot) ? 'enchaîner sans repos' : `repos ${item.rest_sec} s${slot ? ' après le superset' : ''}`}
+          {item.tempo && <span className="tempo-chip" title={describeTempo(item.tempo)}>Tempo {item.tempo}</span>}
         </span>
         {machineText && <span className="muted small machine-line">{machineText}</span>}
         {varied && (
@@ -435,6 +437,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const [repMax, setRepMax] = useState(item?.rep_max != null ? String(item.rep_max) : '')
   const [rpe, setRpe] = useState(item?.target_rpe != null ? String(Number(item.target_rpe)) : '')
   const [weightText, setWeightText] = useState(decimalText(item?.target_weight_kg))
+  const [tempoText, setTempoText] = useState(item?.tempo ?? '')
   const [perSet, setPerSet] = useState(Boolean(item?.set_plan))
   const [rows, setRows] = useState<RowState[]>(() => (item?.set_plan ? plannedSets(item).map(toRow) : []))
   const [error, setError] = useState<string | null>(null)
@@ -496,6 +499,8 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
+    const tempo = cardio ? null : parseTempo(tempoText)
+    if (tempo === undefined) return setError('Tempo invalide : 4 temps séparés par des tirets, par exemple 3-1-X-0.')
     let plan: PlannedSet[] | null = null
     let first: PlannedSet
     if (perSet) {
@@ -524,6 +529,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       rest_sec: Number(f.get('rest')),
       notes: String(f.get('notes')).trim() || null,
       notes_visible: f.get('notes_visible') === 'on',
+      tempo,
     }
     const { error } = item
       ? await supabase.from('workout_exercises').update(values).eq('id', item.id)
@@ -632,6 +638,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
           <RpeTable reps={perSet ? undefined : Number(repMin)} rpe={perSet ? undefined : targetRpe} oneRepMaxKg={max?.kg} />
         </details>
       )}
+      {!cardio && <TempoField value={tempoText} onChange={setTempoText} />}
       <div className="field">
         <label htmlFor="pf-notes">Consignes (facultatif)</label>
         <input id="pf-notes" name="notes" defaultValue={item?.notes ?? ''} />
@@ -644,6 +651,23 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       {error && <p role="alert" className="error">{error}</p>}
       <button type="submit" className="primary">Enregistrer</button>
     </form>
+  )
+}
+
+/** Tempo facultatif de l'exercice, avec sa lecture en clair. */
+function TempoField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const parsed = parseTempo(value)
+  return (
+    <div className="field">
+      <label htmlFor="pf-tempo">Tempo (facultatif)</label>
+      <input id="pf-tempo" name="tempo" value={value} placeholder="3-1-X-0" autoCapitalize="characters" autoComplete="off"
+        spellCheck={false} onChange={(e) => onChange(e.target.value)} aria-describedby="pf-tempo-help" />
+      <span id="pf-tempo-help" className="hint">
+        {parsed
+          ? describeTempo(parsed).replace(/^./, (c) => c.toUpperCase()) + '.'
+          : 'Descente, pause en bas, montée, pause en haut, en secondes. X = montée explosive. Vide : tempo libre.'}
+      </span>
+    </div>
   )
 }
 
