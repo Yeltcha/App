@@ -1,4 +1,4 @@
-import { MUSCLE_LABELS, type Equipment, type Exercise } from './types'
+import { MUSCLE_LABELS, MUSCLE_ZONES, type Equipment, type Exercise, type MuscleGroup } from './types'
 
 export interface Link { exercise_id: string; equipment_id: string }
 
@@ -8,6 +8,24 @@ export const machineLabel = (eq: Pick<Equipment, 'name' | 'brand'>) => `${eq.nam
 /** Recherche d'un exercice par nom ou par muscle (requête déjà en minuscules). */
 export const matchesExercise = (e: Pick<Exercise, 'name' | 'muscle_group'>, query: string) =>
   !query || e.name.toLocaleLowerCase('fr').includes(query) || MUSCLE_LABELS[e.muscle_group].toLocaleLowerCase('fr').includes(query)
+
+/** Exercices rangés par muscle principal, dans l'ordre des zones du corps (haut, bas, abdos, autre), puis par nom. */
+export function groupByMuscle<T extends Pick<Exercise, 'name' | 'muscle_group'>>(exercises: T[]): { muscle: MuscleGroup; exercises: T[] }[] {
+  const order = MUSCLE_ZONES.flatMap((z) => z.muscles)
+  const groups = new Map<MuscleGroup, T[]>()
+  for (const e of exercises) {
+    const list = groups.get(e.muscle_group)
+    if (list) list.push(e)
+    else groups.set(e.muscle_group, [e])
+  }
+  const rank = (m: MuscleGroup) => {
+    const i = order.indexOf(m)
+    return i === -1 ? order.length : i
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => rank(a) - rank(b))
+    .map(([muscle, list]) => ({ muscle, exercises: [...list].sort((a, b) => a.name.localeCompare(b.name, 'fr')) }))
+}
 
 const same = (a: string | null | undefined, b: string | null | undefined) =>
   Boolean(a && b && a.trim().toLocaleLowerCase('fr') === b.trim().toLocaleLowerCase('fr'))

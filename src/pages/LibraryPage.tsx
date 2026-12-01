@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { byId, useEquipment, useExerciseEquipment, useExercises, useGymBrands, useGyms } from '../lib/queries'
-import { machinesFor, matchesExercise } from '../lib/machines'
+import { groupByMuscle, machinesFor, matchesExercise } from '../lib/machines'
 import {
   EQUIPMENT_LABELS, MUSCLE_LABELS, MUSCLE_ZONES,
   type Equipment, type EquipmentKind, type Exercise, type Gym, type GymBrand, type MuscleGroup,
@@ -45,16 +45,38 @@ function ExercisesSection() {
   const [deleting, setDeleting] = useState<Exercise | null>(null)
   const [error, setError] = useState<unknown>(null)
   const [filter, setFilter] = useState('')
+  const [muscle, setMuscle] = useState<MuscleGroup | ''>('')
+  const [byMuscle, setByMuscle] = useState(false)
   const queryClient = useQueryClient()
 
   const q = filter.trim().toLocaleLowerCase('fr')
-  const list = (exercises.data ?? []).filter((e) => matchesExercise(e, q))
+  const all = exercises.data ?? []
+  const list = all.filter((e) => matchesExercise(e, q) && (!muscle || e.muscle_group === muscle))
+  // On ne propose que les muscles qui ont au moins un exercice
+  const present = new Set(all.map((e) => e.muscle_group))
+  const zones = MUSCLE_ZONES.map((z) => ({ ...z, muscles: z.muscles.filter((m) => present.has(m)) })).filter((z) => z.muscles.length > 0)
 
   async function remove(ex: Exercise) {
     setDeleting(null)
     const { error } = await supabase.from('exercises').delete().eq('id', ex.id)
     if (error) return setError(friendlyError(error.message))
     await queryClient.invalidateQueries()
+  }
+
+  function card(ex: Exercise) {
+    return (
+      <li key={ex.id} className="card row between wrap">
+        <span className="item-text">
+          <strong>{ex.name}</strong>
+          <span className="muted small">{MUSCLE_LABELS[ex.muscle_group]}{ex.requires_equipment ? ', machine requise' : ''}</span>
+          <MachineList machines={machinesFor(ex.id, equipment.data ?? [], links.data ?? [])} gymName={(id) => gyms.get(id)?.name ?? ''} />
+        </span>
+        <span className="row">
+          <button type="button" onClick={() => setEditing(ex)}>Modifier</button>
+          <button type="button" className="danger-link" onClick={() => setDeleting(ex)}>Supprimer</button>
+        </span>
+      </li>
+    )
   }
 
   return (
@@ -66,24 +88,44 @@ function ExercisesSection() {
         </search>
         <button type="button" className="primary" onClick={() => setEditing('new')}>+ Nouvel exercice</button>
       </div>
+      {all.length > 0 && (
+        <div className="lib-filters">
+          <div className="field">
+            <label htmlFor="lib-muscle">Muscle</label>
+            <select id="lib-muscle" value={muscle} onChange={(e) => setMuscle(e.target.value as MuscleGroup | '')}>
+              <option value="">Tous les muscles</option>
+              {zones.map((zone) => (
+                <optgroup key={zone.label} label={zone.label}>
+                  {zone.muscles.map((m) => <option key={m} value={m}>{MUSCLE_LABELS[m]}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </div>
+          <div className="lib-sort">
+            <span className="lib-sort-label" id="lib-sort-label">Trier par</span>
+            <div className="segmented" role="group" aria-labelledby="lib-sort-label">
+              <button type="button" aria-pressed={!byMuscle} onClick={() => setByMuscle(false)}>Nom</button>
+              <button type="button" aria-pressed={byMuscle} onClick={() => setByMuscle(true)}>Muscle</button>
+            </div>
+          </div>
+        </div>
+      )}
       <ErrorMessage error={error} />
       {exercises.isPending && <Loading />}
       {exercises.data?.length === 0 && <Empty>La bibliothèque est vide. Ajoute ton premier exercice.</Empty>}
-      <ul className="plain-list stack">
-        {list.map((ex) => (
-          <li key={ex.id} className="card row between wrap">
-            <span className="item-text">
-              <strong>{ex.name}</strong>
-              <span className="muted small">{MUSCLE_LABELS[ex.muscle_group]}{ex.requires_equipment ? ', machine requise' : ''}</span>
-              <MachineList machines={machinesFor(ex.id, equipment.data ?? [], links.data ?? [])} gymName={(id) => gyms.get(id)?.name ?? ''} />
-            </span>
-            <span className="row">
-              <button type="button" onClick={() => setEditing(ex)}>Modifier</button>
-              <button type="button" className="danger-link" onClick={() => setDeleting(ex)}>Supprimer</button>
-            </span>
-          </li>
-        ))}
-      </ul>
+      {all.length > 0 && list.length === 0 && <Empty>Aucun exercice ne correspond.</Empty>}
+      {byMuscle ? (
+        groupByMuscle(list).map((g) => (
+          <section key={g.muscle} className="stack-sm" aria-labelledby={`muscle-${g.muscle}`}>
+            <h2 className="muscle-heading" id={`muscle-${g.muscle}`}>
+              {MUSCLE_LABELS[g.muscle]} <span className="muted">· {g.exercises.length}</span>
+            </h2>
+            <ul className="plain-list stack">{g.exercises.map(card)}</ul>
+          </section>
+        ))
+      ) : (
+        <ul className="plain-list stack">{list.map(card)}</ul>
+      )}
       <Dialog open={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'Nouvel exercice' : 'Modifier l’exercice'} lightDismiss={false}>
         {editing !== null && <ExerciseForm exercise={editing === 'new' ? null : editing} onDone={() => setEditing(null)} />}
       </Dialog>

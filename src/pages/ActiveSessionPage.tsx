@@ -24,7 +24,7 @@ import { readRestEnd, writeRestEnd } from '../lib/restStorage'
 import { restsAfter, sessionSupersets, slotLabel, splitSuperset } from '../lib/superset'
 import { formatRpe, percentOf1RM, RPE_VALUES, rirFor } from '../lib/rpe'
 import { SET_KIND_LABELS } from '../lib/setPlan'
-import { dropAnchor, planDropSet, setLabels } from '../lib/dropSet'
+import { planDropSet, setLabels } from '../lib/dropSet'
 
 export default function ActiveSessionPage() {
   const { profile } = useAuth()
@@ -168,9 +168,7 @@ function SessionRunner({ session }: { session: Session }) {
     await sets.refetch()
   }
 
-  async function addDropSet(group: SessionSet[]) {
-    const anchor = dropAnchor(group)
-    if (!anchor) return
+  async function addDropSet(group: SessionSet[], anchor: SessionSet) {
     const { renumber, chainEnd, drop } = planDropSet(group, anchor)
     // On enchaîne tout de suite : pas de repos avant le drop
     setRestEndsAt(null)
@@ -338,7 +336,6 @@ function SessionRunner({ session }: { session: Session }) {
         const planned = planByExercise.get(group[0].exercise_id)
         const showNotes = planned?.notes_visible ?? true
         const labels = setLabels(group)
-        const anchor = dropAnchor(group)
         const supersetClass = slot ? ` in-superset${slot.order === 1 ? ' superset-first' : ''}${slot.order === slot.size ? ' superset-last' : ''}` : ''
         return (
           <section key={position} className={`card exercise-block${supersetClass}${collapsed ? ' collapsed' : ''}`} aria-labelledby={headingId}>
@@ -392,9 +389,11 @@ function SessionRunner({ session }: { session: Session }) {
                 </tr>
               </thead>
               <tbody>
-                {group.map((set) => (
+                {group.map((set, i) => (
                   <SetRow key={set.id} set={set} exerciseName={exercise?.name ?? ''} cardio={cardio} withRpe={withRpe} showTarget={varied}
                     label={labels.get(set.id)!}
+                    // Le « + » est sur la dernière ligne de chaque série (après ses drops éventuels)
+                    onAddDrop={!cardio && group[i + 1]?.set_kind !== 'drop' ? () => addDropSet(group, set) : undefined}
                     before={set.set_kind === 'drop' ? undefined : prev?.sets[labels.get(set.id)!.number - 1]}
                     onUpdate={(patch) => updateSet(set.id, patch)}
                     onToggle={() => toggleDone(set)}
@@ -404,11 +403,6 @@ function SessionRunner({ session }: { session: Session }) {
             </table>
             <div className="set-actions">
               <button type="button" className="add-set" onClick={() => addSet(group)}>+ Ajouter une série</button>
-              {!cardio && anchor && (
-                <button type="button" className="add-set" onClick={() => addDropSet(group)}>
-                  + Drop set après la série {labels.get(anchor.id)!.number}
-                </button>
-              )}
             </div>
             <ExerciseNote key={`${position}:${notes.data?.get(position) ?? ''}`} exerciseName={exercise?.name ?? 'l’exercice'} position={position}
               note={notes.data?.get(position) ?? ''} onSave={(text) => saveNote(position, text)} />
@@ -515,11 +509,13 @@ interface SetRowProps {
   onUpdate: (patch: Partial<SessionSet>) => void
   onToggle: () => void
   onRemove: () => void
+  /** Ajoute un drop set juste après cette série (absent : pas de bouton) */
+  onAddDrop?: () => void
 }
 
 const KIND_SHORT: Record<SessionSet['set_kind'], string> = { normal: '', warmup: 'Éch.', top: 'Top', backoff: 'B-off', drop: '' }
 
-function SetRow({ set, exerciseName, cardio, withRpe, showTarget, label: shown, before, onUpdate, onToggle, onRemove }: SetRowProps) {
+function SetRow({ set, exerciseName, cardio, withRpe, showTarget, label: shown, before, onUpdate, onToggle, onRemove, onAddDrop }: SetRowProps) {
   // État local pour que la case réagisse immédiatement, avant la réponse du serveur
   const [done, setDone] = useState(set.done)
   const [syncedDone, setSyncedDone] = useState(set.done)
@@ -551,7 +547,16 @@ function SetRow({ set, exerciseName, cardio, withRpe, showTarget, label: shown, 
   return (
     <tr className={[done && 'done', shown.drop && 'drop-row'].filter(Boolean).join(' ') || undefined}>
       <th scope="row">
-        {shown.drop ? <span className="drop-label" title="Drop set : enchaîné sans repos, charge réduite"><span aria-hidden="true">↳ </span>Drop</span> : shown.number}
+        <span className="set-num">
+          {shown.drop ? <span className="drop-label" title="Drop set : enchaîné sans repos, charge réduite"><span aria-hidden="true">↳ </span>Drop</span> : shown.number}
+          {onAddDrop && (
+            <button type="button" className="drop-add" onClick={onAddDrop}
+              aria-label={`Ajouter un drop set à la série ${shown.number}, ${exerciseName}`}
+              title="Ajouter un drop set">
+              <span aria-hidden="true">+</span>
+            </button>
+          )}
+        </span>
         {showTarget && !shown.drop && (
           <span className="set-target">
             {KIND_SHORT[set.set_kind] && <span title={SET_KIND_LABELS[set.set_kind]}>{KIND_SHORT[set.set_kind]}</span>}
