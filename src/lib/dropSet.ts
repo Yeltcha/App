@@ -7,8 +7,6 @@ interface DropSetSource {
   weight_kg: number | string
   reps: number
   rest_sec: number
-  done: boolean
-  completed_at: string | null
 }
 
 /** Part de la charge retirée à chaque drop set. */
@@ -36,21 +34,6 @@ export function setLabels<T extends { id: string; set_kind: string }>(group: T[]
     }
   }
   return labels
-}
-
-/**
- * Série à laquelle on accroche le prochain drop set : la dernière série cochée
- * (le drop se fait juste après), sinon la prochaine série à faire. On renvoie
- * la série « mère » (pas un drop).
- */
-export function dropAnchor<T extends DropSetSource>(group: T[]): T | undefined {
-  const done = group.filter((s) => s.done && s.completed_at)
-    .sort((a, b) => Date.parse(b.completed_at!) - Date.parse(a.completed_at!))[0]
-  const start = done ?? group.find((s) => !s.done) ?? group.at(-1)
-  if (!start) return undefined
-  let index = group.indexOf(start)
-  while (index > 0 && group[index].set_kind === 'drop') index -= 1
-  return group[index]
 }
 
 export interface DropSetChange<T> {

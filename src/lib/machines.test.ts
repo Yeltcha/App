@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exerciseChoices, machinesFor, resolveMachine } from './machines'
+import { exerciseChoices, groupByMuscle, machinesFor, resolveMachine } from './machines'
 import { MUSCLE_LABELS, MUSCLE_ZONES, type Equipment, type Exercise } from './types'
 
 const eq = (id: string, gym_id: string, brand: string | null): Equipment =>
@@ -64,5 +64,19 @@ describe('MUSCLE_ZONES', () => {
     const all = MUSCLE_ZONES.flatMap((z) => z.muscles)
     expect(new Set(all).size).toBe(all.length)
     expect([...all].sort()).toEqual(Object.keys(MUSCLE_LABELS).sort())
+  })
+})
+
+describe('groupByMuscle', () => {
+  it('range par zone du corps puis par nom', () => {
+    const groups = groupByMuscle([
+      { name: 'Squat', muscle_group: 'quadriceps' as const },
+      { name: 'Développé couché', muscle_group: 'pectoraux' as const },
+      { name: 'Crunch', muscle_group: 'abdominaux' as const },
+      { name: 'Écarté', muscle_group: 'pectoraux' as const },
+      { name: 'Butterfly', muscle_group: 'pectoraux' as const },
+    ])
+    expect(groups.map((g) => g.muscle)).toEqual(['pectoraux', 'quadriceps', 'abdominaux'])
+    expect(groups[0].exercises.map((e) => e.name)).toEqual(['Butterfly', 'Développé couché', 'Écarté'])
   })
 })
