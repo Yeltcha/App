@@ -12,6 +12,7 @@ import { sessionSupersets, slotLabel } from '../lib/superset'
 import { groupByExercise } from '../lib/sessionSets'
 import { machineLabel } from '../lib/machines'
 import { ConfirmDialog } from '../components/Dialog'
+import { describeTempo } from '../lib/tempo'
 import { ErrorMessage, Loading } from '../components/Feedback'
 
 export default function SessionDetailPage() {
@@ -73,11 +74,13 @@ export default function SessionDetailPage() {
         const slot = supersets.get(pos)
         const ex = exercises.get(group[0].exercise_id)
         const eq = group[0].equipment_id ? equipment.get(group[0].equipment_id) : undefined
+        const tempo = group.find((s) => s.tempo)?.tempo
         const best = Math.max(...group.map((s) => estimate1RM(Number(s.weight_kg), s.reps) ?? 0))
         return (
           <section key={pos} className="card" aria-labelledby={`d-${pos}`}>
             <h2 id={`d-${pos}`}>{slot && <span className="superset-tag" title={`Superset ${slot.letter}`}>{slotLabel(slot)}</span>}{ex?.name}</h2>
             {eq && <p className="muted small">{machineLabel(eq)}</p>}
+            {tempo && <p className="muted small" title={describeTempo(tempo)}><span className="tempo-chip">Tempo {tempo}</span></p>}
             <ol className="set-summary">
               {group.map((s) => (
                 <li key={s.id}>

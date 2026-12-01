@@ -133,6 +133,17 @@ do $$ begin
           where exercise_id = '30000000-0000-0000-0000-000000000001') = 1, 'exercice descendu en deuxième place';
   assert (select exercise_position from public.session_exercise_notes) = 1, 'le commentaire suit son exercice';
 end $$;
+-- Tempo facultatif : l'athlète le modifie ou le retire sur sa séance, format contrôlé
+update public.session_sets set tempo = '3-1-X-0' where session_id = '60000000-0000-0000-0000-000000000001' and exercise_position = 0;
+do $$ begin
+  assert (select count(*) from public.session_sets where tempo = '3-1-X-0') = 2, 'tempo réglé sur les séries de l''exercice';
+  begin
+    update public.session_sets set tempo = 'lent' where session_id = '60000000-0000-0000-0000-000000000001';
+    raise exception 'un tempo mal écrit aurait dû être refusé';
+  exception when check_violation then null;
+  end;
+end $$;
+update public.session_sets set tempo = null where session_id = '60000000-0000-0000-0000-000000000001';
 
 -- Une seule séance en cours
 insert into public.sessions (name) values ('En cours');

@@ -149,6 +149,8 @@ export interface WorkoutExercise {
   superset_with_previous: boolean
   /** L'athlète voit les consignes pendant la séance */
   notes_visible: boolean
+  /** Tempo facultatif, « 3-1-X-0 » (voir lib/tempo) */
+  tempo: string | null
 }
 
 export interface Session {
@@ -175,6 +177,8 @@ export interface SessionSet {
   /** RPE ressenti par l'athlète */
   rpe: number | null
   target_rpe: number | null
+  /** Tempo à suivre, « 3-1-X-0 » ; null = libre */
+  tempo: string | null
   specialty: Specialty | null
   set_kind: SetKind
   /** Superset : même numéro pour les exercices enchaînés ; null = exercice seul */
