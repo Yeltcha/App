@@ -78,7 +78,7 @@ export async function startSession({ athleteId, gymId, workout }: StartOptions):
         rest_sec: p.rest_sec,
         specialty: p.specialty,
         target_rpe: p.specialty === 'cardio' ? null : planned.target_rpe,
-        tempo: p.specialty === 'cardio' ? null : p.tempo,
+        tempo: p.specialty === 'cardio' ? null : planned.tempo ?? null,
         set_kind: planned.kind,
         superset_group: slots[index]?.group ?? null,
       })),

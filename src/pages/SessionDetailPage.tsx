@@ -74,7 +74,9 @@ export default function SessionDetailPage() {
         const slot = supersets.get(pos)
         const ex = exercises.get(group[0].exercise_id)
         const eq = group[0].equipment_id ? equipment.get(group[0].equipment_id) : undefined
-        const tempo = group.find((s) => s.tempo)?.tempo
+        // Même tempo partout : affiché une fois sur l'exercice, sinon série par série
+        const sameTempo = group.every((s) => s.tempo === group[0].tempo)
+        const tempo = sameTempo ? group[0].tempo : null
         const best = Math.max(...group.map((s) => estimate1RM(Number(s.weight_kg), s.reps) ?? 0))
         return (
           <section key={pos} className="card" aria-labelledby={`d-${pos}`}>
@@ -86,6 +88,7 @@ export default function SessionDetailPage() {
                 <li key={s.id}>
                   {s.set_kind !== 'normal' && <span className="set-kind">{SET_KIND_LABELS[s.set_kind]}</span>}
                   {formatKg(Number(s.weight_kg))} × {s.reps}{s.specialty === 'cardio' ? ' min' : ''}
+                  {!sameTempo && s.tempo && <span className="set-rpe" title={describeTempo(s.tempo)}> · tempo {s.tempo}</span>}
                   {s.rpe !== null && <span className="set-rpe"> · RPE {formatRpe(Number(s.rpe))}{s.target_rpe !== null ? ` (cible ${formatRpe(Number(s.target_rpe))})` : ''}</span>}
                 </li>
               ))}

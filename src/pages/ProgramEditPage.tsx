@@ -384,7 +384,7 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
         <span className="muted small">
           <span className={`specialty-tag ${item.specialty}`}>{SPECIALTY_LABELS[item.specialty]}</span>
           {summary}, {!restsAfter(slot) ? 'enchaîner sans repos' : `repos ${item.rest_sec} s${slot ? ' après le superset' : ''}`}
-          {item.tempo && <span className="tempo-chip" title={describeTempo(item.tempo)}>Tempo {item.tempo}</span>}
+          {!varied && item.tempo && <span className="tempo-chip" title={describeTempo(item.tempo)}>Tempo {item.tempo}</span>}
         </span>
         {machineText && <span className="muted small machine-line">{machineText}</span>}
         {varied && (
@@ -393,6 +393,7 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
               <li key={i} className={set.kind}>
                 {set.kind !== 'normal' && <span className="set-kind">{SET_KIND_LABELS[set.kind]}</span>}
                 {describeSet(set, item.specialty, plannedSetLoad(set, item.specialty, max))}
+                {set.tempo && <span className="tempo-chip" title={describeTempo(set.tempo)}>Tempo {set.tempo}</span>}
               </li>
             ))}
           </ol>
@@ -410,11 +411,11 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
 
 const SPECIALTIES: Specialty[] = ['force', 'bodybuilding', 'cardio']
 
-interface RowState { kind: SetKind; repMin: string; repMax: string; rpe: string; weight: string }
+interface RowState { kind: SetKind; repMin: string; repMax: string; rpe: string; weight: string; tempo: string }
 
 const toRow = (s: PlannedSet): RowState => ({
   kind: s.kind, repMin: String(s.rep_min), repMax: s.rep_max == null ? '' : String(s.rep_max),
-  rpe: s.target_rpe == null ? '' : String(s.target_rpe), weight: decimalText(s.target_weight_kg),
+  rpe: s.target_rpe == null ? '' : String(s.target_rpe), weight: decimalText(s.target_weight_kg), tempo: s.tempo ?? '',
 })
 
 function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
@@ -454,7 +455,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const current = item && !choiceKeys.has(choice) ? allExercises.find((x) => x.id === item.exercise_id) : undefined
   const currentMachine = current && item?.equipment_id ? equipment.data?.find((eq) => eq.id === item.equipment_id) : undefined
 
-  const commonRow = (): RowState => ({ kind: 'normal', repMin, repMax, rpe, weight: weightText })
+  const commonRow = (): RowState => ({ kind: 'normal', repMin, repMax, rpe, weight: weightText, tempo: tempoText })
 
   function resize(list: RowState[], count: number): RowState[] {
     if (!(count >= 1 && count <= 20)) return list
@@ -482,6 +483,10 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
     setRows(ramped.map(({ target_rpe, ...r }) => ({ ...r, rpe: target_rpe === null ? '' : String(target_rpe) })))
   }
 
+  function sameTempo() {
+    setRows((list) => list.map((r) => ({ ...r, tempo: list[0]?.tempo ?? '' })))
+  }
+
   function topAndBackoff() {
     setRows((list) => list.map((r, i) => ({ ...r, kind: i === 0 ? 'top' : 'backoff' })))
   }
@@ -493,14 +498,14 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
     if (maxReps !== null && !(maxReps >= min && maxReps <= 100)) return `Série ${index + 1} : le maximum de répétitions doit être supérieur au minimum.`
     const weight = !cardio && r.weight.trim() ? parseDecimal(r.weight) : null
     if (!cardio && r.weight.trim() && weight === null) return `Série ${index + 1} : charge invalide.`
-    return { kind: r.kind, rep_min: min, rep_max: maxReps, target_rpe: !cardio && r.rpe ? Number(r.rpe) : null, target_weight_kg: weight }
+    const tempo = cardio ? null : parseTempo(r.tempo)
+    if (tempo === undefined) return `Série ${index + 1} : tempo invalide (4 temps séparés par des tirets, par exemple 3-1-X-0).`
+    return { kind: r.kind, rep_min: min, rep_max: maxReps, target_rpe: !cardio && r.rpe ? Number(r.rpe) : null, target_weight_kg: weight, tempo }
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
-    const tempo = cardio ? null : parseTempo(tempoText)
-    if (tempo === undefined) return setError('Tempo invalide : 4 temps séparés par des tirets, par exemple 3-1-X-0.')
     let plan: PlannedSet[] | null = null
     let first: PlannedSet
     if (perSet) {
@@ -512,7 +517,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       first = plan.find((p) => p.kind !== 'warmup') ?? plan[0]
     } else {
       const parsed = parseRow(commonRow(), 0)
-      if (typeof parsed === 'string') return setError(parsed.replace('Série 1 : ', ''))
+      if (typeof parsed === 'string') return setError(parsed.replace(/^Série 1 : (.)/, (_, c: string) => c.toUpperCase()))
       first = parsed
     }
     const values = {
@@ -529,7 +534,8 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       rest_sec: Number(f.get('rest')),
       notes: String(f.get('notes')).trim() || null,
       notes_visible: f.get('notes_visible') === 'on',
-      tempo,
+      // Tempo commun : celui de la première série de travail (affichages résumés)
+      tempo: first.tempo ?? null,
     }
     const { error } = item
       ? await supabase.from('workout_exercises').update(values).eq('id', item.id)
@@ -604,7 +610,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       </label>
       {perSet ? (
         <SetPlanEditor rows={rows} cardio={cardio} specialty={specialty} max={max} assigned={assigned}
-          onPatch={patchRow} onRamp={rampUp} onTopBackoff={topAndBackoff} />
+          onPatch={patchRow} onRamp={rampUp} onTopBackoff={topAndBackoff} onSameTempo={sameTempo} />
       ) : !cardio && (
         <>
           <div className="field">
@@ -638,7 +644,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
           <RpeTable reps={perSet ? undefined : Number(repMin)} rpe={perSet ? undefined : targetRpe} oneRepMaxKg={max?.kg} />
         </details>
       )}
-      {!cardio && <TempoField value={tempoText} onChange={setTempoText} />}
+      {!cardio && !perSet && <TempoField value={tempoText} onChange={setTempoText} />}
       <div className="field">
         <label htmlFor="pf-notes">Consignes (facultatif)</label>
         <input id="pf-notes" name="notes" defaultValue={item?.notes ?? ''} />
@@ -671,9 +677,9 @@ function TempoField({ value, onChange }: { value: string; onChange: (v: string) 
   )
 }
 
-function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp, onTopBackoff }: {
+function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp, onTopBackoff, onSameTempo }: {
   rows: RowState[]; cardio: boolean; specialty: Specialty; max: ReferenceMax | undefined; assigned: boolean
-  onPatch: (index: number, patch: Partial<RowState>) => void; onRamp: () => void; onTopBackoff: () => void
+  onPatch: (index: number, patch: Partial<RowState>) => void; onRamp: () => void; onTopBackoff: () => void; onSameTempo: () => void
 }) {
   const usesRpe = rows.some((r) => r.rpe && !r.weight.trim())
   return (
@@ -683,6 +689,7 @@ function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp
         <div className="row wrap">
           <button type="button" onClick={onRamp}>Montée en RPE (+0,5)</button>
           <button type="button" onClick={onTopBackoff}>Top set + back-off</button>
+          <button type="button" onClick={onSameTempo} disabled={!rows[0]?.tempo.trim()}>Tempo de la série 1 partout</button>
         </div>
       )}
       <ol className="plain-list set-plan-list">
@@ -727,6 +734,14 @@ function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp
                       <input type="text" inputMode="decimal" value={r.weight} aria-label={`Charge, série ${n}`}
                         onChange={(e) => onPatch(i, { weight: e.target.value })} />
                     </label>
+                    <label className="set-plan-tempo">
+                      <span>Tempo</span>
+                      <input value={r.tempo} placeholder="3-1-X-0" aria-label={`Tempo (facultatif), série ${n}`}
+                        autoCapitalize="characters" autoComplete="off" spellCheck={false}
+                        aria-invalid={parseTempo(r.tempo) === undefined || undefined}
+                        onChange={(e) => onPatch(i, { tempo: e.target.value })} />
+                      {parseTempo(r.tempo) && <span className="set-plan-tempo-text">{describeTempo(parseTempo(r.tempo)!)}</span>}
+                    </label>
                   </>
                 )}
               </div>
@@ -737,6 +752,7 @@ function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp
       {!cardio && (
         <p className="hint">
           kg vide : charge calculée au RPE depuis le 1RM, sinon la dernière charge de l’athlète.
+          {' '}Tempo (facultatif) : descente, pause en bas, montée, pause en haut, en secondes, X = explosif.
           {usesRpe && !assigned && ' Programme non attribué : le calcul se fera avec le 1RM de l’athlète au démarrage.'}
           {usesRpe && assigned && !max && ' Aucun 1RM connu pour cet exercice.'}
         </p>

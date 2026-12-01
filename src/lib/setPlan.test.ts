@@ -8,7 +8,7 @@ describe('plannedSets', () => {
   it('sans plan, répète la même série', () => {
     const sets = plannedSets(base)
     expect(sets).toHaveLength(3)
-    expect(sets[2]).toEqual({ kind: 'normal', rep_min: 5, rep_max: null, target_rpe: 8, target_weight_kg: null })
+    expect(sets[2]).toEqual({ kind: 'normal', rep_min: 5, rep_max: null, target_rpe: 8, target_weight_kg: null, tempo: null })
   })
   it('avec un plan, reprend chaque série', () => {
     const sets = plannedSets({ ...base, set_plan: [
@@ -17,6 +17,15 @@ describe('plannedSets', () => {
     ] })
     expect(sets.map((s) => s.kind)).toEqual(['top', 'backoff'])
     expect(sets[1].rep_max).toBe(6)
+  })
+  it('garde le tempo de chaque série, sinon celui de l’exercice (anciens plans)', () => {
+    const sets = plannedSets({ ...base, tempo: '3-1-X-0', set_plan: [
+      { kind: 'top', rep_min: 1, rep_max: null, target_rpe: 9, target_weight_kg: null, tempo: '4-1-1-0' },
+      { kind: 'backoff', rep_min: 5, rep_max: null, target_rpe: 7, target_weight_kg: null, tempo: null },
+      { kind: 'backoff', rep_min: 5, rep_max: null, target_rpe: 7, target_weight_kg: null },
+    ] })
+    expect(sets.map((s) => s.tempo)).toEqual(['4-1-1-0', null, '3-1-X-0'])
+    expect(plannedSets({ ...base, tempo: '2-0-2-0' })[0].tempo).toBe('2-0-2-0')
   })
 })
 
