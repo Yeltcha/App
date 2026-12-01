@@ -32,3 +32,9 @@ export function describeTempo(tempo: string): string {
     pause(top, 'en haut'),
   ].join(' · ')
 }
+
+/** Écriture courte pour les petites cases : « 31X0 » (les tirets restent si un temps dépasse 9 s). */
+export function compactTempo(tempo: string): string {
+  const phases = tempo.split('-')
+  return phases.every((p) => p.length === 1) ? phases.join('') : tempo
+}

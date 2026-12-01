@@ -23,10 +23,12 @@ export interface PlannedSet {
   rep_max: number | null
   target_rpe: number | null
   target_weight_kg: number | null
+  /** Tempo de la série, « 3-1-X-0 » ; absent des anciens plans */
+  tempo?: string | null
 }
 
 type PlanSource = Pick<WorkoutExercise,
-  'target_sets' | 'rep_min' | 'rep_max' | 'target_rpe' | 'target_weight_kg' | 'set_plan'>
+  'target_sets' | 'rep_min' | 'rep_max' | 'target_rpe' | 'target_weight_kg' | 'set_plan'> & Partial<Pick<WorkoutExercise, 'tempo'>>
 
 /** Les séries d'un exercice programmé : le plan série par série, sinon des séries identiques. */
 export function plannedSets(item: PlanSource): PlannedSet[] {
@@ -37,6 +39,8 @@ export function plannedSets(item: PlanSource): PlannedSet[] {
       rep_max: s.rep_max == null ? null : Number(s.rep_max),
       target_rpe: s.target_rpe == null ? null : Number(s.target_rpe),
       target_weight_kg: s.target_weight_kg == null ? null : Number(s.target_weight_kg),
+      // Plans enregistrés avant le tempo par série : on reprend celui de l'exercice
+      tempo: s.tempo !== undefined ? s.tempo : item.tempo ?? null,
     }))
   }
   return Array.from({ length: item.target_sets }, () => ({
@@ -45,6 +49,7 @@ export function plannedSets(item: PlanSource): PlannedSet[] {
     rep_max: item.rep_max,
     target_rpe: item.target_rpe == null ? null : Number(item.target_rpe),
     target_weight_kg: item.target_weight_kg == null ? null : Number(item.target_weight_kg),
+    tempo: item.tempo ?? null,
   }))
 }
 

@@ -25,7 +25,7 @@ import { restsAfter, sessionSupersets, slotLabel, splitSuperset } from '../lib/s
 import { formatRpe, percentOf1RM, RPE_VALUES, rirFor } from '../lib/rpe'
 import { SET_KIND_LABELS } from '../lib/setPlan'
 import { planDropSet, setLabels } from '../lib/dropSet'
-import { describeTempo, parseTempo } from '../lib/tempo'
+import { compactTempo, describeTempo, parseTempo } from '../lib/tempo'
 
 export default function ActiveSessionPage() {
   const { profile } = useAuth()
@@ -240,11 +240,15 @@ function SessionRunner({ session }: { session: Session }) {
     await queryClient.invalidateQueries({ queryKey: notesKey })
   }
 
-  /** Tempo de l'exercice pour toute la séance (null : retiré). */
-  async function saveTempo(position: number, tempo: string | null) {
+  /**
+   * Tempo de la série `from` et, sauf `onlyThis`, des séries suivantes pas encore faites
+   * (les séries faites gardent le tempo réellement suivi). null : retiré.
+   */
+  async function saveTempo(group: SessionSet[], from: SessionSet, tempo: string | null, onlyThis = false) {
     setEditingTempo(null)
-    queryClient.setQueryData<SessionSet[]>(setsKey, (old) => old?.map((s) => (s.exercise_position === position ? { ...s, tempo } : s)))
-    const { error } = await supabase.from('session_sets').update({ tempo }).eq('session_id', session.id).eq('exercise_position', position)
+    const ids = new Set([from.id, ...(onlyThis ? [] : tempoTargets(group, from).map((s) => s.id))])
+    queryClient.setQueryData<SessionSet[]>(setsKey, (old) => old?.map((s) => (ids.has(s.id) ? { ...s, tempo } : s)))
+    const { error } = await supabase.from('session_sets').update({ tempo }).in('id', [...ids])
     if (error) {
       setError(error.message)
       await sets.refetch()
@@ -342,7 +346,8 @@ function SessionRunner({ session }: { session: Session }) {
         const withRpe = specialty === 'force' || group.some((s) => s.target_rpe !== null)
         // Cible de la prochaine série à faire (elle peut changer d'une série à l'autre)
         const targetRpe = nextSet.target_rpe !== null ? Number(nextSet.target_rpe) : null
-        const varied = group.some((s) => s.set_kind !== 'normal' || Number(s.target_rpe) !== Number(group[0].target_rpe))
+        const tempoVaried = group.some((s) => s.tempo !== group[0].tempo)
+        const varied = tempoVaried || group.some((s) => s.set_kind !== 'normal' || Number(s.target_rpe) !== Number(group[0].target_rpe))
         const targetPercent = targetRpe !== null ? percentOf1RM(nextSet.reps, targetRpe) : null
         const slot = supersets.get(position)
         const nextInSuperset = slot && slot.order < slot.size ? groups[index + 1] : undefined
@@ -392,17 +397,18 @@ function SessionRunner({ session }: { session: Session }) {
               </p>
             )}
             {!cardio && editingTempo === position && (
-              <TempoEditor exerciseName={exercise?.name ?? 'l’exercice'} tempo={nextSet.tempo}
-                onSave={(tempo) => saveTempo(position, tempo)} onCancel={() => setEditingTempo(null)} />
+              <TempoEditor exerciseName={exercise?.name ?? 'l’exercice'} tempo={nextSet.tempo} setNumber={labels.get(nextSet.id)!.number}
+                hasFollowing={tempoTargets(group, nextSet).length > 0}
+                onSave={(tempo, onlyThis) => saveTempo(group, nextSet, tempo, onlyThis)} onCancel={() => setEditingTempo(null)} />
             )}
             {!cardio && editingTempo !== position && nextSet.tempo && (
               <div className="tempo-target">
                 <span className="tempo-target-value">Tempo {nextSet.tempo}</span>
-                <span className="tempo-target-text">{describeTempo(nextSet.tempo)}</span>
+                <span className="tempo-target-text">{tempoVaried ? `Série ${labels.get(nextSet.id)!.number} : ` : ''}{describeTempo(nextSet.tempo)}</span>
                 <span className="tempo-target-actions">
                   <button type="button" className="link" onClick={() => setEditingTempo(position)}
                     aria-label={`Modifier le tempo, ${exercise?.name ?? 'exercice'}`}>Modifier</button>
-                  <button type="button" className="link" onClick={() => saveTempo(position, null)}
+                  <button type="button" className="link" onClick={() => saveTempo(group, nextSet, null)}
                     aria-label={`Retirer le tempo, ${exercise?.name ?? 'exercice'}`}>Retirer</button>
                 </span>
               </div>
@@ -422,7 +428,7 @@ function SessionRunner({ session }: { session: Session }) {
               </thead>
               <tbody>
                 {group.map((set, i) => (
-                  <SetRow key={set.id} set={set} exerciseName={exercise?.name ?? ''} cardio={cardio} withRpe={withRpe} showTarget={varied}
+                  <SetRow key={set.id} set={set} exerciseName={exercise?.name ?? ''} cardio={cardio} withRpe={withRpe} showTarget={varied} showTempo={tempoVaried}
                     label={labels.get(set.id)!}
                     // Le « + » est sur la dernière ligne de chaque série (après ses drops éventuels)
                     onAddDrop={!cardio && group[i + 1]?.set_kind !== 'drop' ? () => addDropSet(group, set) : undefined}
@@ -547,11 +553,13 @@ interface SetRowProps {
   onRemove: () => void
   /** Ajoute un drop set juste après cette série (absent : pas de bouton) */
   onAddDrop?: () => void
+  /** Le tempo change d'une série à l'autre : on l'affiche sur chaque ligne */
+  showTempo?: boolean
 }
 
 const KIND_SHORT: Record<SessionSet['set_kind'], string> = { normal: '', warmup: 'Éch.', top: 'Top', backoff: 'B-off', drop: '' }
 
-function SetRow({ set, exerciseName, cardio, withRpe, showTarget, label: shown, before, onUpdate, onToggle, onRemove, onAddDrop }: SetRowProps) {
+function SetRow({ set, exerciseName, cardio, withRpe, showTarget, label: shown, before, onUpdate, onToggle, onRemove, onAddDrop, showTempo }: SetRowProps) {
   // État local pour que la case réagisse immédiatement, avant la réponse du serveur
   const [done, setDone] = useState(set.done)
   const [syncedDone, setSyncedDone] = useState(set.done)
@@ -597,6 +605,7 @@ function SetRow({ set, exerciseName, cardio, withRpe, showTarget, label: shown, 
           <span className="set-target">
             {KIND_SHORT[set.set_kind] && <span title={SET_KIND_LABELS[set.set_kind]}>{KIND_SHORT[set.set_kind]}</span>}
             {set.target_rpe !== null && <span>@{formatRpe(Number(set.target_rpe))}</span>}
+            {showTempo && set.tempo && <span title={`Tempo : ${describeTempo(set.tempo)}`}>{compactTempo(set.tempo)}</span>}
           </span>
         )}
       </th>
@@ -673,17 +682,26 @@ function ExercisePicker({ gymId, onPick }: { gymId: string | null; onPick: (e: E
   )
 }
 
+/** Séries pas encore faites qui suivent `from` dans l'exercice. */
+function tempoTargets(group: SessionSet[], from: SessionSet): SessionSet[] {
+  return group.filter((s) => !s.done && s.set_number > from.set_number)
+}
+
 /** Saisie du tempo d'un exercice pendant la séance. */
-function TempoEditor({ exerciseName, tempo, onSave, onCancel }: {
-  exerciseName: string; tempo: string | null; onSave: (tempo: string | null) => void; onCancel: () => void
+function TempoEditor({ exerciseName, tempo, setNumber, hasFollowing, onSave, onCancel }: {
+  exerciseName: string; tempo: string | null; setNumber: number
+  /** D'autres séries restent à faire après celle-ci */
+  hasFollowing: boolean
+  onSave: (tempo: string | null, onlyThis: boolean) => void; onCancel: () => void
 }) {
   const [value, setValue] = useState(tempo ?? '')
   const [invalid, setInvalid] = useState(false)
+  const [onlyThis, setOnlyThis] = useState(false)
   const parsed = parseTempo(value)
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (parsed === undefined) return setInvalid(true)
-    onSave(parsed)
+    onSave(parsed, onlyThis)
   }
   return (
     <form className="tempo-editor" onSubmit={onSubmit}>
@@ -695,6 +713,12 @@ function TempoEditor({ exerciseName, tempo, onSave, onCancel }: {
       </label>
       <button type="submit" className="primary">OK</button>
       <button type="button" className="link" onClick={onCancel}>Annuler</button>
+      {hasFollowing && (
+        <label className="check-row tempo-editor-scope">
+          <input type="checkbox" checked={onlyThis} onChange={(e) => setOnlyThis(e.target.checked)} />
+          Seulement pour la série {setNumber} (sinon aussi les suivantes)
+        </label>
+      )}
       <span id="tempo-editor-help" className={invalid ? 'hint error' : 'hint'} role={invalid ? 'alert' : undefined}>
         {invalid
           ? 'Tempo invalide : 4 temps séparés par des tirets, par exemple 3-1-X-0.'
