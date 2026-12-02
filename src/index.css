@@ -916,7 +916,7 @@ progress { inline-size: 100%; accent-color: var(--cuivre); }
 .rpe-table td.picked { background: var(--degrade); color: var(--sur-cuivre); font-weight: 700; border-radius: 8px; }
 .rpe-table .rpe-kg { display: block; font-size: 0.7rem; font-weight: 600; }
 /* Avec la colonne RPE, les chiffres rétrécissent un peu pour tenir sur un téléphone */
-.sets-table.with-rpe input[type='text'] { font-size: var(--step-1); }
+.sets-table input[type='text'] { font-size: var(--step-1); }
 
 /* ==========================================================================
    Réglage série par série
