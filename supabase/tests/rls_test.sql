@@ -250,6 +250,65 @@ do $$ begin
   end;
 end $$;
 
+-- ----- Programmation par blocs (toujours l'autonome) -----
+insert into public.program_blocks (id, program_id, name, goal, weeks, sessions_per_week, position) values
+  ('70000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000003', 'Force', 'force', 1, 1, 1),
+  ('70000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000003', 'Hypertrophie', 'hypertrophie', 2, 2, 0);
+insert into public.workouts (id, program_id, block_id, week, position, name) values
+  ('50000000-0000-0000-0000-000000000014', '40000000-0000-0000-0000-000000000003', '70000000-0000-0000-0000-000000000001', 2, 1, 'H S2 B'),
+  ('50000000-0000-0000-0000-000000000011', '40000000-0000-0000-0000-000000000003', '70000000-0000-0000-0000-000000000001', 1, 0, 'H S1 A'),
+  ('50000000-0000-0000-0000-000000000013', '40000000-0000-0000-0000-000000000003', '70000000-0000-0000-0000-000000000001', 2, 0, 'H S2 A'),
+  ('50000000-0000-0000-0000-000000000012', '40000000-0000-0000-0000-000000000003', '70000000-0000-0000-0000-000000000001', 1, 1, 'H S1 B'),
+  ('50000000-0000-0000-0000-000000000015', '40000000-0000-0000-0000-000000000003', '70000000-0000-0000-0000-000000000002', 1, 0, 'F S1 A');
+do $$ begin
+  assert (select name from public.next_workout()) = 'Full body', 'les séances hors bloc passent avant les blocs';
+  insert into public.sessions (workout_id, name, started_at, ended_at)
+  values ('50000000-0000-0000-0000-000000000009', 'Full body', now() - interval '6 days', now() - interval '6 days' + interval '1 hour');
+  assert (select name from public.next_workout()) = 'H S1 A', 'puis le premier bloc, semaine 1, séance 1';
+  insert into public.sessions (workout_id, name, started_at, ended_at)
+  values ('50000000-0000-0000-0000-000000000012', 'H S1 B', now() - interval '5 days', now() - interval '5 days' + interval '1 hour');
+  assert (select name from public.next_workout()) = 'H S2 A', 'semaine 2 après la semaine 1';
+  insert into public.sessions (workout_id, name, started_at, ended_at)
+  values ('50000000-0000-0000-0000-000000000014', 'H S2 B', now() - interval '4 days', now() - interval '4 days' + interval '1 hour');
+  assert (select name from public.next_workout()) = 'F S1 A', 'puis le bloc suivant';
+  insert into public.sessions (workout_id, name, started_at, ended_at)
+  values ('50000000-0000-0000-0000-000000000015', 'F S1 A', now() - interval '3 days', now() - interval '3 days' + interval '1 hour');
+  assert (select count(*) from public.next_workout()) = 0, 'programmation par blocs terminée : pas de retour au début';
+  begin
+    insert into public.workouts (program_id, block_id, week, position, name)
+    values ('40000000-0000-0000-0000-000000000003', '70000000-0000-0000-0000-000000000001', null, 0, 'Sans semaine');
+    assert false, 'une séance de bloc a une semaine';
+  exception when check_violation then null;
+  end;
+  delete from public.program_blocks where id = '70000000-0000-0000-0000-000000000002';
+  assert (select count(*) from public.workouts where id = '50000000-0000-0000-0000-000000000015') = 0, 'supprimer un bloc supprime ses séances';
+end $$;
+
+-- Coach 2 : ni lecture ni écriture sur les blocs des autres ; ses blocs à lui
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
+do $$ declare n int; begin
+  assert (select count(*) from public.program_blocks) = 0, 'coach ne voit pas les blocs des autres';
+  update public.program_blocks set name = 'Piraté' where id = '70000000-0000-0000-0000-000000000001';
+  get diagnostics n = row_count;
+  assert n = 0, 'coach ne modifie pas les blocs des autres';
+  insert into public.program_blocks (id, program_id, name) values ('70000000-0000-0000-0000-000000000003', '40000000-0000-0000-0000-000000000002', 'Bloc A2');
+  begin
+    -- Bloc d'un autre programme : refusé par la base
+    insert into public.workouts (program_id, block_id, week, name) values ('40000000-0000-0000-0000-000000000002', '70000000-0000-0000-0000-000000000001', 1, 'Mauvais bloc');
+    assert false, 'le bloc doit être du même programme';
+  exception when foreign_key_violation or insufficient_privilege then null;
+  end;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+do $$ begin
+  assert (select count(*) from public.program_blocks) = 1, 'athlète 2 voit les blocs de son programme';
+  begin
+    insert into public.program_blocks (program_id, name) values ('40000000-0000-0000-0000-000000000002', 'Moi aussi');
+    assert false, 'un athlète non autonome ne crée pas de bloc';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
 -- ----- Admin et coach de l'athlète 1 -----
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 do $$ begin

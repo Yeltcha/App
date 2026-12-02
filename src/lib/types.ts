@@ -143,7 +143,27 @@ export interface Program {
   athlete_id: string | null
   created_by: string | null
   is_active: boolean
+  /** Date de début facultative (programmation par blocs) */
+  start_date: string | null
   updated_at: string
+}
+
+export type BlockGoal =
+  | 'hypertrophie' | 'force' | 'puissance' | 'endurance' | 'affutage' | 'decharge' | 'preparation' | 'technique' | 'autre'
+
+/** Bloc (mésocycle) d'un programme */
+export interface ProgramBlock {
+  id: string
+  program_id: string
+  name: string
+  goal: BlockGoal
+  /** Durée en semaines */
+  weeks: number
+  /** Séances prévues par semaine (colonnes de la grille) */
+  sessions_per_week: number
+  position: number
+  notes: string | null
+  created_at: string
 }
 
 export interface Workout {
@@ -155,6 +175,11 @@ export interface Workout {
   notes: string | null
   /** Séance bonus : hors du cycle, jamais suggérée comme prochaine séance */
   is_bonus: boolean
+  /** Bloc de la séance ; null = cycle classique hors bloc */
+  block_id: string | null
+  /** Semaine dans le bloc (1 à N) ; null hors bloc */
+  week: number | null
+  created_at: string
 }
 
 export interface WorkoutExercise {

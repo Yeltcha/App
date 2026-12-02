@@ -1211,3 +1211,194 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
 /* Programme : renommer une séance sur place */
 .rename-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .rename-form input { flex: 1 1 12rem; min-inline-size: 0; font-weight: 600; }
+
+/* ==========================================================================
+   Espace coach sur ordinateur : menu latéral
+   ========================================================================== */
+.tab-label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (min-width: 64rem) {
+  .shell.coach { --sidebar: 14.5rem; }
+  .shell.coach .tab-bar {
+    inset-block: 5.25rem auto;
+    inset-inline: 1rem auto;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.2rem;
+    inline-size: calc(var(--sidebar) - 2rem);
+    max-inline-size: none;
+    margin: 0;
+    padding: 0.6rem;
+    border-radius: var(--r-tuile);
+  }
+  .shell.coach .tab-bar a {
+    display: flex;
+    justify-content: flex-start;
+    gap: 0.75rem;
+    padding-inline: 0.9rem;
+    border-radius: var(--r-champ);
+    font-weight: 500;
+  }
+  .shell.coach .tab-bar a[aria-current='page'] { background: var(--verre-fort); }
+  .shell.coach .tab-bar a[aria-current='page']::after { inset-block: 50% auto; inset-inline-end: 0.8rem; translate: 0 -50%; }
+  .shell.coach .tab-label { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; }
+  .shell.coach .page {
+    max-inline-size: calc(64rem + var(--sidebar));
+    padding-inline-start: calc(var(--sidebar) + 1rem);
+    padding-block-end: 4rem;
+  }
+  /* La programmation par blocs prend toute la largeur */
+  .shell.coach .page:has(> .planner) { max-inline-size: none; padding-inline-end: 1.5rem; }
+}
+/* Athlète autonome sur ordinateur : la grille prend aussi de la place */
+@media (min-width: 64rem) {
+  .shell:not(.coach) .page:has(> .planner) { max-inline-size: 90rem; }
+}
+
+/* ==========================================================================
+   Programmation par blocs
+   ========================================================================== */
+.planner { display: flex; flex-direction: column; gap: 1.25rem; }
+.planner-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem 2rem; }
+.planner-head-actions { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem; }
+.planner-head-actions .field { inline-size: 12rem; }
+.small-title { font-size: var(--step-1); }
+
+/* Couleur d'objectif des blocs : un liseré, jamais une surface pleine (le cuivre reste à l'action) */
+.goal-hypertrophie { --goal: #d08a5c; }
+.goal-force { --goal: #d9645a; }
+.goal-puissance { --goal: #d8b04f; }
+.goal-endurance { --goal: #55aaa6; }
+.goal-affutage { --goal: #a48ad6; }
+.goal-decharge { --goal: #8c97a6; }
+.goal-preparation { --goal: #74b26f; }
+.goal-technique { --goal: #6795d8; }
+.goal-autre { --goal: #9a948f; }
+
+/* Frise : un bloc par segment, largeur proportionnelle à sa durée */
+.timeline { display: flex; gap: 0.4rem; margin: 0; padding: 0; list-style: none; overflow-x: auto; padding-block-end: 0.25rem; }
+.timeline-item { flex-basis: 0; min-inline-size: 8.5rem; }
+.timeline-item button {
+  display: grid;
+  justify-items: start;
+  justify-content: stretch;
+  align-content: center;
+  gap: 0.15rem;
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0.6rem 0.9rem 0.65rem;
+  border-radius: var(--r-champ);
+  border-block-start: 4px solid var(--goal);
+  text-align: start;
+}
+.timeline-item button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--goal) 16%, transparent);
+  border-color: color-mix(in srgb, var(--goal) 60%, transparent);
+  border-block-start-color: var(--goal);
+}
+.timeline-name { font-weight: 600; }
+.timeline-meta { font-size: 0.78rem; color: var(--texte-2); font-weight: 400; }
+.timeline-add { flex: none; display: flex; }
+.timeline-add button { block-size: 100%; border-radius: var(--r-champ); border-style: dashed; }
+
+.loose-strip { display: grid; gap: 0.4rem; }
+.loose-list { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.loose-list .plan-card { inline-size: 14rem; }
+
+.planner-body { display: grid; gap: 1.25rem; align-items: start; }
+@media (min-width: 64rem) {
+  .planner-body { grid-template-columns: minmax(0, 1fr) 26rem; }
+  .planner-panel { position: sticky; inset-block-start: 5rem; max-block-size: calc(100dvh - 6rem); overflow-y: auto; }
+}
+@media (min-width: 100rem) { .planner-body { grid-template-columns: minmax(0, 1fr) 30rem; } }
+
+.block-board { display: grid; gap: 0.9rem; min-inline-size: 0; }
+.block-toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 0.75rem 1.5rem; }
+.goal-chip {
+  display: inline-block;
+  margin-inline-end: 0.6rem;
+  padding: 0.05rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--goal) 70%, transparent);
+  border-radius: 999px;
+  color: var(--goal);
+  font-weight: 600;
+}
+.block-notes { max-inline-size: 60ch; white-space: pre-line; color: var(--texte-2); font-size: var(--step--1); }
+.block-tag { margin-inline-start: 0.6rem; font-size: 0.78rem; font-weight: 500; color: var(--texte-2); }
+
+/* Grille semaines × séances */
+.grid-scroll { overflow-x: auto; border-radius: var(--r-ligne); }
+.week-grid { inline-size: 100%; min-inline-size: calc(8rem + var(--cols) * 11rem); border-collapse: separate; border-spacing: 0.4rem; margin: -0.4rem; table-layout: fixed; }
+.week-grid th, .week-grid td { vertical-align: top; text-align: start; }
+.week-grid thead th { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texte-2); padding-inline: 0.25rem; }
+.week-grid thead th:first-child { inline-size: 8rem; }
+.week-grid tbody th { display: grid; gap: 0.1rem; padding: 0.6rem 0.25rem; font-weight: 400; }
+.week-label { font-weight: 600; }
+.week-actions { display: flex; flex-wrap: wrap; gap: 0.15rem 0.75rem; margin-block-start: 0.25rem; font-size: var(--step--1); }
+.week-actions button { min-block-size: 1.75rem; }
+.week-grid td { block-size: 6.5rem; padding: 0; border-radius: var(--r-ligne); background: rgb(255 255 255 / 0.025); outline: 1px dashed rgb(255 255 255 / 0.07); outline-offset: -1px; }
+.week-grid td.drop-target { outline: 2px dashed var(--cuivre); background: rgb(232 129 58 / 0.08); }
+.plan-cell-add {
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: 6.5rem;
+  border: 0;
+  border-radius: var(--r-ligne);
+  background: transparent;
+  box-shadow: none;
+  color: var(--texte-2);
+  font-size: var(--step-2);
+  font-weight: 300;
+  opacity: 0.5;
+}
+.plan-cell-add:hover:not(:disabled), .plan-cell-add:focus-visible { opacity: 1; background: var(--verre); color: var(--texte); }
+
+.plan-card {
+  block-size: 100%;
+  min-block-size: 6.5rem;
+  border: 1px solid var(--bord);
+  border-inline-start: 3px solid var(--goal, var(--bord));
+  border-radius: var(--r-ligne);
+  background: linear-gradient(180deg, var(--verre-haut), var(--verre));
+  box-shadow: var(--reflet);
+  cursor: grab;
+  transition: border-color 140ms ease-out, background-color 140ms ease-out;
+}
+.plan-card:hover { background: var(--verre-fort); }
+.plan-card:active { cursor: grabbing; }
+.plan-card:focus-visible { outline: 2px solid var(--cuivre-clair); outline-offset: 2px; }
+.plan-card[aria-pressed='true'] { border-color: rgb(232 129 58 / 0.7); background: rgb(232 129 58 / 0.12); }
+.plan-card.done { opacity: 0.72; }
+.plan-card-main { display: grid; align-content: start; gap: 0.2rem; padding: 0.6rem 0.75rem 0.7rem; }
+.plan-card-name { font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+.plan-card-meta { font-size: 0.78rem; color: var(--texte-2); }
+.plan-card-list { font-size: 0.78rem; color: var(--texte-2); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.plan-card-state { justify-self: start; margin-block-start: 0.2rem; font-size: 0.72rem; font-weight: 600; color: var(--texte-2); }
+.plan-card-state::before { content: '✓ '; }
+.plan-card-state.next { color: var(--cuivre-clair); }
+.plan-card-state.next::before { content: '● '; }
+
+.planner-panel h2 { font-size: var(--step-2); }
+.block-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.75rem; margin: 0; }
+.block-facts dt { font-size: var(--step--1); color: var(--texte-2); }
+.block-facts dd { margin: 0; font-size: var(--step-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.panel-move { border-block-start: 1px solid var(--line); padding-block-start: 0.75rem; }
+.panel-move summary { cursor: pointer; font-weight: 500; min-block-size: var(--target-size); }
+.panel-move > .stack { margin-block-start: 0.75rem; }
+
+/* Démarrage : autres semaines repliées */
+.other-weeks summary { cursor: pointer; color: var(--texte-2); min-block-size: var(--target-size); }
+.other-weeks > ul { margin-block-start: 0.5rem; }
+.workout-choice-index { padding-inline: 0.2rem; font-size: 0.85rem; }
+
+@media (forced-colors: active) {
+  .timeline-item button, .plan-card { border-color: CanvasText; }
+  .plan-card[aria-pressed='true'], .timeline-item button[aria-pressed='true'] { outline: 2px solid Highlight; }
+}

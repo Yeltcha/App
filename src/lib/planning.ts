@@ -1,0 +1,89 @@
+import { useQuery } from '@tanstack/react-query'
+import { supabase, unwrap } from './supabase'
+import { copiedExercises, NO_PROGRESSION, sortBlocks, sortWorkouts, type Progression } from './blocks'
+import type { Program, ProgramBlock, Workout, WorkoutExercise } from './types'
+
+export type WorkoutWithExercises = Workout & { exercises: WorkoutExercise[] }
+
+export interface ProgramData {
+  program: Program
+  /** Blocs dans l'ordre */
+  blocks: ProgramBlock[]
+  /** Séances dans l'ordre du parcours, exercices triés */
+  workouts: WorkoutWithExercises[]
+}
+
+/** Programme complet : réglages, blocs, séances et exercices. */
+export function useProgramData(id: string | undefined) {
+  return useQuery({
+    queryKey: ['program', id],
+    enabled: Boolean(id),
+    queryFn: async (): Promise<ProgramData> => {
+      const [program, blocks, workouts] = await Promise.all([
+        supabase.from('programs').select('*').eq('id', id!).single(),
+        supabase.from('program_blocks').select('*').eq('program_id', id!),
+        supabase.from('workouts').select('*, exercises:workout_exercises(*)').eq('program_id', id!).order('position'),
+      ])
+      const sortedBlocks = sortBlocks(unwrap(blocks) as ProgramBlock[])
+      const list = unwrap(workouts) as WorkoutWithExercises[]
+      for (const w of list) w.exercises.sort((a, b) => a.position - b.position)
+      return { program: unwrap(program) as Program, blocks: sortedBlocks, workouts: sortWorkouts(list, sortedBlocks) }
+    },
+  })
+}
+
+/** Où placer une séance : programme, bloc, semaine et place (null = hors bloc) */
+export interface Slot {
+  program_id: string
+  block_id: string | null
+  week: number | null
+  position: number
+}
+
+/** Copie une séance et ses exercices à une autre place, avec une progression éventuelle. Renvoie l'erreur éventuelle. */
+export async function copyWorkout(w: WorkoutWithExercises, slot: Slot, step: Progression = NO_PROGRESSION, times = 1): Promise<string | null> {
+  const { data, error } = await supabase.from('workouts').insert({
+    ...slot, name: w.name, gym_id: w.gym_id, notes: w.notes, is_bonus: w.is_bonus,
+  }).select('id').single()
+  if (error) return error.message
+  if (w.exercises.length) {
+    const { error: ee } = await supabase.from('workout_exercises').insert(copiedExercises(w.exercises, (data as { id: string }).id, step, times))
+    if (ee) return ee.message
+  }
+  return null
+}
+
+/** Copie un bloc (réglages et séances) dans un programme, à la position donnée. */
+export async function copyBlock(block: ProgramBlock, workouts: WorkoutWithExercises[], programId: string, position: number, name = block.name): Promise<string | null> {
+  const { data, error } = await supabase.from('program_blocks').insert({
+    program_id: programId, name, goal: block.goal, weeks: block.weeks, sessions_per_week: block.sessions_per_week,
+    notes: block.notes, position,
+  }).select('id').single()
+  if (error) return error.message
+  const id = (data as { id: string }).id
+  for (const w of workouts.filter((x) => x.block_id === block.id)) {
+    const err = await copyWorkout(w, { program_id: programId, block_id: id, week: w.week, position: w.position })
+    if (err) return err
+  }
+  return null
+}
+
+/** Recopie tout le contenu d'un programme (blocs et séances) dans un autre. */
+export async function copyProgramContent(toId: string, blocks: ProgramBlock[], workouts: WorkoutWithExercises[]): Promise<string | null> {
+  for (const w of workouts.filter((x) => !x.block_id)) {
+    const err = await copyWorkout(w, { program_id: toId, block_id: null, week: null, position: w.position })
+    if (err) return err
+  }
+  for (const b of blocks) {
+    const err = await copyBlock(b, workouts, toId, b.position)
+    if (err) return err
+  }
+  return null
+}
+
+/** Décale d'un cran les blocs à partir d'une position, pour en insérer un. */
+export async function shiftBlocks(blocks: ProgramBlock[], from: number): Promise<string | null> {
+  const results = await Promise.all(blocks.filter((b) => b.position >= from)
+    .map((b) => supabase.from('program_blocks').update({ position: b.position + 1 }).eq('id', b.id)))
+  return results.find((r) => r.error)?.error?.message ?? null
+}
