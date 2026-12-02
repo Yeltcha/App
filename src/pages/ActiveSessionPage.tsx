@@ -342,8 +342,6 @@ function SessionRunner({ session }: { session: Session }) {
         const headingId = `ex-${position}`
         const specialty = group[0].specialty
         const cardio = specialty === 'cardio'
-        // RPE : cible et ressenti sur les exercices de force (ou dès qu'un RPE cible est fixé)
-        const withRpe = specialty === 'force' || group.some((s) => s.target_rpe !== null)
         // Cible de la prochaine série à faire (elle peut changer d'une série à l'autre)
         const targetRpe = nextSet.target_rpe !== null ? Number(nextSet.target_rpe) : null
         const tempoVaried = group.some((s) => s.tempo !== group[0].tempo)
@@ -414,21 +412,22 @@ function SessionRunner({ session }: { session: Session }) {
               </div>
             )}
             {!cardio && isBarbellExercise(exercise?.name) && <BarLoad weightKg={Number(nextSet.weight_kg)} />}
-            <table className={withRpe ? 'sets-table with-rpe' : 'sets-table'}>
+            <table className="sets-table">
               <caption className="visually-hidden">Séries de {exercise?.name}</caption>
               <thead>
                 <tr>
                   <th scope="col">Série</th>
                   <th scope="col">kg</th>
                   <th scope="col">{cardio ? 'Min' : 'Reps'}</th>
-                  {withRpe && <th scope="col"><abbr title="RPE ressenti">RPE</abbr></th>}
+                  {/* RPE ressenti : facultatif, proposé sur tous les exercices */}
+                  <th scope="col"><abbr title="RPE ressenti (facultatif)">RPE</abbr></th>
                   <th scope="col">Faite</th>
                   <th scope="col"><span className="visually-hidden">Supprimer</span></th>
                 </tr>
               </thead>
               <tbody>
                 {group.map((set, i) => (
-                  <SetRow key={set.id} set={set} exerciseName={exercise?.name ?? ''} cardio={cardio} withRpe={withRpe} showTarget={varied} showTempo={tempoVaried}
+                  <SetRow key={set.id} set={set} exerciseName={exercise?.name ?? ''} cardio={cardio} showTarget={varied} showTempo={tempoVaried}
                     label={labels.get(set.id)!}
                     // Le « + » est sur la dernière ligne de chaque série (après ses drops éventuels)
                     onAddDrop={!cardio && group[i + 1]?.set_kind !== 'drop' ? () => addDropSet(group, set) : undefined}
@@ -541,7 +540,6 @@ interface SetRowProps {
   exerciseName: string
   cardio: boolean
   /** Affiche la saisie du RPE ressenti */
-  withRpe: boolean
   /** Les séries diffèrent : on affiche le type et le RPE cible de chacune */
   showTarget: boolean
   /** Numéro affiché ; un drop set porte le numéro de sa série */
@@ -559,7 +557,7 @@ interface SetRowProps {
 
 const KIND_SHORT: Record<SessionSet['set_kind'], string> = { normal: '', warmup: 'Éch.', top: 'Top', backoff: 'B-off', drop: '' }
 
-function SetRow({ set, exerciseName, cardio, withRpe, showTarget, label: shown, before, onUpdate, onToggle, onRemove, onAddDrop, showTempo }: SetRowProps) {
+function SetRow({ set, exerciseName, cardio, showTarget, label: shown, before, onUpdate, onToggle, onRemove, onAddDrop, showTempo }: SetRowProps) {
   // État local pour que la case réagisse immédiatement, avant la réponse du serveur
   const [done, setDone] = useState(set.done)
   const [syncedDone, setSyncedDone] = useState(set.done)
@@ -626,16 +624,14 @@ function SetRow({ set, exerciseName, cardio, withRpe, showTarget, label: shown, 
           onInput={(e) => e.currentTarget.setCustomValidity('')}
           onBlur={(e) => commitReps(e.currentTarget)} />
       </td>
-      {withRpe && (
-        <td>
-          <select className="rpe-select" aria-label={`RPE ressenti, ${label}`}
-            value={set.rpe !== null ? String(Number(set.rpe)) : ''}
-            onChange={(e) => onUpdate({ rpe: e.target.value ? Number(e.target.value) : null })}>
-            <option value="">–</option>
-            {[5, 5.5, ...RPE_VALUES].map((r) => <option key={r} value={String(r)}>{formatRpe(r)}</option>)}
-          </select>
-        </td>
-      )}
+      <td>
+        <select className="rpe-select" aria-label={`RPE ressenti, ${label}`}
+          value={set.rpe !== null ? String(Number(set.rpe)) : ''}
+          onChange={(e) => onUpdate({ rpe: e.target.value ? Number(e.target.value) : null })}>
+          <option value="">–</option>
+          {[5, 5.5, ...RPE_VALUES].map((r) => <option key={r} value={String(r)}>{formatRpe(r)}</option>)}
+        </select>
+      </td>
       <td>
         <label className="check">
           <input type="checkbox" checked={done} onChange={() => { setDone(!done); onToggle() }} />
