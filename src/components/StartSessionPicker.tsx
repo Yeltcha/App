@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { ACTIVE_SESSION_KEY, startSession } from '../lib/sessions'
 import { useGyms } from '../lib/queries'
-import { useMyProgram, useNextWorkout, type ProgramWithWorkouts } from '../lib/program'
+import { blockProgress, useMyProgram, useNextWorkout, type ProgramWithWorkouts } from '../lib/program'
 import type { Workout } from '../lib/types'
 import { ErrorMessage, Loading } from './Feedback'
 
@@ -76,8 +76,12 @@ export function StartSessionPicker({ athleteId, initial }: StartSessionPickerPro
   if (program.isPending || next.isPending) return <Loading />
   if (program.error) return <ErrorMessage error={program.error} />
 
-  const cycle = program.data?.workouts.filter((w) => !w.is_bonus) ?? []
+  const all = program.data?.workouts.filter((w) => !w.is_bonus) ?? []
   const bonus = program.data?.workouts.filter((w) => w.is_bonus) ?? []
+  // Programmation par blocs : la semaine en cours d'abord, le reste replié
+  const weekOf = blockProgress(program.data, next.data ?? all.filter((w) => w.block_id).at(-1))
+  const cycle = weekOf ? all.filter((w) => !w.block_id || weekOf.weekWorkouts.includes(w)) : all
+  const others = weekOf ? all.filter((w) => !cycle.includes(w)) : []
 
   function choiceButton(w: ProgramWithWorkouts['workouts'][number], marker: string) {
     const recommended = w.id === next.data?.id
@@ -104,10 +108,19 @@ export function StartSessionPicker({ athleteId, initial }: StartSessionPickerPro
       {program.data && program.data.workouts.length > 0 ? (
         <>
           <p className="muted">Programme : {program.data.name}</p>
+          {weekOf && <p className="workout-choices-title">{weekOf.block.name} · semaine {weekOf.week} sur {weekOf.block.weeks}</p>}
           {cycle.length > 0 && (
-            <ul className="workout-choices" aria-label="Séances du programme">
-              {cycle.map((w, index) => choiceButton(w, String(index + 1)))}
+            <ul className="workout-choices" aria-label={weekOf ? 'Séances de la semaine' : 'Séances du programme'}>
+              {cycle.map((w, index) => choiceButton(w, w.block_id ? String(weekOf!.weekWorkouts.indexOf(w) + 1) : String(index + 1)))}
             </ul>
+          )}
+          {others.length > 0 && (
+            <details className="other-weeks">
+              <summary>Autres semaines du programme ({others.length} séances)</summary>
+              <ul className="workout-choices" aria-label="Autres séances du programme">
+                {others.map((w) => choiceButton(w, w.block_id ? `S${w.week}` : '·'))}
+              </ul>
+            </details>
           )}
           {bonus.length > 0 && (
             <section className="stack-sm" aria-labelledby="bonus-title">

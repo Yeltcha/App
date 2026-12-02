@@ -15,6 +15,7 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 const LibraryPage = lazy(() => import('./pages/LibraryPage'))
 const ProgramsPage = lazy(() => import('./pages/ProgramsPage'))
 const ProgramEditPage = lazy(() => import('./pages/ProgramEditPage'))
+const ProgramPlannerPage = lazy(() => import('./pages/ProgramPlannerPage'))
 const AthletesPage = lazy(() => import('./pages/AthletesPage'))
 
 const MAIN_NAV: { to: string; label: string; icon: IconName }[] = [
@@ -68,7 +69,7 @@ export function App() {
   const home = coach ? '/athletes' : '/'
 
   return (
-    <div className="shell">
+    <div className={coach ? 'shell coach' : 'shell'}>
       <header className="top-bar">
         <a href={home} className="brand">
           <span className="brand-mark" aria-hidden="true" />
@@ -85,6 +86,7 @@ export function App() {
               <Route path="/athletes" element={<AthletesPage />} />
               <Route path="/programmes" element={<ProgramsPage />} />
               <Route path="/programmes/:id" element={<ProgramEditPage />} />
+              <Route path="/programmes/:id/blocs" element={<ProgramPlannerPage />} />
               <Route path="/bibliotheque" element={<LibraryPage />} />
               <Route path="/stats" element={<StatsPage />} />
               <Route path="/historique" element={<HistoryPage />} />
@@ -104,6 +106,7 @@ export function App() {
                 <>
                   <Route path="/programmes" element={<ProgramsPage />} />
                   <Route path="/programmes/:id" element={<ProgramEditPage />} />
+                  <Route path="/programmes/:id/blocs" element={<ProgramPlannerPage />} />
                 </>
               )}
               <Route path="*" element={<Navigate to={home} replace />} />
@@ -116,7 +119,7 @@ export function App() {
         {nav.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.to === '/'} className={item.to === '/seance' ? 'tab-main' : undefined}>
             <Icon name={item.icon} />
-            <span className="visually-hidden">{item.label}</span>
+            <span className={coach ? 'tab-label' : 'visually-hidden'}>{item.label}</span>
           </NavLink>
         ))}
       </nav>

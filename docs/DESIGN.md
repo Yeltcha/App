@@ -36,6 +36,7 @@ Notes de design tenues à jour à chaque passe, pour ne pas refaire deux fois la
 | Braise | `#6B250C` | Lueurs de fond |
 
 Le **dégradé cuivre** (135°, clair → cuivre → foncé) est réservé à l’action et à la progression : bouton principal, bouton séance central, anneaux, jauges, séries faites, jours entraînés.
+Les **objectifs des blocs** (programmation par blocs) ont chacun une teinte douce, utilisée seulement en liseré (frise, bord gauche des cartes de séance, pastille d’objectif), jamais en surface pleine.
 Les couleurs des disques calibrés restent **réservées aux charges** (schéma de barre) :
 rouge 25 kg `#E23A2E`, bleu 20 kg `#2F6BF0`, jaune 15 kg `#F4C21B`, vert 10 kg `#23A55A`, blanc 5 kg `#E9E9E6`.
 
@@ -64,3 +65,4 @@ rouge 25 kg `#E23A2E`, bleu 20 kg `#2F6BF0`, jaune 15 kg `#F4C21B`, vert 10 kg `
 - **Passe 5** : encadrés, boutons et police jugés encore génériques. Coin coupé, angles vifs, boutons en capitales, champs soulignés, Familjen Grotesk, numéros de poste, bande moletée.
 - **Passe 6** : d’après trois inspirations fournies par Youri. Outfit, noir et cuivre, verre dépoli, tuiles, anneaux, calendrier en points, barre d’onglets flottante, nouvelle icône.
 - **Passe 7** : connexion et choix du mot de passe alignés sur l’app (marque avec point cuivre, titre en deux tons, barre chargée en signature, carte de verre). Menu coach en menu déroulant sur téléphone. Séances d’un programme et exercices d’une séance repliables. Encadré « Consignes » cuivré en séance.
+- **Passe 8** : espace coach sur ordinateur (64rem et plus) avec menu latéral à libellés et programmation par blocs en pleine largeur : frise des blocs proportionnelle à leur durée, grille semaines × séances en cartes de verre, panneau de détail collant à droite.

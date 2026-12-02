@@ -5,7 +5,8 @@ import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
 import { useActiveSession } from '../lib/sessions'
 import { byId, useExercises } from '../lib/queries'
-import { useMyProgram, useNextWorkout } from '../lib/program'
+import { blockProgress, useMyProgram, useNextWorkout } from '../lib/program'
+import { BLOCK_GOAL_LABELS } from '../lib/blocks'
 import type { BodyWeight, SessionSummary, Workout, WorkoutExercise } from '../lib/types'
 import { Dialog } from '../components/Dialog'
 import { StartSessionPicker } from '../components/StartSessionPicker'
@@ -84,6 +85,9 @@ export function HomePage() {
   const cycleWorkouts = program.data?.workouts.filter((w) => !w.is_bonus) ?? []
   const cycleIndex = next.data ? cycleWorkouts.findIndex((w) => w.id === next.data!.id) : -1
   const cycle = cycleIndex >= 0 ? { index: cycleIndex + 1, total: cycleWorkouts.length } : null
+  // Programmation par blocs : on situe la séance dans son bloc et sa semaine
+  const inBlock = blockProgress(program.data, next.data)
+  const finished = !next.data && cycleWorkouts.some((w) => w.block_id)
 
   return (
     <div className="stack-lg">
@@ -98,14 +102,24 @@ export function HomePage() {
       ) : next.isPending ? <Loading /> : next.data ? (
         <section className="card today" aria-labelledby="next-title">
           <div className="today-head">
-            {cycle && (
+            {inBlock ? (
+              <ProgressRing value={inBlock.index} max={inBlock.weekWorkouts.length}
+                label={`Séance ${inBlock.index} sur ${inBlock.weekWorkouts.length} de la semaine`}>
+                {inBlock.index}
+              </ProgressRing>
+            ) : cycle && (
               <ProgressRing value={cycle.index} max={cycle.total} label={`Séance ${cycle.index} sur ${cycle.total} du programme`}>
                 {cycle.index}
               </ProgressRing>
             )}
             <div className="stack-sm">
               <p className="today-label">Prochaine séance</p>
-              {program.data && <p className="muted">Programme : {program.data.name}</p>}
+              {inBlock ? (
+                <p className="muted">
+                  {inBlock.block.name}{inBlock.block.name !== BLOCK_GOAL_LABELS[inBlock.block.goal] ? ` (${BLOCK_GOAL_LABELS[inBlock.block.goal]})` : ''}
+                  {' · '}Semaine {inBlock.week} sur {inBlock.block.weeks}
+                </p>
+              ) : program.data && <p className="muted">Programme : {program.data.name}</p>}
             </div>
           </div>
           <h2 className="today-title" id="next-title">{next.data.name}</h2>
@@ -135,7 +149,13 @@ export function HomePage() {
         </section>
       ) : (
         <section className="card today" aria-labelledby="next-title">
-          {program.data && program.data.workouts.length > 0 ? (
+          {finished ? (
+            <>
+              <h2 className="today-title" id="next-title">Programme terminé</h2>
+              <p className="muted">Tu as fait toutes les séances de {program.data!.name}. Bravo ! En attendant la suite, refais une séance ou lance une séance libre.</p>
+              <button type="button" className="primary cta" onClick={() => openPicker()}>Choisir une séance</button>
+            </>
+          ) : program.data && program.data.workouts.length > 0 ? (
             <>
               <h2 className="today-title" id="next-title">Séance bonus</h2>
               <p className="muted">Ton programme {program.data.name} n’a que des séances bonus : choisis celle qui te fait envie.</p>

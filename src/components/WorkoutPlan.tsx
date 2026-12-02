@@ -1,0 +1,582 @@
+import { Fragment, useState, type FormEvent } from 'react'
+import { supabase } from '../lib/supabase'
+import { byId, useEquipment, useExerciseEquipment, useExercises, useGyms } from '../lib/queries'
+import { SPECIALTY_LABELS, type Gym, type Specialty, type Workout, type WorkoutExercise } from '../lib/types'
+import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
+import { plannedRpeLoad, type ReferenceMax } from '../lib/oneRepMax'
+import { formatRpe, RPE_VALUES, rirFor } from '../lib/rpe'
+import { describeTempo, parseTempo } from '../lib/tempo'
+import { formatShortDate } from '../lib/dates'
+import { exerciseChoices, machineLabel } from '../lib/machines'
+import { restsAfter, slotLabel, supersetSlots, type SupersetSlot } from '../lib/superset'
+import { describeSet, plannedSetLoad, plannedSets, rampRpe, SET_KIND_LABELS, SET_KINDS, type PlannedSet, type SetKind } from '../lib/setPlan'
+import { RpeTable } from './RpeTable'
+import { Dialog } from './Dialog'
+
+/**
+ * Contenu d'une séance du programme : salle, bonus, exercices (ordre,
+ * supersets, réglages) et ajout d'exercice. Sert à la vue liste et au
+ * panneau de la programmation par blocs.
+ */
+export function WorkoutBody({ workout, gyms, maxes, assigned, onChanged, onError }: {
+  workout: Workout & { exercises: WorkoutExercise[] }
+  gyms: Gym[]
+  maxes: Map<string, ReferenceMax> | undefined
+  /** Le programme est attribué à un athlète */
+  assigned: boolean
+  onChanged: () => unknown
+  onError: (message: string | null) => void
+}) {
+  const exerciseNames = byId(useExercises().data)
+  const [editing, setEditing] = useState<{ item: WorkoutExercise | null } | null>(null)
+  const list = workout.exercises
+
+  async function check(result: PromiseLike<{ error: { message: string } | null }>) {
+    const { error } = await result
+    onError(error ? error.message : null)
+    return !error
+  }
+
+  async function toggleSuperset(item: WorkoutExercise) {
+    if (await check(supabase.from('workout_exercises').update({ superset_with_previous: !item.superset_with_previous }).eq('id', item.id))) await onChanged()
+  }
+
+  // Déplacer un exercice défait les supersets autour de lui (à relier ensuite)
+  async function moveExercise(index: number, delta: -1 | 1) {
+    const first = Math.min(index, index + delta)
+    const touched = [list[first], list[first + 1], list[first + 2]].filter((x): x is WorkoutExercise => Boolean(x?.superset_with_previous))
+    if (touched.length && !(await check(supabase.from('workout_exercises').update({ superset_with_previous: false }).in('id', touched.map((x) => x.id))))) return
+    const order = [...list]
+    const [moved] = order.splice(index, 1)
+    order.splice(index + delta, 0, moved)
+    const results = await Promise.all(order.map((item, i) =>
+      item.position === i ? null : supabase.from('workout_exercises').update({ position: i }).eq('id', item.id)))
+    const failed = results.find((r) => r?.error)
+    onError(failed?.error ? failed.error.message : null)
+    await onChanged()
+  }
+
+  // Retirer le premier exercice d'un superset : le suivant devient le début du groupe
+  async function deleteExercise(index: number) {
+    const item = list[index]
+    const next = list[index + 1]
+    if (!(await check(supabase.from('workout_exercises').delete().eq('id', item.id)))) return
+    if (next?.superset_with_previous && !item.superset_with_previous) {
+      await check(supabase.from('workout_exercises').update({ superset_with_previous: false }).eq('id', next.id))
+    }
+    await onChanged()
+  }
+
+  const slots = supersetSlots(list)
+  return (
+    <>
+      <WorkoutGymField key={`gym-${workout.id}`} workout={workout} gyms={gyms} onSaved={onChanged} />
+      <WorkoutBonusField key={`bonus-${workout.id}`} workout={workout} onSaved={onChanged} />
+      {list.length === 0 ? <p className="muted small">Aucun exercice.</p> : (
+        <ol className="plain-list exercise-plan">
+          {list.map((we, ei) => (
+            <Fragment key={we.id}>
+              {ei > 0 && (
+                <li className="superset-link">
+                  <button type="button" aria-pressed={we.superset_with_previous}
+                    aria-label={`Superset ${exerciseNames.get(list[ei - 1].exercise_id)?.name ?? ''} et ${exerciseNames.get(we.exercise_id)?.name ?? ''}`}
+                    onClick={() => toggleSuperset(we)}>
+                    {we.superset_with_previous ? 'Superset ✓' : '+ Superset'}
+                  </button>
+                </li>
+              )}
+              <PlanRow item={we} index={ei} count={list.length} max={maxes?.get(we.exercise_id)} slot={slots[ei]}
+                onEdit={() => setEditing({ item: we })}
+                onMove={(d) => moveExercise(ei, d)}
+                onDelete={() => deleteExercise(ei)} />
+            </Fragment>
+          ))}
+        </ol>
+      )}
+      {list.length > 1 && (
+        <p className="hint">« + Superset » enchaîne deux exercices sans repos entre eux ; le repos du dernier exercice s’applique après chaque tour.</p>
+      )}
+      <button type="button" onClick={() => setEditing({ item: null })}>+ Ajouter un exercice</button>
+
+      <Dialog open={editing !== null} onClose={() => setEditing(null)}
+        title={editing?.item ? 'Modifier l’exercice' : `Ajouter à ${workout.name}`} lightDismiss={false}>
+        {editing && (
+          <PlanForm workout={workout} item={editing.item} assigned={assigned} maxes={maxes} nextPosition={list.length}
+            onDone={async () => { setEditing(null); await onChanged() }} />
+        )}
+      </Dialog>
+    </>
+  )
+}
+
+/** Renommer une séance du programme, sur place. */
+export function WorkoutNameForm({ workout, onSave, onCancel }: { workout: Workout; onSave: (name: string) => void; onCancel: () => void }) {
+  return (
+    <form className="rename-form" onSubmit={(e) => {
+      e.preventDefault()
+      const name = String(new FormData(e.currentTarget).get('name')).trim()
+      if (!name) return
+      if (name === workout.name) return onCancel()
+      onSave(name)
+    }}>
+      <label className="visually-hidden" htmlFor={`rename-${workout.id}`}>Nouveau nom de la séance</label>
+      <input id={`rename-${workout.id}`} name="name" defaultValue={workout.name} required maxLength={80} autoFocus
+        onFocus={(e) => e.currentTarget.select()}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel() } }} />
+      <button type="submit" className="primary">Enregistrer</button>
+      <button type="button" className="link" onClick={onCancel}>Annuler</button>
+    </form>
+  )
+}
+
+export function WorkoutBonusField({ workout, onSaved }: { workout: Workout; onSaved: () => unknown }) {
+  return (
+    <label className="check-row">
+      <input type="checkbox" defaultChecked={workout.is_bonus}
+        onChange={async (e) => {
+          await supabase.from('workouts').update({ is_bonus: e.target.checked }).eq('id', workout.id)
+          onSaved()
+        }} />
+      Séance bonus : hors du cycle, à faire au plaisir
+    </label>
+  )
+}
+
+export function WorkoutGymField({ workout, gyms, onSaved }: { workout: Workout; gyms: { id: string; name: string }[]; onSaved: () => unknown }) {
+  return (
+    <div className="field inline">
+      <label htmlFor={`gym-${workout.id}`}>Salle</label>
+      <select id={`gym-${workout.id}`} defaultValue={workout.gym_id ?? ''}
+        onChange={async (e) => {
+          await supabase.from('workouts').update({ gym_id: e.target.value || null }).eq('id', workout.id)
+          onSaved()
+        }}>
+        <option value="">Aucune salle (sans machine)</option>
+        {gyms.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
+      </select>
+    </div>
+  )
+}
+
+export function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
+  item: WorkoutExercise; index: number; count: number; max: ReferenceMax | undefined
+  slot: SupersetSlot | null
+  onEdit: () => void; onMove: (d: -1 | 1) => void; onDelete: () => void
+}) {
+  const exercises = byId(useExercises().data)
+  const equipment = byId(useEquipment().data)
+  const name = exercises.get(item.exercise_id)?.name ?? 'Exercice'
+  const machine = item.equipment_id ? equipment.get(item.equipment_id) : undefined
+  const machineText = machine ? machineLabel(machine) : ''
+  const sets = plannedSets(item)
+  const varied = item.set_plan !== null
+  const first = sets[0]
+  const summary = varied
+    ? `${sets.length} ${item.specialty === 'cardio' ? 'blocs' : 'séries'} réglées une par une`
+    : `${item.target_sets} × ${describeSet(first, item.specialty, plannedSetLoad(first, item.specialty, max))}`
+  return (
+    <li className={slot ? 'row between wrap plan-row in-superset' : 'row between wrap plan-row'}>
+      <span className="item-text">
+        <strong>{slot && <span className="superset-tag" title={`Superset ${slot.letter}`}>{slotLabel(slot)}</span>}{name}</strong>
+        <span className="muted small">
+          <span className={`specialty-tag ${item.specialty}`}>{SPECIALTY_LABELS[item.specialty]}</span>
+          {summary}, {!restsAfter(slot) ? 'enchaîner sans repos' : `repos ${item.rest_sec} s${slot ? ' après le superset' : ''}`}
+          {!varied && item.tempo && <span className="tempo-chip" title={describeTempo(item.tempo)}>Tempo {item.tempo}</span>}
+        </span>
+        {machineText && <span className="muted small machine-line">{machineText}</span>}
+        {varied && (
+          <ol className="plan-sets small">
+            {sets.map((set, i) => (
+              <li key={i} className={set.kind}>
+                {set.kind !== 'normal' && <span className="set-kind">{SET_KIND_LABELS[set.kind]}</span>}
+                {describeSet(set, item.specialty, plannedSetLoad(set, item.specialty, max))}
+                {set.tempo && <span className="tempo-chip" title={describeTempo(set.tempo)}>Tempo {set.tempo}</span>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </span>
+      <span className="row">
+        <button type="button" className="icon-button" aria-label={`Monter ${name}`} disabled={index === 0} onClick={() => onMove(-1)}>↑</button>
+        <button type="button" className="icon-button" aria-label={`Descendre ${name}`} disabled={index === count - 1} onClick={() => onMove(1)}>↓</button>
+        <button type="button" onClick={onEdit}>Modifier</button>
+        <button type="button" className="icon-button" aria-label={`Retirer ${name}`} onClick={onDelete}>✕</button>
+      </span>
+    </li>
+  )
+}
+
+const SPECIALTIES: Specialty[] = ['force', 'bodybuilding', 'cardio']
+
+interface RowState { kind: SetKind; repMin: string; repMax: string; rpe: string; weight: string; tempo: string }
+
+const toRow = (s: PlannedSet): RowState => ({
+  kind: s.kind, repMin: String(s.rep_min), repMax: s.rep_max == null ? '' : String(s.rep_max),
+  rpe: s.target_rpe == null ? '' : String(s.target_rpe), weight: decimalText(s.target_weight_kg), tempo: s.tempo ?? '',
+})
+
+export function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
+  workout: Workout; item: WorkoutExercise | null; nextPosition: number
+  /** Le programme est attribué à un athlète */
+  assigned: boolean
+  maxes: Map<string, ReferenceMax> | undefined
+  onDone: () => void
+}) {
+  const exercises = useExercises()
+  const equipment = useEquipment()
+  const links = useExerciseEquipment()
+  const gyms = useGyms()
+  // Choix = exercice + machine éventuelle, encodé « exerciceId|machineId »
+  const [choice, setChoice] = useState(item ? `${item.exercise_id}|${item.equipment_id ?? ''}` : '')
+  const [exerciseId, equipmentId] = choice ? choice.split('|') : ['', '']
+  const [specialty, setSpecialty] = useState<Specialty>(item?.specialty ?? 'bodybuilding')
+  const [setCount, setSetCount] = useState(String(item?.target_sets ?? 3))
+  const [repMin, setRepMin] = useState(String(item?.rep_min ?? 8))
+  const [repMax, setRepMax] = useState(item?.rep_max != null ? String(item.rep_max) : '')
+  const [rpe, setRpe] = useState(item?.target_rpe != null ? String(Number(item.target_rpe)) : '')
+  const [weightText, setWeightText] = useState(decimalText(item?.target_weight_kg))
+  const [tempoText, setTempoText] = useState(item?.tempo ?? '')
+  const [perSet, setPerSet] = useState(Boolean(item?.set_plan))
+  const [rows, setRows] = useState<RowState[]>(() => (item?.set_plan ? plannedSets(item).map(toRow) : []))
+  const [error, setError] = useState<string | null>(null)
+  const cardio = specialty === 'cardio'
+  const targetRpe = !cardio && rpe ? Number(rpe) : null
+  const max = maxes?.get(exerciseId)
+  const rpeLoad = targetRpe !== null ? plannedRpeLoad({ specialty, target_rpe: targetRpe, rep_min: Number(repMin) }, max) : null
+
+  const allExercises = exercises.data ?? []
+  const choices = exerciseChoices(allExercises, equipment.data ?? [], links.data ?? [], workout.gym_id)
+  const gymName = workout.gym_id ? gyms.data?.find((g) => g.id === workout.gym_id)?.name ?? '' : ''
+  const choiceKeys = new Set([...choices.free.map((x) => `${x.id}|`), ...choices.brands.flatMap((g) => g.items.map((i) => `${i.exercise.id}|${i.machine.id}`))])
+  // L'exercice déjà programmé reste proposé même s'il n'est plus dans la liste (salle changée…)
+  const current = item && !choiceKeys.has(choice) ? allExercises.find((x) => x.id === item.exercise_id) : undefined
+  const currentMachine = current && item?.equipment_id ? equipment.data?.find((eq) => eq.id === item.equipment_id) : undefined
+
+  const commonRow = (): RowState => ({ kind: 'normal', repMin, repMax, rpe, weight: weightText, tempo: tempoText })
+
+  function resize(list: RowState[], count: number): RowState[] {
+    if (!(count >= 1 && count <= 20)) return list
+    if (list.length >= count) return list.slice(0, count)
+    const model = list.at(-1) ?? commonRow()
+    return [...list, ...Array.from({ length: count - list.length }, () => ({ ...model, kind: model.kind === 'top' ? 'backoff' as const : model.kind }))]
+  }
+
+  function togglePerSet(on: boolean) {
+    setPerSet(on)
+    // Première ouverture : chaque série reprend les valeurs communes
+    if (on) setRows(resize(rows, Number(setCount)))
+  }
+
+  function changeCount(value: string) {
+    setSetCount(value)
+    if (perSet) setRows((list) => resize(list, Number(value)))
+  }
+
+  const patchRow = (index: number, patch: Partial<RowState>) =>
+    setRows((list) => list.map((r, i) => (i === index ? { ...r, ...patch } : r)))
+
+  function rampUp() {
+    const ramped = rampRpe(rows.map((r) => ({ ...r, target_rpe: r.rpe ? Number(r.rpe) : null })))
+    setRows(ramped.map(({ target_rpe, ...r }) => ({ ...r, rpe: target_rpe === null ? '' : String(target_rpe) })))
+  }
+
+  function sameTempo() {
+    setRows((list) => list.map((r) => ({ ...r, tempo: list[0]?.tempo ?? '' })))
+  }
+
+  function topAndBackoff() {
+    setRows((list) => list.map((r, i) => ({ ...r, kind: i === 0 ? 'top' : 'backoff' })))
+  }
+
+  function parseRow(r: RowState, index: number): PlannedSet | string {
+    const min = Number(r.repMin)
+    if (!Number.isInteger(min) || min < 1 || min > 100) return `Série ${index + 1} : nombre de ${cardio ? 'minutes' : 'répétitions'} invalide.`
+    const maxReps = !cardio && r.repMax ? Number(r.repMax) : null
+    if (maxReps !== null && !(maxReps >= min && maxReps <= 100)) return `Série ${index + 1} : le maximum de répétitions doit être supérieur au minimum.`
+    const weight = !cardio && r.weight.trim() ? parseDecimal(r.weight) : null
+    if (!cardio && r.weight.trim() && weight === null) return `Série ${index + 1} : charge invalide.`
+    const tempo = cardio ? null : parseTempo(r.tempo)
+    if (tempo === undefined) return `Série ${index + 1} : tempo invalide (4 temps séparés par des tirets, par exemple 3-1-X-0).`
+    return { kind: r.kind, rep_min: min, rep_max: maxReps, target_rpe: !cardio && r.rpe ? Number(r.rpe) : null, target_weight_kg: weight, tempo }
+  }
+
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    let plan: PlannedSet[] | null = null
+    let first: PlannedSet
+    if (perSet) {
+      const parsed = rows.map(parseRow)
+      const invalid = parsed.find((p): p is string => typeof p === 'string')
+      if (invalid) return setError(invalid)
+      plan = parsed as PlannedSet[]
+      // Les champs communs reprennent la première série de travail (affichages résumés)
+      first = plan.find((p) => p.kind !== 'warmup') ?? plan[0]
+    } else {
+      const parsed = parseRow(commonRow(), 0)
+      if (typeof parsed === 'string') return setError(parsed.replace(/^Série 1 : (.)/, (_, c: string) => c.toUpperCase()))
+      first = parsed
+    }
+    const values = {
+      workout_id: workout.id,
+      exercise_id: exerciseId,
+      equipment_id: equipmentId || null,
+      specialty,
+      target_sets: plan ? plan.length : Number(setCount),
+      rep_min: first.rep_min,
+      rep_max: first.rep_max,
+      target_weight_kg: first.target_weight_kg,
+      target_rpe: first.target_rpe,
+      set_plan: plan,
+      rest_sec: Number(f.get('rest')),
+      notes: String(f.get('notes')).trim() || null,
+      notes_visible: f.get('notes_visible') === 'on',
+      // Tempo commun : celui de la première série de travail (affichages résumés)
+      tempo: first.tempo ?? null,
+    }
+    const { error } = item
+      ? await supabase.from('workout_exercises').update(values).eq('id', item.id)
+      : await supabase.from('workout_exercises').insert({ ...values, position: nextPosition })
+    if (error) return setError(error.message)
+    onDone()
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="stack">
+      <div className="field">
+        <label htmlFor="pf-ex">Exercice</label>
+        <select id="pf-ex" name="exercise" required value={choice} onChange={(e) => setChoice(e.target.value)} autoFocus>
+          <option value="" disabled>Choisir…</option>
+          {current && (
+            <option value={choice}>{[current.name, currentMachine?.name, currentMachine?.brand].filter(Boolean).join(' · ')} (actuel)</option>
+          )}
+          <optgroup label="Sans machine">
+            {choices.free.map((x) => <option key={x.id} value={`${x.id}|`}>{x.name}</option>)}
+          </optgroup>
+          {choices.brands.map((group) => (
+            <optgroup key={group.brand} label={group.brand}>
+              {group.items.map(({ exercise, machine }) => (
+                <option key={`${exercise.id}|${machine.id}`} value={`${exercise.id}|${machine.id}`}>
+                  {[exercise.name, machine.name !== exercise.name ? machine.name : null, machine.brand].filter(Boolean).join(' · ')}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+        <span className="hint">
+          {workout.gym_id
+            ? `Salle de la séance : ${gymName}. Exercices sans machine, puis ceux des machines de la salle, par marque.`
+            : 'Aucune salle choisie pour cette séance : seuls les exercices sans machine sont proposés. Choisis la salle sur la séance pour voir ses machines.'}
+        </span>
+      </div>
+      <fieldset className="segmented">
+        <legend>Spécialité</legend>
+        {SPECIALTIES.map((sp) => (
+          <label key={sp}>
+            <input type="radio" name="specialty" value={sp} checked={specialty === sp} onChange={() => setSpecialty(sp)} />
+            {SPECIALTY_LABELS[sp]}
+          </label>
+        ))}
+      </fieldset>
+      <div className="grid-2">
+        <div className="field">
+          <label htmlFor="pf-sets">{cardio ? 'Blocs' : 'Séries'}</label>
+          <input id="pf-sets" name="sets" type="number" min={1} max={20} value={setCount} onChange={(e) => changeCount(e.target.value)} required />
+        </div>
+        <div className="field">
+          <label htmlFor="pf-rest">Repos (s)</label>
+          <input id="pf-rest" name="rest" type="number" min={0} max={900} step={15} defaultValue={item?.rest_sec ?? 90} required />
+        </div>
+        {!perSet && (
+          <div className="field">
+            <label htmlFor="pf-min">{cardio ? 'Minutes par bloc' : 'Répétitions min.'}</label>
+            <input id="pf-min" name="rep_min" type="number" min={1} max={100} value={repMin}
+              onChange={(e) => setRepMin(e.target.value)} required />
+          </div>
+        )}
+        {!perSet && !cardio && (
+          <div className="field">
+            <label htmlFor="pf-max">Répétitions max. (facultatif)</label>
+            <input id="pf-max" name="rep_max" type="number" min={1} max={100} value={repMax} onChange={(e) => setRepMax(e.target.value)} />
+          </div>
+        )}
+      </div>
+      <label className="check-row">
+        <input type="checkbox" checked={perSet} onChange={(e) => togglePerSet(e.target.checked)} />
+        Régler série par série
+      </label>
+      {perSet ? (
+        <SetPlanEditor rows={rows} cardio={cardio} specialty={specialty} max={max} assigned={assigned}
+          onPatch={patchRow} onRamp={rampUp} onTopBackoff={topAndBackoff} onSameTempo={sameTempo} />
+      ) : !cardio && (
+        <>
+          <div className="field">
+            <label htmlFor="pf-rpe">RPE cible (facultatif)</label>
+            <select id="pf-rpe" name="rpe" value={rpe} onChange={(e) => setRpe(e.target.value)} aria-describedby="pf-rpe-help">
+              <option value="">Aucun</option>
+              {RPE_VALUES.map((r) => (
+                <option key={r} value={String(r)}>RPE {formatRpe(r)} · RIR {formatRpe(rirFor(r))}</option>
+              ))}
+            </select>
+            <span id="pf-rpe-help" className="hint">RIR : répétitions encore possibles en fin de série (RIR = 10 − RPE).</span>
+          </div>
+          <div className="field">
+            <label htmlFor="pf-weight">Charge cible en kg (facultatif)</label>
+            <input id="pf-weight" name="weight" type="text" inputMode="decimal" value={weightText}
+              onChange={(e) => setWeightText(e.target.value)} aria-describedby="pf-weight-help" />
+            <span id="pf-weight-help" className="hint">
+              {targetRpe === null
+                ? 'Vide : on reprend la dernière charge de l’athlète.'
+                : 'Vide : charge calculée au RPE à partir du 1RM de l’athlète.'}
+            </span>
+          </div>
+          {targetRpe !== null && !weightText.trim() && (
+            <RpeLoadPreview assigned={assigned} max={max} reps={Number(repMin)} rpe={targetRpe} load={rpeLoad} />
+          )}
+        </>
+      )}
+      {!cardio && (targetRpe !== null || perSet) && (
+        <details className="rpe-details">
+          <summary>Table RPE, RIR et % du 1RM</summary>
+          <RpeTable reps={perSet ? undefined : Number(repMin)} rpe={perSet ? undefined : targetRpe} oneRepMaxKg={max?.kg} />
+        </details>
+      )}
+      {!cardio && !perSet && <TempoField value={tempoText} onChange={setTempoText} />}
+      <div className="field">
+        <label htmlFor="pf-notes">Consignes (facultatif)</label>
+        <input id="pf-notes" name="notes" defaultValue={item?.notes ?? ''} />
+      </div>
+      <label className="check-row">
+        <input type="checkbox" name="notes_visible" defaultChecked={item?.notes_visible ?? true} />
+        Afficher les consignes à l’athlète pendant la séance
+      </label>
+      <p className="hint">Celles de cet exercice programmé et celles de sa fiche dans la bibliothèque.</p>
+      {error && <p role="alert" className="error">{error}</p>}
+      <button type="submit" className="primary">Enregistrer</button>
+    </form>
+  )
+}
+
+/** Tempo facultatif de l'exercice, avec sa lecture en clair. */
+function TempoField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const parsed = parseTempo(value)
+  return (
+    <div className="field">
+      <label htmlFor="pf-tempo">Tempo (facultatif)</label>
+      <input id="pf-tempo" name="tempo" value={value} placeholder="3-1-X-0" autoCapitalize="characters" autoComplete="off"
+        spellCheck={false} onChange={(e) => onChange(e.target.value)} aria-describedby="pf-tempo-help" />
+      <span id="pf-tempo-help" className="hint">
+        {parsed
+          ? describeTempo(parsed).replace(/^./, (c) => c.toUpperCase()) + '.'
+          : 'Descente, pause en bas, montée, pause en haut, en secondes. X = montée explosive. Vide : tempo libre.'}
+      </span>
+    </div>
+  )
+}
+
+function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp, onTopBackoff, onSameTempo }: {
+  rows: RowState[]; cardio: boolean; specialty: Specialty; max: ReferenceMax | undefined; assigned: boolean
+  onPatch: (index: number, patch: Partial<RowState>) => void; onRamp: () => void; onTopBackoff: () => void; onSameTempo: () => void
+}) {
+  const usesRpe = rows.some((r) => r.rpe && !r.weight.trim())
+  return (
+    <fieldset className="set-plan stack">
+      <legend>Séries une par une</legend>
+      {!cardio && (
+        <div className="row wrap">
+          <button type="button" onClick={onRamp}>Montée en RPE (+0,5)</button>
+          <button type="button" onClick={onTopBackoff}>Top set + back-off</button>
+          <button type="button" onClick={onSameTempo} disabled={!rows[0]?.tempo.trim()}>Tempo de la série 1 partout</button>
+        </div>
+      )}
+      <ol className="plain-list set-plan-list">
+        {rows.map((r, i) => {
+          const n = i + 1
+          const parsedWeight = r.weight.trim() ? parseDecimal(r.weight) : null
+          const load = cardio ? null : plannedSetLoad({
+            kind: r.kind, rep_min: Number(r.repMin), rep_max: null,
+            target_rpe: r.rpe ? Number(r.rpe) : null, target_weight_kg: parsedWeight,
+          }, specialty, max)
+          return (
+            <li key={i} className={`set-plan-row ${r.kind}`}>
+              <div className="set-plan-head">
+                <span className="set-plan-num" aria-hidden="true">{n}</span>
+                <select aria-label={`Type, série ${n}`} value={r.kind} onChange={(e) => onPatch(i, { kind: e.target.value as SetKind })}>
+                  {SET_KINDS.map((k) => <option key={k} value={k}>{SET_KIND_LABELS[k]}</option>)}
+                </select>
+                {load !== null && !r.weight.trim() && <span className="set-plan-load" aria-label={`Charge calculée, série ${n}`}>≈ {formatKg(load)}</span>}
+              </div>
+              <div className={cardio ? 'set-plan-fields cardio' : 'set-plan-fields'}>
+                <label>
+                  <span>{cardio ? 'Min' : 'Reps'}</span>
+                  <input type="number" min={1} max={100} required value={r.repMin} aria-label={`${cardio ? 'Minutes' : 'Répétitions min.'}, série ${n}`}
+                    onChange={(e) => onPatch(i, { repMin: e.target.value })} />
+                </label>
+                {!cardio && (
+                  <>
+                    <label>
+                      <span>Max</span>
+                      <input type="number" min={1} max={100} value={r.repMax} aria-label={`Répétitions max., série ${n}`}
+                        onChange={(e) => onPatch(i, { repMax: e.target.value })} />
+                    </label>
+                    <label>
+                      <span>RPE</span>
+                      <select value={r.rpe} aria-label={`RPE cible, série ${n}`} onChange={(e) => onPatch(i, { rpe: e.target.value })}>
+                        <option value="">–</option>
+                        {RPE_VALUES.map((v) => <option key={v} value={String(v)}>{formatRpe(v)}</option>)}
+                      </select>
+                    </label>
+                    <label>
+                      <span>kg</span>
+                      <input type="text" inputMode="decimal" value={r.weight} aria-label={`Charge, série ${n}`}
+                        onChange={(e) => onPatch(i, { weight: e.target.value })} />
+                    </label>
+                    <label className="set-plan-tempo">
+                      <span>Tempo</span>
+                      <input value={r.tempo} placeholder="3-1-X-0" aria-label={`Tempo (facultatif), série ${n}`}
+                        autoCapitalize="characters" autoComplete="off" spellCheck={false}
+                        aria-invalid={parseTempo(r.tempo) === undefined || undefined}
+                        onChange={(e) => onPatch(i, { tempo: e.target.value })} />
+                      {parseTempo(r.tempo) && <span className="set-plan-tempo-text">{describeTempo(parseTempo(r.tempo)!)}</span>}
+                    </label>
+                  </>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+      {!cardio && (
+        <p className="hint">
+          kg vide : charge calculée au RPE depuis le 1RM, sinon la dernière charge de l’athlète.
+          {' '}Tempo (facultatif) : descente, pause en bas, montée, pause en haut, en secondes, X = explosif.
+          {usesRpe && !assigned && ' Programme non attribué : le calcul se fera avec le 1RM de l’athlète au démarrage.'}
+          {usesRpe && assigned && !max && ' Aucun 1RM connu pour cet exercice.'}
+        </p>
+      )}
+    </fieldset>
+  )
+}
+
+function RpeLoadPreview({ assigned, max, reps, rpe, load }: {
+  assigned: boolean; max: ReferenceMax | undefined; reps: number; rpe: number
+  load: ReturnType<typeof plannedRpeLoad>
+}) {
+  let text: string
+  if (!assigned) text = 'Programme non attribué : la charge sera calculée avec le 1RM de l’athlète au démarrage de la séance.'
+  else if (!max) text = 'Aucun 1RM connu pour cet exercice : l’athlète reprendra sa dernière charge. Renseigne un 1RM dans son profil.'
+  else if (!load) text = `La table couvre 1 à 12 répétitions : pas de calcul pour ${reps} répétitions.`
+  else text = ''
+  return (
+    <div className="rpe-load" role="status">
+      {load && max ? (
+        <>
+          <span className="rpe-load-kg">{formatKg(load.kg)}</span>
+          <span className="small">
+            {reps} rép. à RPE {formatRpe(rpe)} = {formatNumber(load.percent)} % du 1RM ({formatKg(max.kg)}, {max.source === 'test' ? 'testé' : 'estimé'} le {formatShortDate(max.date)}), arrondi à 2,5 kg
+          </span>
+        </>
+      ) : <span className="small">{text}</span>}
+    </div>
+  )
+}
