@@ -6,7 +6,7 @@ import { supabase, unwrap } from '../lib/supabase'
 import { byId, useExercises } from '../lib/queries'
 import { useViewedAthlete } from '../lib/athletes'
 import { AthletePicker } from '../components/AthletePicker'
-import { profileSummary, type BodyWeight, type Goal, type OneRepMax, type Profile } from '../lib/types'
+import { profileSummary, type BodyWeight, type ExerciseProgress, type Goal, type OneRepMax, type Profile } from '../lib/types'
 import { formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatLongDate, formatShortDateYear, todayISO } from '../lib/dates'
 import { LineChartCard } from '../components/LineChartCard'
@@ -24,16 +24,19 @@ export default function ProfilePage() {
   const queryClient = useQueryClient()
   const [error, setError] = useState<unknown>(null)
   const [saved, setSaved] = useState('')
+  // Formulaire d'ajout affiché sous « 1RM et objectifs »
+  const [adding, setAdding] = useState<'max' | 'goal'>('max')
 
   const data = useQuery({
     queryKey: ['athlete-profile', athleteId],
     enabled: Boolean(athleteId),
     queryFn: async () => {
-      const [p, weights, maxes, goals] = await Promise.all([
+      const [p, weights, maxes, goals, progress] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', athleteId!).single(),
         supabase.from('body_weights').select('*').eq('athlete_id', athleteId!).order('measured_on'),
         supabase.from('one_rep_maxes').select('*').eq('athlete_id', athleteId!).order('tested_on', { ascending: false }),
         supabase.from('goals').select('*').eq('athlete_id', athleteId!).order('created_at'),
+        supabase.from('exercise_progress').select('exercise_id, estimated_1rm_kg').eq('athlete_id', athleteId!).not('estimated_1rm_kg', 'is', null),
       ])
       const profile = unwrap(p) as Profile
       const coach = profile.coach_id
@@ -45,6 +48,7 @@ export default function ProfilePage() {
         weights: unwrap(weights) as BodyWeight[],
         maxes: unwrap(maxes) as OneRepMax[],
         goals: unwrap(goals) as Goal[],
+        progress: unwrap(progress) as Pick<ExerciseProgress, 'exercise_id' | 'estimated_1rm_kg'>[],
       }
     },
   })
@@ -67,13 +71,20 @@ export default function ProfilePage() {
 
   if (data.isPending) return <Loading />
   if (data.error) return <ErrorMessage error={data.error} />
-  const { profile, coachName, weights, maxes, goals } = data.data
-  // Dernier 1RM par exercice (la liste arrive du plus récent au plus ancien), et le test d'avant pour comparer
+  const { profile, coachName, weights, maxes, goals, progress } = data.data
+  // Une ligne par mouvement : dernier 1RM testé (la liste arrive du plus récent au plus ancien),
+  // le test d'avant pour comparer, et les objectifs du même mouvement
   const maxesByExercise = new Map<string, OneRepMax[]>()
   for (const m of maxes) maxesByExercise.set(m.exercise_id, [...(maxesByExercise.get(m.exercise_id) ?? []), m])
-  const latestMaxes = [...maxesByExercise.values()]
-    .map(([latest, previous]) => ({ latest, previous }))
-    .sort((a, b) => (exerciseMap.get(a.latest.exercise_id)?.name ?? '').localeCompare(exerciseMap.get(b.latest.exercise_id)?.name ?? '', 'fr'))
+  const bestEstimate = new Map<string, number>()
+  for (const p of progress) bestEstimate.set(p.exercise_id, Math.max(bestEstimate.get(p.exercise_id) ?? 0, Number(p.estimated_1rm_kg)))
+  const lifts = [...new Set([...maxesByExercise.keys(), ...goals.map((g) => g.exercise_id)])]
+    .map((exerciseId) => {
+      const [latest, previous] = maxesByExercise.get(exerciseId) ?? []
+      const best = Math.max(0, bestEstimate.get(exerciseId) ?? 0, ...(maxesByExercise.get(exerciseId) ?? []).map((m) => Number(m.weight_kg)))
+      return { exerciseId, latest, previous, best, goals: goals.filter((g) => g.exercise_id === exerciseId) }
+    })
+    .sort((a, b) => (exerciseMap.get(a.exerciseId)?.name ?? '').localeCompare(exerciseMap.get(b.exerciseId)?.name ?? '', 'fr'))
   const isMe = profile.id === me?.id
 
   function onProfile(e: FormEvent<HTMLFormElement>) {
@@ -189,82 +200,99 @@ export default function ProfilePage() {
       </section>
 
       <section className="card stack" aria-labelledby="max-title">
-        <h2 id="max-title">{isMe ? 'Mes 1RM' : '1RM'}</h2>
-        {maxes.length === 0 ? <p className="muted">Aucun 1RM renseigné.</p> : (
+        <h2 id="max-title">{isMe ? 'Mes 1RM et objectifs' : '1RM et objectifs'}</h2>
+        {lifts.length === 0 ? <p className="muted">Aucun 1RM ni objectif. Exemple : squat testé à 120 kg, objectif 150 kg.</p> : (
           <ul className="max-list">
-            {latestMaxes.map(({ latest, previous }) => (
-              <li key={latest.exercise_id} className="max-row">
-                <div className="max-info">
-                  <span className="max-name">{exerciseMap.get(latest.exercise_id)?.name}</span>
-                  <span className="muted small">
-                    {formatShortDateYear(latest.tested_on)}
-                    {previous && <> · avant : {formatKg(Number(previous.weight_kg))}</>}
-                  </span>
-                </div>
-                <span className="max-load">
-                  {formatNumber(Number(latest.weight_kg))}<span className="max-unit">kg</span>
-                </span>
-              </li>
-            ))}
+            {lifts.map(({ exerciseId, latest, previous, best, goals: liftGoals }) => {
+              const name = exerciseMap.get(exerciseId)?.name ?? 'Exercice'
+              const estimated = !latest && best > 0
+              return (
+                <li key={exerciseId} className="max-row">
+                  <div className="max-head">
+                    <div className="max-info">
+                      <span className="max-name">{name}</span>
+                      <span className="muted small">
+                        {latest ? <>Testé le {formatShortDateYear(latest.tested_on)}{previous && <> · avant : {formatKg(Number(previous.weight_kg))}</>}</>
+                          : estimated ? 'Estimé à partir des séances' : 'Pas encore de 1RM'}
+                      </span>
+                    </div>
+                    <span className="max-load">
+                      {latest ? formatNumber(Number(latest.weight_kg)) : estimated ? `≈ ${formatNumber(best)}` : '–'}<span className="max-unit">kg</span>
+                    </span>
+                  </div>
+                  {liftGoals.map((g) => {
+                    const target = Number(g.target_1rm_kg)
+                    const pct = Math.min(100, Math.round((best / target) * 100))
+                    return (
+                      <div key={g.id} className="max-goal">
+                        {g.achieved_at ? (
+                          <p className="small"><span className="badge">✓ Atteint</span> Objectif {formatKg(target)}, le {formatShortDateYear(g.achieved_at)}</p>
+                        ) : (
+                          <>
+                            <label className="small" htmlFor={`goal-${g.id}`}>
+                              Objectif {formatKg(target)} : {pct} %
+                              {g.target_date && <span className="muted">, avant le {formatLongDate(g.target_date)}</span>}
+                            </label>
+                            <progress id={`goal-${g.id}`} max={100} value={pct}>{pct} %</progress>
+                          </>
+                        )}
+                        <span className="row wrap">
+                          {!g.achieved_at && (
+                            <button type="button" onClick={() => run(() => supabase.from('goals').update({ achieved_at: today }).eq('id', g.id), 'Bravo, objectif atteint !')}>
+                              Marquer atteint
+                            </button>
+                          )}
+                          <button type="button" className="danger-link" aria-label={`Supprimer l’objectif ${formatKg(target)} en ${name}`} onClick={() => run(() => supabase.from('goals').delete().eq('id', g.id), 'Objectif supprimé.')}>
+                            Supprimer
+                          </button>
+                        </span>
+                      </div>
+                    )
+                  })}
+                </li>
+              )
+            })}
           </ul>
         )}
-        <form onSubmit={onMax} className="inline-form" aria-label="Ajouter un 1RM">
-          <div className="field span-all">
-            <label htmlFor="max_exercise">Exercice</label>
-            <select id="max_exercise" name="max_exercise" required>{exerciseOptions}</select>
-          </div>
-          <div className="field">
-            <label htmlFor="max_weight">Charge (kg)</label>
-            <input id="max_weight" name="max_weight" type="text" inputMode="decimal" required onInput={clearValidity} />
-          </div>
-          <div className="field">
-            <label htmlFor="max_date">Date du test</label>
-            <input id="max_date" name="max_date" type="date" defaultValue={today} max={today} required />
-          </div>
-          <button type="submit">Ajouter</button>
-        </form>
-      </section>
 
-      <section className="card stack" aria-labelledby="goal-title">
-        <h2 id="goal-title">Objectifs par mouvement</h2>
-        {goals.length === 0 ? <p className="muted">Aucun objectif. Exemple : squat à 150 kg en 1RM.</p> : (
-          <ul className="plain-list stack">
-            {goals.map((g) => (
-              <li key={g.id} className="goal-row">
-                <span>
-                  <strong>{exerciseMap.get(g.exercise_id)?.name}</strong> : {formatKg(Number(g.target_1rm_kg))} (1RM)
-                  {g.target_date && <span className="muted small">, avant le {formatLongDate(g.target_date)}</span>}
-                  {g.achieved_at && <span className="badge">✓ Atteint</span>}
-                </span>
-                <span className="row wrap">
-                  {!g.achieved_at && (
-                    <button type="button" onClick={() => run(() => supabase.from('goals').update({ achieved_at: today }).eq('id', g.id), 'Bravo, objectif atteint !')}>
-                      Marquer atteint
-                    </button>
-                  )}
-                  <button type="button" className="danger-link" onClick={() => run(() => supabase.from('goals').delete().eq('id', g.id), 'Objectif supprimé.')}>
-                    Supprimer
-                  </button>
-                </span>
-              </li>
-            ))}
-          </ul>
+        <fieldset className="segmented">
+          <legend>Ajouter</legend>
+          <label><input type="radio" name="adding" checked={adding === 'max'} onChange={() => setAdding('max')} />Un 1RM testé</label>
+          <label><input type="radio" name="adding" checked={adding === 'goal'} onChange={() => setAdding('goal')} />Un objectif</label>
+        </fieldset>
+        {adding === 'max' ? (
+          <form onSubmit={onMax} className="inline-form" aria-label="Ajouter un 1RM">
+            <div className="field span-all">
+              <label htmlFor="max_exercise">Exercice</label>
+              <select id="max_exercise" name="max_exercise" required>{exerciseOptions}</select>
+            </div>
+            <div className="field">
+              <label htmlFor="max_weight">Charge (kg)</label>
+              <input id="max_weight" name="max_weight" type="text" inputMode="decimal" required onInput={clearValidity} />
+            </div>
+            <div className="field">
+              <label htmlFor="max_date">Date du test</label>
+              <input id="max_date" name="max_date" type="date" defaultValue={today} max={today} required />
+            </div>
+            <button type="submit">Ajouter</button>
+          </form>
+        ) : (
+          <form onSubmit={onGoal} className="inline-form" aria-label="Ajouter un objectif">
+            <div className="field span-all">
+              <label htmlFor="goal_exercise">Exercice</label>
+              <select id="goal_exercise" name="goal_exercise" required>{exerciseOptions}</select>
+            </div>
+            <div className="field">
+              <label htmlFor="goal_weight">1RM visé (kg)</label>
+              <input id="goal_weight" name="goal_weight" type="text" inputMode="decimal" required onInput={clearValidity} />
+            </div>
+            <div className="field">
+              <label htmlFor="goal_date">Échéance (facultatif)</label>
+              <input id="goal_date" name="goal_date" type="date" min={today} />
+            </div>
+            <button type="submit">Ajouter</button>
+          </form>
         )}
-        <form onSubmit={onGoal} className="inline-form" aria-label="Ajouter un objectif">
-          <div className="field span-all">
-            <label htmlFor="goal_exercise">Exercice</label>
-            <select id="goal_exercise" name="goal_exercise" required>{exerciseOptions}</select>
-          </div>
-          <div className="field">
-            <label htmlFor="goal_weight">1RM visé (kg)</label>
-            <input id="goal_weight" name="goal_weight" type="text" inputMode="decimal" required onInput={clearValidity} />
-          </div>
-          <div className="field">
-            <label htmlFor="goal_date">Échéance (facultatif)</label>
-            <input id="goal_date" name="goal_date" type="date" min={today} />
-          </div>
-          <button type="submit">Ajouter</button>
-        </form>
       </section>
 
       {isMe && (
