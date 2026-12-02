@@ -1,4 +1,4 @@
-import { plannedSetLoad, type PlannedSet } from './setPlan'
+import { backoffReference, backoffWeight, plannedSetLoad, type PlannedSet } from './setPlan'
 import type { ReferenceMax } from './oneRepMax'
 import type { Specialty } from './types'
 
@@ -62,4 +62,22 @@ export function prefillWeight(
   const fromRpe = plannedSetLoad(planned, specialty, max)
   if (specialty === 'bodybuilding') return last ?? fromRpe ?? 0
   return fromRpe ?? last ?? 0
+}
+
+/**
+ * Charges préremplies de toutes les séries d'un exercice : prefillWeight pour chacune,
+ * sauf un back-off en % qui part de la charge préremplie de sa série de référence.
+ */
+export function prefillWeights(
+  specialty: Specialty, sets: PlannedSet[],
+  previous: PreviousSession | undefined, max: ReferenceMax | undefined,
+): number[] {
+  const kinds = sets.map((s) => s.kind)
+  const weights: number[] = []
+  sets.forEach((set, i) => {
+    const pct = specialty !== 'cardio' && set.kind === 'backoff' ? set.backoff_pct ?? null : null
+    const ref = pct !== null ? backoffReference(kinds, i) : null
+    weights.push(ref !== null && pct !== null ? backoffWeight(weights[ref], pct) : prefillWeight(specialty, set, i, previous, max))
+  })
+  return weights
 }

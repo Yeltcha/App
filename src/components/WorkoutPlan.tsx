@@ -9,7 +9,7 @@ import { describeTempo, parseTempo } from '../lib/tempo'
 import { formatShortDate } from '../lib/dates'
 import { exerciseChoices, machineLabel } from '../lib/machines'
 import { restsAfter, slotLabel, supersetSlots, type SupersetSlot } from '../lib/superset'
-import { describeSet, plannedSetLoad, plannedSets, rampRpe, SET_KIND_LABELS, SET_KINDS, type PlannedSet, type SetKind } from '../lib/setPlan'
+import { backoffReference, describeSet, isValidBackoffPct, plannedSetLoad, plannedSetLoads, plannedSets, rampRpe, SET_KIND_LABELS, SET_KINDS, type PlannedSet, type SetKind } from '../lib/setPlan'
 import { RpeTable } from './RpeTable'
 import { Dialog } from './Dialog'
 import { reorder } from '../lib/planning'
@@ -166,6 +166,7 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
   const sets = plannedSets(item)
   const varied = item.set_plan !== null
   const first = sets[0]
+  const loads = plannedSetLoads(sets, item.specialty, max)
   const summary = varied
     ? `${sets.length} ${item.specialty === 'cardio' ? 'blocs' : 'séries'} réglées une par une`
     : `${item.target_sets} × ${describeSet(first, item.specialty, plannedSetLoad(first, item.specialty, max))}`
@@ -184,7 +185,7 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
             {sets.map((set, i) => (
               <li key={i} className={set.kind}>
                 {set.kind !== 'normal' && <span className="set-kind">{SET_KIND_LABELS[set.kind]}</span>}
-                {describeSet(set, item.specialty, plannedSetLoad(set, item.specialty, max))}
+                {describeSet(set, item.specialty, loads[i])}
                 {set.tempo && <span className="tempo-chip" title={describeTempo(set.tempo)}>Tempo {set.tempo}</span>}
               </li>
             ))}
@@ -203,11 +204,27 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
 
 const SPECIALTIES: Specialty[] = ['force', 'bodybuilding', 'cardio']
 
-interface RowState { kind: SetKind; repMin: string; repMax: string; rpe: string; weight: string; tempo: string }
+interface RowState {
+  kind: SetKind; repMin: string; repMax: string; rpe: string; weight: string; tempo: string
+  /** Back-off : % de réduction par rapport à la top set */
+  pct: string
+}
 
 const toRow = (s: PlannedSet): RowState => ({
   kind: s.kind, repMin: String(s.rep_min), repMax: s.rep_max == null ? '' : String(s.rep_max),
   rpe: s.target_rpe == null ? '' : String(s.target_rpe), weight: decimalText(s.target_weight_kg), tempo: s.tempo ?? '',
+  pct: decimalText(s.backoff_pct),
+})
+
+/** Back-off réglé en % (le champ kg est alors ignoré) */
+const usesPct = (r: RowState) => r.kind === 'backoff' && r.pct.trim() !== ''
+
+/** Lecture d'une ligne pour l'aperçu des charges, sans validation */
+const previewSet = (r: RowState): PlannedSet => ({
+  kind: r.kind, rep_min: Number(r.repMin), rep_max: null,
+  target_rpe: r.rpe ? Number(r.rpe) : null,
+  target_weight_kg: !usesPct(r) && r.weight.trim() ? parseDecimal(r.weight) : null,
+  backoff_pct: usesPct(r) ? parseDecimal(r.pct) : null,
 })
 
 function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
@@ -247,7 +264,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const current = item && !choiceKeys.has(choice) ? allExercises.find((x) => x.id === item.exercise_id) : undefined
   const currentMachine = current && item?.equipment_id ? equipment.data?.find((eq) => eq.id === item.equipment_id) : undefined
 
-  const commonRow = (): RowState => ({ kind: 'normal', repMin, repMax, rpe, weight: weightText, tempo: tempoText })
+  const commonRow = (): RowState => ({ kind: 'normal', repMin, repMax, rpe, weight: weightText, tempo: tempoText, pct: '' })
 
   function resize(list: RowState[], count: number): RowState[] {
     if (!(count >= 1 && count <= 20)) return list
@@ -288,11 +305,14 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
     if (!Number.isInteger(min) || min < 1 || min > 100) return `Série ${index + 1} : nombre de ${cardio ? 'minutes' : 'répétitions'} invalide.`
     const maxReps = !cardio && r.repMax ? Number(r.repMax) : null
     if (maxReps !== null && !(maxReps >= min && maxReps <= 100)) return `Série ${index + 1} : le maximum de répétitions doit être supérieur au minimum.`
-    const weight = !cardio && r.weight.trim() ? parseDecimal(r.weight) : null
-    if (!cardio && r.weight.trim() && weight === null) return `Série ${index + 1} : charge invalide.`
+    const pct = !cardio && usesPct(r) ? parseDecimal(r.pct) : null
+    if (!cardio && usesPct(r) && !isValidBackoffPct(pct)) return `Série ${index + 1} : réduction invalide (un pourcentage entre 0 et 100, par exemple 10).`
+    // Back-off en % : la charge se calcule depuis la top set
+    const weight = !cardio && pct === null && r.weight.trim() ? parseDecimal(r.weight) : null
+    if (!cardio && pct === null && r.weight.trim() && weight === null) return `Série ${index + 1} : charge invalide.`
     const tempo = cardio ? null : parseTempo(r.tempo)
     if (tempo === undefined) return `Série ${index + 1} : tempo invalide (4 temps séparés par des tirets, par exemple 3-1-X-0).`
-    return { kind: r.kind, rep_min: min, rep_max: maxReps, target_rpe: !cardio && r.rpe ? Number(r.rpe) : null, target_weight_kg: weight, tempo }
+    return { kind: r.kind, rep_min: min, rep_max: maxReps, target_rpe: !cardio && r.rpe ? Number(r.rpe) : null, target_weight_kg: weight, tempo, backoff_pct: pct }
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -305,6 +325,9 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       const invalid = parsed.find((p): p is string => typeof p === 'string')
       if (invalid) return setError(invalid)
       plan = parsed as PlannedSet[]
+      const kinds = plan.map((p) => p.kind)
+      const orphan = plan.findIndex((p, i) => p.backoff_pct != null && backoffReference(kinds, i) === null)
+      if (orphan >= 0) return setError(`Série ${orphan + 1} : un back-off en % doit venir après une top set (ou une série de travail) qui sert de référence.`)
       // Les champs communs reprennent la première série de travail (affichages résumés)
       first = plan.find((p) => p.kind !== 'warmup') ?? plan[0]
     } else {
@@ -474,6 +497,9 @@ function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp
   onPatch: (index: number, patch: Partial<RowState>) => void; onRamp: () => void; onTopBackoff: () => void; onSameTempo: () => void
 }) {
   const usesRpe = rows.some((r) => r.rpe && !r.weight.trim())
+  const preview = rows.map(previewSet)
+  const loads = cardio ? [] : plannedSetLoads(preview, specialty, max)
+  const kinds = rows.map((r) => r.kind)
   return (
     <fieldset className="set-plan stack">
       <legend>Séries une par une</legend>
@@ -487,11 +513,10 @@ function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp
       <ol className="plain-list set-plan-list">
         {rows.map((r, i) => {
           const n = i + 1
-          const parsedWeight = r.weight.trim() ? parseDecimal(r.weight) : null
-          const load = cardio ? null : plannedSetLoad({
-            kind: r.kind, rep_min: Number(r.repMin), rep_max: null,
-            target_rpe: r.rpe ? Number(r.rpe) : null, target_weight_kg: parsedWeight,
-          }, specialty, max)
+          const load = cardio ? null : loads[i]
+          const pct = usesPct(r)
+          const ref = r.kind === 'backoff' ? backoffReference(kinds, i) : null
+          const refName = ref === null ? '' : kinds[ref] === 'top' ? `top set (série ${ref + 1})` : `série ${ref + 1}`
           return (
             <li key={i} className={`set-plan-row ${r.kind}`}>
               <div className="set-plan-head">
@@ -499,7 +524,7 @@ function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp
                 <select aria-label={`Type, série ${n}`} value={r.kind} onChange={(e) => onPatch(i, { kind: e.target.value as SetKind })}>
                   {SET_KINDS.map((k) => <option key={k} value={k}>{SET_KIND_LABELS[k]}</option>)}
                 </select>
-                {load !== null && !r.weight.trim() && <span className="set-plan-load" aria-label={`Charge calculée, série ${n}`}>≈ {formatKg(load)}</span>}
+                {load !== null && (pct || !r.weight.trim()) && <span className="set-plan-load" aria-label={`Charge calculée, série ${n}`}>≈ {formatKg(load)}</span>}
               </div>
               <div className={cardio ? 'set-plan-fields cardio' : 'set-plan-fields'}>
                 <label>
@@ -523,9 +548,26 @@ function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp
                     </label>
                     <label>
                       <span>kg</span>
-                      <input type="text" inputMode="decimal" value={r.weight} aria-label={`Charge, série ${n}`}
+                      <input type="text" inputMode="decimal" value={pct ? '' : r.weight} aria-label={`Charge, série ${n}`}
+                        disabled={pct} placeholder={pct ? 'auto' : undefined}
                         onChange={(e) => onPatch(i, { weight: e.target.value })} />
                     </label>
+                    {r.kind === 'backoff' && (
+                      <label className="set-plan-pct">
+                        <span>−&nbsp;%</span>
+                        <input type="text" inputMode="decimal" value={r.pct} placeholder="10"
+                          aria-label={`Réduction en % par rapport à la top set (facultatif), série ${n}`}
+                          aria-invalid={(pct && !isValidBackoffPct(parseDecimal(r.pct))) || undefined}
+                          onChange={(e) => onPatch(i, { pct: e.target.value })} />
+                        <span className="set-plan-pct-text">
+                          {ref === null
+                            ? 'Aucune top set avant cette série : ajoute-en une pour régler la réduction en %.'
+                            : pct
+                              ? `Charge de la ${refName} − ${r.pct.trim()} %, recalculée en séance avec sa charge réelle.`
+                              : `Facultatif : % de charge en moins par rapport à la ${refName}.`}
+                        </span>
+                      </label>
+                    )}
                     <label className="set-plan-tempo">
                       <span>Tempo</span>
                       <input value={r.tempo} placeholder="3-1-X-0" aria-label={`Tempo (facultatif), série ${n}`}
@@ -544,6 +586,7 @@ function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp
       {!cardio && (
         <p className="hint">
           kg vide : charge calculée au RPE depuis le 1RM, sinon la dernière charge de l’athlète.
+          {rows.some((r) => r.kind === 'backoff') && ' Back-off : « − % » retire ce pourcentage à la charge de la top set qui le précède.'}
           {' '}Tempo (facultatif) : descente, pause en bas, montée, pause en haut, en secondes, X = explosif.
           {usesRpe && !assigned && ' Programme non attribué : le calcul se fera avec le 1RM de l’athlète au démarrage.'}
           {usesRpe && assigned && !max && ' Aucun 1RM connu pour cet exercice.'}

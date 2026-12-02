@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupLastSession, prefillWeight, previousSetAt } from './lastSession'
+import { groupLastSession, prefillWeight, prefillWeights, previousSetAt } from './lastSession'
 import type { PlannedSet } from './setPlan'
 
 const row = (exercise_id: string, session_id: string, set_number: number, weight_kg: number, completed_at: string) =>
@@ -48,5 +48,19 @@ describe('prefillWeight', () => {
   })
   it('première fois : 0', () => {
     expect(prefillWeight('bodybuilding', set, 0, undefined, undefined)).toBe(0)
+  })
+})
+
+describe('prefillWeights', () => {
+  it('un back-off en % part de la charge préremplie de la top set', () => {
+    const previous = { session_id: 's', date: '2026-11-20', sets: [{ set_number: 1, weight_kg: 100, reps: 3, rpe: null }] }
+    const sets: PlannedSet[] = [
+      { kind: 'warmup', rep_min: 5, rep_max: null, target_rpe: null, target_weight_kg: 60 },
+      { kind: 'top', rep_min: 3, rep_max: null, target_rpe: null, target_weight_kg: null },
+      { kind: 'backoff', rep_min: 5, rep_max: null, target_rpe: null, target_weight_kg: null, backoff_pct: 10 },
+      { kind: 'backoff', rep_min: 5, rep_max: null, target_rpe: null, target_weight_kg: null },
+    ]
+    // Top set : dernière charge connue (100 kg) ; back-off sans % : dernière charge aussi
+    expect(prefillWeights('force', sets, previous, undefined)).toEqual([60, 100, 90, 100])
   })
 })

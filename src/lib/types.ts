@@ -235,6 +235,8 @@ export interface SessionSet {
   tempo: string | null
   specialty: Specialty | null
   set_kind: SetKind
+  /** Back-off : % de charge retiré par rapport à la série de référence (top set) ; null = charge libre */
+  backoff_pct: number | null
   /** Superset : même numéro pour les exercices enchaînés ; null = exercice seul */
   superset_group: number | null
   rest_sec: number

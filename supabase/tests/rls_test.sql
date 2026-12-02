@@ -157,6 +157,18 @@ do $$ begin
           where exercise_id = '30000000-0000-0000-0000-000000000001') = 1, 'exercice descendu en deuxième place';
   assert (select exercise_position from public.session_exercise_notes) = 1, 'le commentaire suit son exercice';
 end $$;
+-- Back-off en % de la top set : réduction recopiée sur la série, entre 0 et 100 %
+insert into public.session_sets (session_id, exercise_id, exercise_position, set_number, reps, weight_kg, set_kind, backoff_pct) values
+  ('60000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000002', 0, 3, 8, 45, 'backoff', 10);
+do $$ begin
+  assert (select backoff_pct from public.session_sets where set_kind = 'backoff') = 10, 'réduction du back-off enregistrée';
+  begin
+    update public.session_sets set backoff_pct = 120 where set_kind = 'backoff';
+    raise exception 'réduction de 120 %% acceptée';
+  exception when check_violation then null;
+  end;
+end $$;
+delete from public.session_sets where set_kind = 'backoff';
 -- Tempo facultatif : l'athlète le modifie ou le retire sur sa séance, format contrôlé
 update public.session_sets set tempo = '3-1-X-0' where session_id = '60000000-0000-0000-0000-000000000001' and exercise_position = 0;
 do $$ begin

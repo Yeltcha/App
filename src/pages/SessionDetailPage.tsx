@@ -5,7 +5,7 @@ import { supabase, unwrap } from '../lib/supabase'
 import { byId, useEquipment, useExercises, useGyms } from '../lib/queries'
 import type { Session, SessionExerciseNote, SessionSet } from '../lib/types'
 import { formatDuration, formatLongDate, localDateOf } from '../lib/dates'
-import { estimate1RM, formatKg } from '../lib/numbers'
+import { estimate1RM, formatKg, formatNumber } from '../lib/numbers'
 import { formatRpe } from '../lib/rpe'
 import { SET_KIND_LABELS } from '../lib/setPlan'
 import { sessionSupersets, slotLabel } from '../lib/superset'
@@ -86,7 +86,9 @@ export default function SessionDetailPage() {
             <ol className="set-summary">
               {group.map((s) => (
                 <li key={s.id}>
-                  {s.set_kind !== 'normal' && <span className="set-kind">{SET_KIND_LABELS[s.set_kind]}</span>}
+                  {s.set_kind !== 'normal' && (
+                    <span className="set-kind">{SET_KIND_LABELS[s.set_kind]}{s.set_kind === 'backoff' && s.backoff_pct !== null ? ` −${formatNumber(Number(s.backoff_pct))} %` : ''}</span>
+                  )}
                   {formatKg(Number(s.weight_kg))} × {s.reps}{s.specialty === 'cardio' ? ' min' : ''}
                   {!sameTempo && s.tempo && <span className="set-rpe" title={describeTempo(s.tempo)}> · tempo {s.tempo}</span>}
                   {s.rpe !== null && <span className="set-rpe"> · RPE {formatRpe(Number(s.rpe))}{s.target_rpe !== null ? ` (cible ${formatRpe(Number(s.target_rpe))})` : ''}</span>}
