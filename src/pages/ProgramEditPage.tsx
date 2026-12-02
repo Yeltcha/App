@@ -2,6 +2,7 @@ import { Fragment, useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, unwrap } from '../lib/supabase'
+import { useAuth } from '../lib/auth'
 import { byId, useEquipment, useExerciseEquipment, useExercises, useGyms, useProfiles } from '../lib/queries'
 import { SPECIALTY_LABELS, type Program, type Specialty, type Workout, type WorkoutExercise } from '../lib/types'
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
@@ -27,7 +28,10 @@ export default function ProgramEditPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  const profiles = useProfiles()
+  const { mode, profile: me } = useAuth()
+  // Espace athlète (autonome) : le programme est forcément pour soi
+  const own = mode === 'athlete'
+  const profiles = useProfiles(!own)
   const gyms = useGyms()
   const exerciseNames = byId(useExercises().data)
   const folded = useCollapsed(`praug:programme-replie:${id}`)
@@ -82,7 +86,7 @@ export default function ProgramEditPage() {
     const ok = await check(supabase.from('programs').update({
       name: String(f.get('name')).trim(),
       description: String(f.get('description')).trim() || null,
-      athlete_id: String(f.get('athlete')) || null,
+      athlete_id: own ? me!.id : String(f.get('athlete')) || null,
       is_active: f.get('active') === 'on',
     }).eq('id', program.id))
     if (ok) {
@@ -143,7 +147,7 @@ export default function ProgramEditPage() {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
     const { data: copy, error } = await supabase.from('programs').insert({
-      name: String(f.get('copy_name')).trim(), description: program.description, athlete_id: String(f.get('copy_athlete')) || null,
+      name: String(f.get('copy_name')).trim(), description: program.description, athlete_id: own ? me!.id : String(f.get('copy_athlete')) || null,
     }).select().single()
     if (error) return setError(error.message)
     for (const w of workouts) {
@@ -164,6 +168,7 @@ export default function ProgramEditPage() {
   return (
     <div className="stack-lg" key={program.id}>
       <h1>{program.name}</h1>
+      {own && program.created_by !== me?.id && <p className="muted">Ce programme a été préparé par ton coach : tu peux le suivre, mais pas le modifier.</p>}
       {error && <p role="alert" className="error">{error}</p>}
       <p role="status" className="success">{saved}</p>
 
@@ -173,13 +178,15 @@ export default function ProgramEditPage() {
           <label htmlFor="name">Nom</label>
           <input id="name" name="name" defaultValue={program.name} required />
         </div>
-        <div className="field">
-          <label htmlFor="athlete">Athlète</label>
-          <select id="athlete" name="athlete" defaultValue={program.athlete_id ?? ''}>
-            <option value="">Personne (modèle)</option>
-            {profiles.data?.map((p) => <option key={p.id} value={p.id}>{p.full_name || 'Sans nom'}</option>)}
-          </select>
-        </div>
+        {!own && (
+          <div className="field">
+            <label htmlFor="athlete">Athlète</label>
+            <select id="athlete" name="athlete" defaultValue={program.athlete_id ?? ''}>
+              <option value="">Personne (modèle)</option>
+              {profiles.data?.filter((p) => p.is_athlete).map((p) => <option key={p.id} value={p.id}>{p.full_name || 'Sans nom'}</option>)}
+            </select>
+          </div>
+        )}
         <div className="field">
           <label htmlFor="description">Description</label>
           <textarea id="description" name="description" rows={2} defaultValue={program.description ?? ''} />
@@ -329,13 +336,15 @@ export default function ProgramEditPage() {
             <label htmlFor="copy_name">Nom de la copie</label>
             <input id="copy_name" name="copy_name" defaultValue={`${program.name} (copie)`} required autoFocus />
           </div>
-          <div className="field">
-            <label htmlFor="copy_athlete">Attribuer à</label>
-            <select id="copy_athlete" name="copy_athlete" defaultValue="">
-              <option value="">Personne (modèle)</option>
-              {profiles.data?.map((p) => <option key={p.id} value={p.id}>{p.full_name || 'Sans nom'}</option>)}
-            </select>
-          </div>
+          {!own && (
+            <div className="field">
+              <label htmlFor="copy_athlete">Attribuer à</label>
+              <select id="copy_athlete" name="copy_athlete" defaultValue="">
+                <option value="">Personne (modèle)</option>
+                {profiles.data?.filter((p) => p.is_athlete).map((p) => <option key={p.id} value={p.id}>{p.full_name || 'Sans nom'}</option>)}
+              </select>
+            </div>
+          )}
           <button type="submit" className="primary">Dupliquer</button>
         </form>
       </Dialog>

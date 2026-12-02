@@ -7,16 +7,30 @@ begin;
 insert into auth.users (id, email, raw_user_meta_data) values
   ('00000000-0000-0000-0000-00000000000a', 'admin@test', '{"full_name":"Admin"}'),
   ('00000000-0000-0000-0000-00000000000b', 'athlete1@test', '{"full_name":"Athlète 1"}'),
-  ('00000000-0000-0000-0000-00000000000c', 'athlete2@test', '{"full_name":"Athlète 2"}');
+  ('00000000-0000-0000-0000-00000000000c', 'athlete2@test', '{"full_name":"Athlète 2"}'),
+  ('00000000-0000-0000-0000-00000000000d', 'coach2@test', '{"full_name":"Coach 2"}'),
+  ('00000000-0000-0000-0000-00000000000e', 'autonome@test', '{"full_name":"Autonome"}');
 
 do $$ begin
-  -- Le premier compte devient admin (vérifiable seulement sur une base vide)
-  if (select count(*) from public.profiles) = 3 then
-    assert (select role from public.profiles where id = '00000000-0000-0000-0000-00000000000a') = 'admin', 'premier compte = admin';
+  -- Le premier compte devient admin, coach et athlète (vérifiable seulement sur une base vide)
+  if (select count(*) from public.profiles) = 5 then
+    assert (select is_admin and is_coach and is_athlete from public.profiles where id = '00000000-0000-0000-0000-00000000000a'), 'premier compte = admin, coach et athlète';
   end if;
-  assert (select role from public.profiles where id = '00000000-0000-0000-0000-00000000000b') = 'athlete', 'suivants = athlète';
+  assert (select is_athlete and not is_coach and not is_admin from public.profiles where id = '00000000-0000-0000-0000-00000000000b'), 'suivants = athlète';
 end $$;
-update public.profiles set role = 'admin' where id = '00000000-0000-0000-0000-00000000000a';
+-- Profils (côté serveur) : A admin et coach de l'athlète 1 ; D coach de l'athlète 2 ; E autonome sans coach
+update public.profiles set is_admin = true, is_coach = true, is_athlete = true where id = '00000000-0000-0000-0000-00000000000a';
+update public.profiles set coach_id = '00000000-0000-0000-0000-00000000000a' where id = '00000000-0000-0000-0000-00000000000b';
+update public.profiles set is_coach = true, is_athlete = false where id = '00000000-0000-0000-0000-00000000000d';
+update public.profiles set coach_id = '00000000-0000-0000-0000-00000000000d' where id = '00000000-0000-0000-0000-00000000000c';
+update public.profiles set is_autonomous = true where id = '00000000-0000-0000-0000-00000000000e';
+do $$ begin
+  begin
+    update public.profiles set is_autonomous = true, is_athlete = false where id = '00000000-0000-0000-0000-00000000000b';
+    assert false, 'un autonome doit être athlète';
+  exception when check_violation then null;
+  end;
+end $$;
 
 -- ----- En tant qu'admin -----
 set role authenticated;
@@ -61,7 +75,8 @@ end $$;
 -- ----- En tant qu'athlète 1 -----
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 do $$ begin
-  assert (select count(*) from public.profiles) = 1, 'athlète ne voit que son profil';
+  assert (select count(*) from public.profiles) = 2, 'athlète voit son profil et celui de son coach';
+  assert (select full_name from public.profiles where id = public.my_coach_id()) = 'Admin', 'athlète voit qui est son coach';
   assert (select count(*) from public.programs) = 1, 'athlète voit son programme';
   assert (select count(*) from public.workout_exercises) = 1, 'athlète voit les exercices de son programme';
   assert (select name from public.next_workout()) = 'Jambes', 'première séance suggérée';
@@ -87,9 +102,18 @@ end $$;
 -- L'athlète ne peut pas se promouvoir
 do $$ begin
   begin
-    update public.profiles set role = 'admin' where id = auth.uid();
+    update public.profiles set is_coach = true where id = auth.uid();
     assert false, 'auto-promotion aurait dû échouer';
   exception when raise_exception then null;
+  end;
+end $$;
+
+-- Un athlète non autonome ne crée pas de programme
+do $$ begin
+  begin
+    insert into public.programs (name, athlete_id) values ('Perso', auth.uid());
+    assert false, 'programme créé par un athlète non autonome';
+  exception when insufficient_privilege then null;
   end;
 end $$;
 
@@ -173,13 +197,84 @@ do $$ begin
   end;
 end $$;
 
--- ----- Le staff voit tout -----
+-- ----- Coach 2 : seulement ses athlètes -----
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
+do $$ declare n int; begin
+  assert (select count(*) from public.profiles) = 2, 'coach : son profil et celui de son athlète';
+  assert (select count(*) from public.profiles where id = '00000000-0000-0000-0000-00000000000b') = 0, 'coach ne voit pas l''athlète d''un autre coach';
+  assert (select count(*) from public.sessions) = 0, 'coach ne voit pas les séances des autres';
+  assert (select count(*) from public.programs) = 0, 'coach ne voit pas le programme des autres';
+  update public.programs set name = 'Piraté' where id = '40000000-0000-0000-0000-000000000001';
+  get diagnostics n = row_count;
+  assert n = 0, 'coach ne modifie pas le programme d''un autre coach';
+  insert into public.exercises (name, muscle_group) values ('Test coach 2', 'dos');
+  insert into public.programs (id, name, athlete_id) values ('40000000-0000-0000-0000-000000000002', 'Prog athlète 2', '00000000-0000-0000-0000-00000000000c');
+  insert into public.workouts (program_id, name, position) values ('40000000-0000-0000-0000-000000000002', 'A', 0);
+  begin
+    insert into public.programs (name, athlete_id) values ('Vol', '00000000-0000-0000-0000-00000000000b');
+    assert false, 'programme pour l''athlète d''un autre coach';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    update public.profiles set is_autonomous = true where id = '00000000-0000-0000-0000-00000000000c';
+    assert false, 'seul l''admin change les profils';
+  exception when raise_exception then null;
+  end;
+end $$;
+
+-- Athlète 2 voit le programme de son coach et son coach
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+do $$ begin
+  assert (select count(*) from public.programs) = 1, 'athlète 2 voit le programme de son coach';
+  assert (select count(*) from public.workouts) = 1, 'athlète 2 voit ses séances prévues';
+  assert (select full_name from public.profiles where id = public.my_coach_id()) = 'Coach 2', 'athlète 2 voit son coach';
+end $$;
+
+-- ----- Athlète autonome : sa propre programmation -----
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000e';
+insert into public.programs (id, name, athlete_id) values ('40000000-0000-0000-0000-000000000003', 'Mon programme', '00000000-0000-0000-0000-00000000000e');
+insert into public.workouts (id, program_id, name, position) values ('50000000-0000-0000-0000-000000000009', '40000000-0000-0000-0000-000000000003', 'Full body', 0);
+insert into public.workout_exercises (workout_id, exercise_id, position) values ('50000000-0000-0000-0000-000000000009', '30000000-0000-0000-0000-000000000001', 0);
+do $$ begin
+  assert (select name from public.next_workout()) = 'Full body', 'l''autonome suit sa programmation';
+  assert (select count(*) from public.programs) = 1, 'l''autonome ne voit que son programme';
+  begin
+    insert into public.programs (name, athlete_id) values ('Pour un autre', '00000000-0000-0000-0000-00000000000b');
+    assert false, 'l''autonome programme seulement pour lui';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    insert into public.exercises (name, muscle_group) values ('Triche autonome', 'dos');
+    assert false, 'l''autonome ne modifie pas la bibliothèque';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+
+-- ----- Admin et coach de l'athlète 1 -----
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 do $$ begin
-  assert (select count(*) from public.profiles) >= 3, 'admin voit tous les profils';
-  assert (select count(*) from public.sessions) >= 2, 'admin voit toutes les séances';
+  assert (select count(*) from public.profiles) = 5, 'admin voit tous les profils';
+  assert (select count(*) from public.sessions) >= 2, 'le coach voit les séances de son athlète';
+  assert (select count(*) from public.session_sets) >= 3, 'le coach voit les séries de son athlète';
+  insert into public.one_rep_maxes (athlete_id, exercise_id, weight_kg, tested_on)
+  values ('00000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-000000000001', 125, current_date);
+  begin
+    insert into public.sessions (athlete_id, name) values ('00000000-0000-0000-0000-00000000000b', 'À sa place');
+    assert false, 'le coach ne fait pas les séances à la place de l''athlète';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    delete from public.body_weights where athlete_id = '00000000-0000-0000-0000-00000000000b';
+    assert (select count(*) from public.body_weights where athlete_id = '00000000-0000-0000-0000-00000000000b') = 1, 'le coach ne modifie pas le poids de l''athlète';
+  end;
+  update public.profiles set is_autonomous = true where id = '00000000-0000-0000-0000-00000000000c';
+  assert (select is_autonomous from public.profiles where id = '00000000-0000-0000-0000-00000000000c'), 'l''admin change les profils';
+  begin
+    update public.profiles set is_admin = false where id = auth.uid();
+    assert false, 'il faut garder un administrateur';
+  exception when raise_exception then null;
+  end;
 end $$;
-update public.profiles set role = 'coach' where id = '00000000-0000-0000-0000-00000000000c';
 
 reset role;
 select 'Tous les tests RLS sont passés' as resultat;

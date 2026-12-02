@@ -28,7 +28,7 @@ function ago(iso: string): string {
 }
 
 export function HomePage() {
-  const { profile } = useAuth()
+  const { profile, isAutonomous } = useAuth()
   const userId = profile?.id
   const active = useActiveSession(userId)
   // Fenêtre de démarrage : undefined = fermée ; initial absent = liste des séances ; null = séance libre
@@ -149,6 +149,13 @@ export function HomePage() {
             </>
           )}
         </section>
+      )}
+
+      {isAutonomous && (
+        <Link to="/programmes" className="card link-card">
+          <strong>{program.data ? 'Gérer ma programmation' : 'Créer ma programmation'}</strong>
+          <span className="muted small">Tu es autonome : crée et ajuste tes propres programmes et séances.</span>
+        </Link>
       )}
 
       <section aria-label="En bref" className="bento">

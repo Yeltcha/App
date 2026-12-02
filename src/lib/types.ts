@@ -1,6 +1,5 @@
 import type { PlannedSet, SetKind } from './setPlan'
 
-export type AppRole = 'admin' | 'coach' | 'athlete'
 
 export type EquipmentKind =
   | 'machine' | 'poulie' | 'barre' | 'halteres' | 'banc' | 'rack' | 'kettlebell' | 'autre'
@@ -58,16 +57,45 @@ export const SPECIALTY_LABELS: Record<Specialty, string> = {
   cardio: 'Cardio',
 }
 
-export const ROLE_LABELS: Record<AppRole, string> = {
-  admin: 'Administrateur',
-  coach: 'Coach',
-  athlete: 'Athlète',
+/** Profils cumulables d'un compte */
+export type ProfileFlag = 'is_coach' | 'is_athlete' | 'is_autonomous' | 'is_admin'
+
+export const PROFILE_LABELS: Record<ProfileFlag, string> = {
+  is_coach: 'Coach',
+  is_athlete: 'Athlète',
+  is_autonomous: 'Autonome',
+  is_admin: 'Admin',
+}
+
+/** « Coach · Athlète autonome » */
+export function profileSummary(p: Pick<Profile, ProfileFlag>): string {
+  const parts: string[] = []
+  if (p.is_coach) parts.push(p.is_admin ? 'Coach (admin)' : 'Coach')
+  if (p.is_athlete) parts.push(p.is_autonomous ? 'Athlète autonome' : 'Athlète')
+  return parts.join(' · ') || '–'
+}
+
+/** Applique une case cochée ou décochée en gardant une combinaison cohérente. */
+export function nextFlags(p: Pick<Profile, ProfileFlag>, flag: ProfileFlag, on: boolean) {
+  const n = { is_coach: p.is_coach, is_athlete: p.is_athlete, is_autonomous: p.is_autonomous, is_admin: p.is_admin, [flag]: on }
+  if (flag === 'is_admin' && on) n.is_coach = true
+  if (flag === 'is_coach' && !on) n.is_admin = false
+  if (flag === 'is_autonomous' && on) n.is_athlete = true
+  if (flag === 'is_athlete' && !on) n.is_autonomous = false
+  return n
 }
 
 export interface Profile {
   id: string
   full_name: string
-  role: AppRole
+  /** Peut programmer, gérer la bibliothèque et suivre ses athlètes */
+  is_coach: boolean
+  /** Fait ses séances, voit ses stats */
+  is_athlete: boolean
+  /** Athlète qui crée aussi sa propre programmation */
+  is_autonomous: boolean
+  /** Gère les profils de tous les comptes */
+  is_admin: boolean
   coach_id: string | null
   birth_date: string | null
   height_cm: number | null
@@ -113,6 +141,7 @@ export interface Program {
   name: string
   description: string | null
   athlete_id: string | null
+  created_by: string | null
   is_active: boolean
   updated_at: string
 }

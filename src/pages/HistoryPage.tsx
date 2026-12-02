@@ -1,17 +1,15 @@
-import { useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
-import { byId, useGyms, useProfiles } from '../lib/queries'
+import { byId, useGyms } from '../lib/queries'
+import { useViewedAthlete } from '../lib/athletes'
+import { AthletePicker } from '../components/AthletePicker'
 import type { SessionSummary } from '../lib/types'
 import { SessionRow } from '../components/SessionRow'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 
 export default function HistoryPage() {
-  const { profile, isStaff } = useAuth()
-  const [params, setParams] = useSearchParams()
-  const athleteId = (isStaff && params.get('athlete')) || profile?.id
-  const profiles = useProfiles(isStaff)
+  const view = useViewedAthlete()
+  const { athleteId } = view
   const gyms = byId(useGyms().data)
 
   const summaries = useQuery({
@@ -25,14 +23,8 @@ export default function HistoryPage() {
   return (
     <div className="stack-lg">
       <h1>Historique</h1>
-      {isStaff && profiles.data && (
-        <div className="field">
-          <label htmlFor="athlete">Athlète</label>
-          <select id="athlete" value={athleteId} onChange={(e) => setParams({ athlete: e.target.value })}>
-            {profiles.data.map((p) => <option key={p.id} value={p.id}>{p.full_name || 'Sans nom'}</option>)}
-          </select>
-        </div>
-      )}
+      {view.coachView && view.athletes.length > 0 && <AthletePicker athletes={view.athletes} value={athleteId} onChange={view.choose} />}
+      {view.noAthlete && <Empty>Aucun athlète suivi pour l’instant. Invite-en un depuis la page Athlètes.</Empty>}
       {summaries.isPending && <Loading />}
       <ErrorMessage error={summaries.error} />
       {summaries.data?.length === 0 && <Empty>Aucune séance terminée pour l’instant. Termine ta première séance pour la retrouver ici.</Empty>}

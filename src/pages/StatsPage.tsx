@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAuth } from '../lib/auth'
+import { useViewedAthlete } from '../lib/athletes'
+import { AthletePicker } from '../components/AthletePicker'
 import { supabase, unwrap } from '../lib/supabase'
-import { byId, useExercises, useProfiles } from '../lib/queries'
+import { byId, useExercises } from '../lib/queries'
 import type { ExerciseProgress, Goal, OneRepMax, SessionSummary } from '../lib/types'
 import { average, formatKg, formatNumber } from '../lib/numbers'
 import { formatDuration, localDateOf } from '../lib/dates'
 import { LineChartCard } from '../components/LineChartCard'
-import { ErrorMessage, Loading } from '../components/Feedback'
+import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 
 type Metric = 'estimated_1rm_kg' | 'top_weight_kg' | 'volume_kg'
 const METRICS: { value: Metric; label: string }[] = [
@@ -18,10 +19,9 @@ const METRICS: { value: Metric; label: string }[] = [
 ]
 
 export default function StatsPage() {
-  const { profile, isStaff } = useAuth()
   const [params, setParams] = useSearchParams()
-  const athleteId = (isStaff && params.get('athlete')) || profile?.id
-  const profiles = useProfiles(isStaff)
+  const view = useViewedAthlete()
+  const { athleteId } = view
   const exercises = useExercises()
   const exerciseMap = byId(exercises.data)
   const queryClient = useQueryClient()
@@ -68,6 +68,7 @@ export default function StatsPage() {
     await queryClient.invalidateQueries({ queryKey: ['stats', athleteId] })
   }
 
+  if (view.noAthlete) return <Empty>Aucun athlète suivi pour l’instant. Invite-en un depuis la page Athlètes.</Empty>
   if (data.isPending) return <Loading />
   if (data.error) return <ErrorMessage error={data.error} />
   const { summaries, progress, favorites, goals, maxes } = data.data
@@ -97,14 +98,7 @@ export default function StatsPage() {
   return (
     <div className="stack-lg">
       <h1>Statistiques</h1>
-      {isStaff && profiles.data && (
-        <div className="field">
-          <label htmlFor="athlete">Athlète</label>
-          <select id="athlete" value={athleteId} onChange={(e) => setParams({ athlete: e.target.value })}>
-            {profiles.data.map((p) => <option key={p.id} value={p.id}>{p.full_name || 'Sans nom'}</option>)}
-          </select>
-        </div>
-      )}
+      {view.coachView && <AthletePicker athletes={view.athletes} value={athleteId} onChange={view.choose} />}
 
       <section aria-labelledby="kpi-title">
         <h2 id="kpi-title" className="visually-hidden">Indicateurs</h2>
@@ -158,9 +152,9 @@ export default function StatsPage() {
                   ))}
                 </select>
               </div>
-              <button type="button" aria-pressed={favorites.has(selectedId)} onClick={() => toggleFavorite(selectedId)}>
+              {!view.coachView && <button type="button" aria-pressed={favorites.has(selectedId)} onClick={() => toggleFavorite(selectedId)}>
                 {favorites.has(selectedId) ? '★ Mis en avant' : '☆ Mettre en avant'}
-              </button>
+              </button>}
             </div>
             <fieldset className="segmented">
               <legend>Mesure</legend>
