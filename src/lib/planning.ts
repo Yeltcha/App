@@ -1,11 +1,35 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase, unwrap } from './supabase'
 import { copiedExercises, NO_PROGRESSION, sortBlocks, sortWorkouts, type Progression } from './blocks'
+import { referenceMaxes } from './oneRepMax'
 import type { Program, ProgramBlock, Workout, WorkoutExercise } from './types'
 
 export type WorkoutWithExercises = Workout & { exercises: WorkoutExercise[] }
 
-export interface ProgramData {
+/** 1RM de l'athlète à qui le programme est attribué, pour calculer les charges au RPE */
+export function useReferenceMaxes(athleteId: string | null) {
+  return useQuery({
+    queryKey: ['reference-max', athleteId],
+    enabled: Boolean(athleteId),
+    queryFn: () => referenceMaxes(athleteId!),
+  })
+}
+
+/**
+ * Monte (-1) ou descend (+1) un élément d'une liste ordonnée, puis enregistre
+ * les nouvelles positions (0, 1, 2…) qui ont changé. Renvoie l'erreur éventuelle.
+ */
+export async function reorder(table: 'workouts' | 'workout_exercises' | 'program_blocks',
+  list: { id: string; position: number }[], index: number, delta: -1 | 1): Promise<string | null> {
+  const order = [...list]
+  const [moved] = order.splice(index, 1)
+  order.splice(index + delta, 0, moved)
+  const results = await Promise.all(order.map((item, i) =>
+    item.position === i ? null : supabase.from(table).update({ position: i }).eq('id', item.id)))
+  return results.find((r) => r?.error)?.error?.message ?? null
+}
+
+interface ProgramData {
   program: Program
   /** Blocs dans l'ordre */
   blocks: ProgramBlock[]

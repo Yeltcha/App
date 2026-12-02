@@ -12,6 +12,7 @@ import { restsAfter, slotLabel, supersetSlots, type SupersetSlot } from '../lib/
 import { describeSet, plannedSetLoad, plannedSets, rampRpe, SET_KIND_LABELS, SET_KINDS, type PlannedSet, type SetKind } from '../lib/setPlan'
 import { RpeTable } from './RpeTable'
 import { Dialog } from './Dialog'
+import { reorder } from '../lib/planning'
 
 /**
  * Contenu d'une séance du programme : salle, bonus, exercices (ordre,
@@ -46,13 +47,7 @@ export function WorkoutBody({ workout, gyms, maxes, assigned, onChanged, onError
     const first = Math.min(index, index + delta)
     const touched = [list[first], list[first + 1], list[first + 2]].filter((x): x is WorkoutExercise => Boolean(x?.superset_with_previous))
     if (touched.length && !(await check(supabase.from('workout_exercises').update({ superset_with_previous: false }).in('id', touched.map((x) => x.id))))) return
-    const order = [...list]
-    const [moved] = order.splice(index, 1)
-    order.splice(index + delta, 0, moved)
-    const results = await Promise.all(order.map((item, i) =>
-      item.position === i ? null : supabase.from('workout_exercises').update({ position: i }).eq('id', item.id)))
-    const failed = results.find((r) => r?.error)
-    onError(failed?.error ? failed.error.message : null)
+    onError(await reorder('workout_exercises', list, index, delta))
     await onChanged()
   }
 
@@ -129,7 +124,7 @@ export function WorkoutNameForm({ workout, onSave, onCancel }: { workout: Workou
   )
 }
 
-export function WorkoutBonusField({ workout, onSaved }: { workout: Workout; onSaved: () => unknown }) {
+function WorkoutBonusField({ workout, onSaved }: { workout: Workout; onSaved: () => unknown }) {
   return (
     <label className="check-row">
       <input type="checkbox" defaultChecked={workout.is_bonus}
@@ -142,7 +137,7 @@ export function WorkoutBonusField({ workout, onSaved }: { workout: Workout; onSa
   )
 }
 
-export function WorkoutGymField({ workout, gyms, onSaved }: { workout: Workout; gyms: { id: string; name: string }[]; onSaved: () => unknown }) {
+function WorkoutGymField({ workout, gyms, onSaved }: { workout: Workout; gyms: { id: string; name: string }[]; onSaved: () => unknown }) {
   return (
     <div className="field inline">
       <label htmlFor={`gym-${workout.id}`}>Salle</label>
@@ -158,7 +153,7 @@ export function WorkoutGymField({ workout, gyms, onSaved }: { workout: Workout; 
   )
 }
 
-export function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
+function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
   item: WorkoutExercise; index: number; count: number; max: ReferenceMax | undefined
   slot: SupersetSlot | null
   onEdit: () => void; onMove: (d: -1 | 1) => void; onDelete: () => void
@@ -215,7 +210,7 @@ const toRow = (s: PlannedSet): RowState => ({
   rpe: s.target_rpe == null ? '' : String(s.target_rpe), weight: decimalText(s.target_weight_kg), tempo: s.tempo ?? '',
 })
 
-export function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
+function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   workout: Workout; item: WorkoutExercise | null; nextPosition: number
   /** Le programme est attribué à un athlète */
   assigned: boolean

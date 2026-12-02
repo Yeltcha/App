@@ -119,7 +119,7 @@ export function App() {
         {nav.map((item) => (
           <NavLink key={item.to} to={item.to} end={item.to === '/'} className={item.to === '/seance' ? 'tab-main' : undefined}>
             <Icon name={item.icon} />
-            <span className={coach ? 'tab-label' : 'visually-hidden'}>{item.label}</span>
+            <span className="visually-hidden">{item.label}</span>
           </NavLink>
         ))}
       </nav>

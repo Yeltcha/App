@@ -1215,14 +1215,6 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
 /* ==========================================================================
    Espace coach sur ordinateur : menu latéral
    ========================================================================== */
-.tab-label {
-  position: absolute;
-  inline-size: 1px;
-  block-size: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 @media (min-width: 64rem) {
   .shell.coach { --sidebar: 14.5rem; }
   .shell.coach .tab-bar {
@@ -1248,7 +1240,8 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
   }
   .shell.coach .tab-bar a[aria-current='page'] { background: var(--verre-fort); }
   .shell.coach .tab-bar a[aria-current='page']::after { inset-block: 50% auto; inset-inline-end: 0.8rem; translate: 0 -50%; }
-  .shell.coach .tab-label { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; }
+  /* Libellés du menu visibles (masqués sur téléphone) */
+  .shell.coach .tab-bar .visually-hidden { position: static; inline-size: auto; block-size: auto; margin: 0; overflow: visible; clip-path: none; }
   .shell.coach .page {
     max-inline-size: calc(64rem + var(--sidebar));
     padding-inline-start: calc(var(--sidebar) + 1rem);
@@ -1256,9 +1249,7 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
   }
   /* La programmation par blocs prend toute la largeur */
   .shell.coach .page:has(> .planner) { max-inline-size: none; padding-inline-end: 1.5rem; }
-}
-/* Athlète autonome sur ordinateur : la grille prend aussi de la place */
-@media (min-width: 64rem) {
+  /* Athlète autonome sur ordinateur : la grille prend aussi de la place */
   .shell:not(.coach) .page:has(> .planner) { max-inline-size: 90rem; }
 }
 
