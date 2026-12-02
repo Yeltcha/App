@@ -3,7 +3,7 @@ import { supabase, unwrap } from './supabase'
 import type { Session, SessionSet, Workout, WorkoutExercise } from './types'
 import { referenceMaxes } from './oneRepMax'
 import { plannedSets } from './setPlan'
-import { groupLastSession, prefillWeight, type LastSessionRow, type PreviousSession } from './lastSession'
+import { groupLastSession, prefillWeights, type LastSessionRow, type PreviousSession } from './lastSession'
 import { resolveMachine, type Link } from './machines'
 import { supersetSlots } from './superset'
 import type { Equipment } from './types'
@@ -65,24 +65,29 @@ export async function startSession({ athleteId, gymId, workout }: StartOptions):
       ? resolveMachine({ exerciseId: p.exercise_id, equipmentId: p.equipment_id }, gymId, machines.equipment, machines.links)
       : null
     const slots = supersetSlots(planned)
-    const sets: Partial<SessionSet>[] = planned.flatMap((p, index) =>
-      plannedSets(p).map((planned, i) => ({
+    const sets: Partial<SessionSet>[] = planned.flatMap((p, index) => {
+      const list = plannedSets(p)
+      // Charges préremplies, modifiables : voir prefillWeight (dernière fois en bodybuilding, RPE en force),
+      // un back-off en % part de la charge de sa top set
+      const weights = prefillWeights(p.specialty, list, last.get(p.exercise_id), maxes.get(p.exercise_id))
+      return list.map((planned, i) => ({
         session_id: session.id,
         exercise_id: p.exercise_id,
         equipment_id: machineFor(p),
         exercise_position: index,
         set_number: i + 1,
         reps: planned.rep_min,
-        // Charge préremplie, modifiable : voir prefillWeight (dernière fois en bodybuilding, RPE en force)
-        weight_kg: prefillWeight(p.specialty, planned, i, last.get(p.exercise_id), maxes.get(p.exercise_id)),
+        weight_kg: weights[i],
         rest_sec: p.rest_sec,
         specialty: p.specialty,
         target_rpe: p.specialty === 'cardio' ? null : planned.target_rpe,
         tempo: p.specialty === 'cardio' ? null : planned.tempo ?? null,
         set_kind: planned.kind,
+        // Seulement s'il y en a un : la séance démarre même si la base n'a pas encore la colonne
+        ...(p.specialty !== 'cardio' && planned.backoff_pct != null ? { backoff_pct: planned.backoff_pct } : {}),
         superset_group: slots[index]?.group ?? null,
-      })),
-    )
+      }))
+    })
     if (sets.length > 0) unwrap(await supabase.from('session_sets').insert(sets))
   }
   return session

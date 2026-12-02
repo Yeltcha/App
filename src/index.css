@@ -1208,6 +1208,13 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
 .set-plan-tempo-text { font-size: 0.72rem; color: var(--texte-2); line-height: 1.3; }
 .sets-table .set-target span { white-space: nowrap; }
 
+/* Back-off en % de la top set : champ « − % » et sa lecture en clair */
+.set-plan-fields .set-plan-pct { grid-column: 1 / -1; grid-template-columns: minmax(0, 8.5rem) 1fr; align-items: center; column-gap: 0.6rem; }
+.set-plan-fields .set-plan-pct > span:first-child { grid-column: 1 / -1; }
+.set-plan-fields .set-plan-pct input[aria-invalid='true'] { border-color: var(--danger); }
+.set-plan-fields input:disabled { opacity: 0.55; }
+.set-plan-pct-text { font-size: 0.72rem; color: var(--texte-2); line-height: 1.3; }
+
 /* Programme : renommer une séance sur place */
 .rename-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .rename-form input { flex: 1 1 12rem; min-inline-size: 0; font-weight: 600; }

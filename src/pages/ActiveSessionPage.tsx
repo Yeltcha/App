@@ -7,7 +7,7 @@ import { byId, useEquipment, useExercises, useGymExercises, useGyms } from '../l
 import { ACTIVE_SESSION_KEY, lastSessionSets, useActiveSession } from '../lib/sessions'
 import type { PreviousSet } from '../lib/lastSession'
 import { MUSCLE_LABELS, type Exercise, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
-import { decimalText, formatNumber, parseDecimal } from '../lib/numbers'
+import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatDuration, formatShortDate } from '../lib/dates'
 import { groupByExercise } from '../lib/sessionSets'
 import { machineLabel, matchesExercise } from '../lib/machines'
@@ -23,7 +23,7 @@ import { isBarbellExercise } from '../lib/plates'
 import { readRestEnd, writeRestEnd } from '../lib/restStorage'
 import { restsAfter, sessionSupersets, slotLabel, splitSuperset } from '../lib/superset'
 import { formatRpe, percentOf1RM, RPE_VALUES, rirFor } from '../lib/rpe'
-import { SET_KIND_LABELS } from '../lib/setPlan'
+import { backoffReference, backoffUpdates, backoffWeight, SET_KIND_LABELS } from '../lib/setPlan'
 import { planDropSet, setLabels } from '../lib/dropSet'
 import { compactTempo, describeTempo, parseTempo } from '../lib/tempo'
 
@@ -128,8 +128,18 @@ function SessionRunner({ session }: { session: Session }) {
   }
 
   async function updateSet(id: string, patch: Partial<SessionSet>) {
+    // Les back-off en % suivent la charge de leur top set
+    const changed = sets.data?.find((s) => s.id === id)
+    const follow = changed && patch.weight_kg !== undefined
+      ? backoffUpdates((sets.data ?? []).filter((s) => s.exercise_position === changed.exercise_position), id, Number(patch.weight_kg))
+      : []
     patchLocal(id, patch)
-    const { error } = await supabase.from('session_sets').update(patch).eq('id', id)
+    for (const f of follow) patchLocal(f.id, { weight_kg: f.weight_kg })
+    const results = await Promise.all([
+      supabase.from('session_sets').update(patch).eq('id', id),
+      ...follow.map((f) => supabase.from('session_sets').update({ weight_kg: f.weight_kg }).eq('id', f.id)),
+    ])
+    const error = results.find((r) => r.error)?.error
     if (error) {
       setError(error.message)
       await sets.refetch()
@@ -147,6 +157,10 @@ function SessionRunner({ session }: { session: Session }) {
     const last = group.at(-1)!
     // La même série la dernière fois, si elle existe ; sinon on recopie la série précédente
     const before = previous.data?.get(last.exercise_id)?.sets[last.set_number]
+    const kind = last.set_kind === 'top' ? 'backoff' : last.set_kind
+    // Un back-off en % de plus : même réduction, calculée depuis la top set
+    const pct = kind === 'backoff' && last.set_kind === 'backoff' ? last.backoff_pct : null
+    const ref = pct !== null ? backoffReference([...group.map((s) => s.set_kind), kind], group.length) : null
     const { error } = await supabase.from('session_sets').insert({
       session_id: session.id,
       exercise_id: last.exercise_id,
@@ -154,12 +168,14 @@ function SessionRunner({ session }: { session: Session }) {
       exercise_position: last.exercise_position,
       set_number: last.set_number + 1,
       reps: before?.reps ?? last.reps,
-      weight_kg: before?.weight_kg ?? last.weight_kg,
+      weight_kg: pct !== null && ref !== null ? backoffWeight(Number(group[ref].weight_kg), Number(pct))
+        : before?.weight_kg ?? last.weight_kg,
       rest_sec: last.rest_sec,
       specialty: last.specialty,
       target_rpe: last.target_rpe,
       tempo: last.tempo,
-      set_kind: last.set_kind === 'top' ? 'backoff' : last.set_kind,
+      set_kind: kind,
+      ...(pct !== null ? { backoff_pct: pct } : {}),
       superset_group: last.superset_group,
     })
     if (error) setError(error.message)
@@ -355,6 +371,10 @@ function SessionRunner({ session }: { session: Session }) {
         const planned = planByExercise.get(group[0].exercise_id)
         const showNotes = planned?.notes_visible ?? true
         const labels = setLabels(group)
+        // Back-off en % à faire : rappel de sa référence et du calcul
+        const backoffPct = !cardio && nextSet.set_kind === 'backoff' && !nextSet.done && nextSet.backoff_pct !== null ? Number(nextSet.backoff_pct) : null
+        const backoffRefIndex = backoffPct !== null ? backoffReference(group.map((s) => s.set_kind), group.indexOf(nextSet)) : null
+        const backoffRef = backoffRefIndex !== null ? group[backoffRefIndex] : undefined
         const supersetClass = slot ? ` in-superset${slot.order === 1 ? ' superset-first' : ''}${slot.order === slot.size ? ' superset-last' : ''}` : ''
         return (
           <section key={position} className={`card exercise-block${supersetClass}${collapsed ? ' collapsed' : ''}`} aria-labelledby={headingId}>
@@ -392,6 +412,15 @@ function SessionRunner({ session }: { session: Session }) {
               <p className="rpe-target">
                 <span className="rpe-target-value">RPE {formatRpe(targetRpe)}</span>
                 <span>{varied ? `cible de la série ${nextSet.set_number}` : 'cible'}, soit {formatRpe(rirFor(targetRpe))} rép. en réserve{targetPercent !== null ? ` · ${formatNumber(targetPercent)} % du 1RM` : ''}</span>
+              </p>
+            )}
+            {backoffPct !== null && backoffRef && (
+              <p className="rpe-target backoff-target">
+                <span className="rpe-target-value">−{formatNumber(backoffPct)} %</span>
+                <span>
+                  Back-off, série {labels.get(nextSet.id)!.number} : {formatKg(Number(backoffRef.weight_kg))} ({backoffRef.set_kind === 'top' ? 'top set' : `série ${labels.get(backoffRef.id)!.number}`}) − {formatNumber(backoffPct)} %
+                  {' '}= {formatKg(backoffWeight(Number(backoffRef.weight_kg), backoffPct))}
+                </span>
               </p>
             )}
             {!cardio && editingTempo === position && (
@@ -602,13 +631,17 @@ function SetRow({ set, exerciseName, cardio, showTarget, label: shown, before, o
         {showTarget && !shown.drop && (
           <span className="set-target">
             {KIND_SHORT[set.set_kind] && <span title={SET_KIND_LABELS[set.set_kind]}>{KIND_SHORT[set.set_kind]}</span>}
+            {set.set_kind === 'backoff' && set.backoff_pct !== null && (
+              <span title={`Back-off : ${formatNumber(Number(set.backoff_pct))} % de moins que la top set`}>−{formatNumber(Number(set.backoff_pct))} %</span>
+            )}
             {set.target_rpe !== null && <span>@{formatRpe(Number(set.target_rpe))}</span>}
             {showTempo && set.tempo && <span title={`Tempo : ${describeTempo(set.tempo)}`}>{compactTempo(set.tempo)}</span>}
           </span>
         )}
       </th>
       <td>
-        <input type="text" inputMode="decimal" enterKeyHint="next" aria-label={`Charge, ${label}`}
+        {/* La clé recrée le champ quand la charge change ailleurs (back-off recalculé depuis la top set) */}
+        <input key={String(Number(set.weight_kg))} type="text" inputMode="decimal" enterKeyHint="next" aria-label={`Charge, ${label}`}
           defaultValue={decimalText(set.weight_kg)}
           onInput={(e) => e.currentTarget.setCustomValidity('')}
           onBlur={(e) => commitWeight(e.currentTarget)} />
