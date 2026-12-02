@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 
 /** Écran large (ordinateur) : l'espace coach passe en mise en page bureau. */
-export const WIDE_QUERY = '(min-width: 64rem)'
+const WIDE_QUERY = '(min-width: 64rem)'
 
 /** Suit une media query CSS (vraie ou fausse), mise à jour au redimensionnement. */
 export function useMedia(query: string): boolean {

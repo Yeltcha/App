@@ -1,17 +1,16 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { useGyms, useProfiles } from '../lib/queries'
 import type { Program, Workout } from '../lib/types'
-import { referenceMaxes } from '../lib/oneRepMax'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { CollapseButton } from '../components/Icon'
 import { useCollapsed } from '../lib/collapsed'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { WorkoutBody, WorkoutNameForm } from '../components/WorkoutPlan'
-import { copyProgramContent, useProgramData } from '../lib/planning'
+import { copyProgramContent, reorder, useProgramData, useReferenceMaxes } from '../lib/planning'
 
 export default function ProgramEditPage() {
   const { id } = useParams()
@@ -34,13 +33,8 @@ export default function ProgramEditPage() {
   const key = ['program', id]
   const data = useProgramData(id)
   const refresh = () => queryClient.invalidateQueries({ queryKey: key })
-  // 1RM de l'athlète à qui le programme est attribué, pour calculer les charges au RPE
   const athleteId = data.data?.program.athlete_id ?? null
-  const maxes = useQuery({
-    queryKey: ['reference-max', athleteId],
-    enabled: Boolean(athleteId),
-    queryFn: () => referenceMaxes(athleteId!),
-  })
+  const maxes = useReferenceMaxes(athleteId)
 
   async function check(result: PromiseLike<{ error: { message: string } | null }>) {
     const { error } = await result
@@ -92,13 +86,7 @@ export default function ProgramEditPage() {
 
   // Réordonner les séances hors bloc (celles des blocs se rangent dans la grille par semaines)
   async function swap(list: Workout[], index: number, delta: -1 | 1) {
-    const order = [...list]
-    const [moved] = order.splice(index, 1)
-    order.splice(index + delta, 0, moved)
-    const results = await Promise.all(order.map((item, i) =>
-      item.position === i ? null : supabase.from('workouts').update({ position: i }).eq('id', item.id)))
-    const failed = results.find((r) => r?.error)
-    setError(failed?.error ? failed.error.message : null)
+    setError(await reorder('workouts', list, index, delta))
     await refresh()
   }
 

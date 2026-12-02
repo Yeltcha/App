@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, unwrap } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
 import { byId, useExercises, useGyms, useProfiles } from '../lib/queries'
-import { referenceMaxes } from '../lib/oneRepMax'
+import { useNextWorkout } from '../lib/program'
 import { formatShortDate, formatShortDateYear } from '../lib/dates'
 import { parseDecimal } from '../lib/numbers'
 import { formatRpe } from '../lib/rpe'
@@ -12,7 +12,7 @@ import {
   BLOCK_GOAL_HINTS, BLOCK_GOAL_LABELS, BLOCK_GOALS, blockColumns, blockOffsets, defaultBlockName, weekStartDate,
   type Progression,
 } from '../lib/blocks'
-import { copyBlock, copyWorkout, shiftBlocks, useProgramData, type Slot, type WorkoutWithExercises } from '../lib/planning'
+import { copyBlock, copyWorkout, reorder, shiftBlocks, useProgramData, useReferenceMaxes, type Slot, type WorkoutWithExercises } from '../lib/planning'
 import type { BlockGoal, ProgramBlock, Session } from '../lib/types'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { ErrorMessage, Loading } from '../components/Feedback'
@@ -55,11 +55,7 @@ export default function ProgramPlannerPage() {
   const [busy, setBusy] = useState(false)
 
   const athleteId = data.data?.program.athlete_id ?? null
-  const maxes = useQuery({
-    queryKey: ['reference-max', athleteId],
-    enabled: Boolean(athleteId),
-    queryFn: () => referenceMaxes(athleteId!),
-  })
+  const maxes = useReferenceMaxes(athleteId)
   const workoutIds = data.data?.workouts.map((w) => w.id) ?? []
   // Séances déjà faites par l'athlète, et prochaine séance conseillée
   const done = useQuery({
@@ -73,11 +69,7 @@ export default function ProgramPlannerPage() {
       return last
     },
   })
-  const next = useQuery({
-    queryKey: ['next-workout', athleteId],
-    enabled: Boolean(athleteId),
-    queryFn: async () => (unwrap(await supabase.rpc('next_workout', { p_athlete: athleteId })) as { id: string }[])[0] ?? null,
-  })
+  const next = useNextWorkout(athleteId ?? undefined)
 
   if (data.isPending) return <Loading />
   if (data.error) return <ErrorMessage error={data.error} />
@@ -117,8 +109,8 @@ export default function ProgramPlannerPage() {
   // ---------------------------------------------------------------- Séances
   /** Pose une séance sur une case : déplacement (échange avec la séance déjà là) ou copie (case vide seulement). */
   async function place(w: WorkoutWithExercises, target: Slot, copy: boolean) {
-    const occupant = workouts.find((x) => x.id !== w.id && x.block_id === target.block_id && x.week === target.week
-      && (target.block_id ? x.position === target.position : false))
+    // La cible est toujours une case de bloc (grille ou panneau)
+    const occupant = workouts.find((x) => x.id !== w.id && x.block_id === target.block_id && x.week === target.week && x.position === target.position)
     if (copy) {
       if (occupant) return setError('Cette case contient déjà une séance : choisis une case vide pour y copier la séance.')
       return run(() => copyWorkout(w, target), `« ${w.name} » copiée.`)
@@ -275,14 +267,7 @@ export default function ProgramPlannerPage() {
   }
 
   async function moveBlock(b: ProgramBlock, delta: -1 | 1) {
-    const order = [...blocks]
-    const i = order.indexOf(b)
-    order.splice(i, 1)
-    order.splice(i + delta, 0, b)
-    await run(async () => {
-      const results = await Promise.all(order.map((x, pos) => x.position === pos ? null : supabase.from('program_blocks').update({ position: pos }).eq('id', x.id)))
-      return results.find((r) => r?.error)?.error?.message ?? null
-    })
+    await run(() => reorder('program_blocks', blocks, blocks.indexOf(b), delta))
   }
 
   async function duplicateBlock(b: ProgramBlock) {
@@ -599,7 +584,7 @@ function BlockForm({ block, index, previous, onSubmit }: {
       <div className="grid-2">
         <div className="field">
           <label htmlFor="bf-weeks">Durée (semaines)</label>
-          <input id="bf-weeks" name="weeks" type="number" min={1} max={26} defaultValue={block?.weeks ?? (goal === 'decharge' ? 1 : 4)} required />
+          <input id="bf-weeks" name="weeks" type="number" min={1} max={26} defaultValue={block?.weeks ?? 4} required />
         </div>
         <div className="field">
           <label htmlFor="bf-spw">Séances par semaine</label>
