@@ -1225,3 +1225,7 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
 .set-plan-fields .set-plan-tempo input[aria-invalid='true'] { border-color: var(--danger); }
 .set-plan-tempo-text { font-size: 0.72rem; color: var(--texte-2); line-height: 1.3; }
 .sets-table .set-target span { white-space: nowrap; }
+
+/* Programme : renommer une séance sur place */
+.rename-form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.rename-form input { flex: 1 1 12rem; min-inline-size: 0; font-weight: 600; }

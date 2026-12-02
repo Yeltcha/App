@@ -34,6 +34,8 @@ export default function ProgramEditPage() {
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState('')
   const [addingWorkout, setAddingWorkout] = useState(false)
+  // Séance en cours de renommage (id)
+  const [renaming, setRenaming] = useState<string | null>(null)
   const [editingExercise, setEditingExercise] = useState<{ workout: Workout; item: WorkoutExercise | null } | null>(null)
   const [confirm, setConfirm] = useState<{ title: string; message: string; action: () => Promise<void> } | null>(null)
   const [duplicating, setDuplicating] = useState(false)
@@ -220,10 +222,20 @@ export default function ProgramEditPage() {
             <li key={w.id} className={folded.isCollapsed(w.id) ? 'card stack collapsed' : 'card stack'}>
               <div className="row between wrap">
                 <div className="item-text">
-                  <h3>
-                    {w.is_bonus ? <span className="bonus-tag">Bonus</span> : `${cycleNumbers.get(w.id)}. `}
-                    {w.name}
-                  </h3>
+                  {renaming === w.id ? (
+                    <WorkoutNameForm workout={w} onCancel={() => setRenaming(null)}
+                      onSave={async (name) => {
+                        if (await check(supabase.from('workouts').update({ name }).eq('id', w.id))) {
+                          setRenaming(null)
+                          await refresh()
+                        }
+                      }} />
+                  ) : (
+                    <h3>
+                      {w.is_bonus ? <span className="bonus-tag">Bonus</span> : `${cycleNumbers.get(w.id)}. `}
+                      {w.name}
+                    </h3>
+                  )}
                   {folded.isCollapsed(w.id) && (
                     <span className="muted small">
                       {w.exercises.length} exercice{w.exercises.length > 1 ? 's' : ''}
@@ -232,6 +244,8 @@ export default function ProgramEditPage() {
                   )}
                 </div>
                 <div className="row">
+                  <button type="button" className="icon-button" aria-label={`Renommer ${w.name}`} title="Renommer la séance"
+                    onClick={() => setRenaming(w.id)}><span aria-hidden="true">✎</span></button>
                   <CollapseButton label={w.name} collapsed={folded.isCollapsed(w.id)} controls={`workout-body-${w.id}`} onToggle={() => folded.toggle(w.id)} />
                   <button type="button" className="icon-button" aria-label={`Monter ${w.name}`} disabled={wi === 0} onClick={() => swap('workouts', workouts, wi, -1)}>↑</button>
                   <button type="button" className="icon-button" aria-label={`Descendre ${w.name}`} disabled={wi === workouts.length - 1} onClick={() => swap('workouts', workouts, wi, 1)}>↓</button>
@@ -329,6 +343,26 @@ export default function ProgramEditPage() {
       <ConfirmDialog open={confirm !== null} title={confirm?.title ?? ''} message={confirm?.message ?? ''} confirmLabel="Supprimer"
         onConfirm={async () => { const c = confirm; setConfirm(null); await c?.action() }} onCancel={() => setConfirm(null)} />
     </div>
+  )
+}
+
+/** Renommer une séance du programme, sur place. */
+function WorkoutNameForm({ workout, onSave, onCancel }: { workout: Workout; onSave: (name: string) => void; onCancel: () => void }) {
+  return (
+    <form className="rename-form" onSubmit={(e) => {
+      e.preventDefault()
+      const name = String(new FormData(e.currentTarget).get('name')).trim()
+      if (!name) return
+      if (name === workout.name) return onCancel()
+      onSave(name)
+    }}>
+      <label className="visually-hidden" htmlFor={`rename-${workout.id}`}>Nouveau nom de la séance</label>
+      <input id={`rename-${workout.id}`} name="name" defaultValue={workout.name} required maxLength={80} autoFocus
+        onFocus={(e) => e.currentTarget.select()}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); onCancel() } }} />
+      <button type="submit" className="primary">Enregistrer</button>
+      <button type="button" className="link" onClick={onCancel}>Annuler</button>
+    </form>
   )
 }
 
