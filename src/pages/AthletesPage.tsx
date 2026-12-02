@@ -4,8 +4,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
 import { supabase } from '../lib/supabase'
 import { byId, useProfiles } from '../lib/queries'
-import { ROLE_LABELS, type AppRole } from '../lib/types'
+import { nextFlags, PROFILE_LABELS, profileSummary, type Profile, type ProfileFlag } from '../lib/types'
 import { ErrorMessage, Loading } from '../components/Feedback'
+
+const FLAGS: ProfileFlag[] = ['is_coach', 'is_athlete', 'is_autonomous', 'is_admin']
 
 export default function AthletesPage() {
   const { isAdmin, profile: me } = useAuth()
@@ -15,6 +17,8 @@ export default function AthletesPage() {
   const [error, setError] = useState<string | null>(null)
   const [info, setInfo] = useState('')
   const [pending, setPending] = useState(false)
+  const [memberError, setMemberError] = useState<string | null>(null)
+  const [memberInfo, setMemberInfo] = useState('')
 
   async function invite(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -37,13 +41,16 @@ export default function AthletesPage() {
     await queryClient.invalidateQueries({ queryKey: ['profiles'] })
   }
 
-  async function changeRole(id: string, role: AppRole) {
-    setError(null)
-    const { error } = await supabase.from('profiles').update({ role }).eq('id', id)
-    if (error) return setError(error.message)
-    setInfo('Rôle mis à jour.')
+  async function save(id: string, patch: Partial<Profile>, message: string) {
+    setMemberError(null)
+    setMemberInfo('')
+    const { error } = await supabase.from('profiles').update(patch).eq('id', id)
+    if (error) return setMemberError(error.message)
+    setMemberInfo(message)
     await queryClient.invalidateQueries({ queryKey: ['profiles'] })
   }
+
+  const coaches = profiles.data?.filter((p) => p.is_coach) ?? []
 
   return (
     <div className="stack-lg">
@@ -71,43 +78,57 @@ export default function AthletesPage() {
         <h2 id="list-title">Membres</h2>
         {profiles.isPending && <Loading />}
         <ErrorMessage error={profiles.error} />
-        <div className="table-scroll" role="region" aria-labelledby="list-title" tabIndex={0}>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th scope="col">Nom</th>
-                <th scope="col">Rôle</th>
-                <th scope="col">Coach</th>
-                <th scope="col">Suivi</th>
-              </tr>
-            </thead>
-            <tbody>
-              {profiles.data?.map((p) => {
-                const canEdit = p.id !== me?.id && (isAdmin || p.role !== 'admin')
-                return (
-                  <tr key={p.id}>
-                    <th scope="row">{p.full_name || 'Sans nom'}</th>
-                    <td>
-                      {canEdit ? (
-                        <select aria-label={`Rôle de ${p.full_name}`} value={p.role} onChange={(e) => changeRole(p.id, e.target.value as AppRole)}>
-                          {(Object.keys(ROLE_LABELS) as AppRole[]).filter((r) => isAdmin || r !== 'admin').map((r) => (
-                            <option key={r} value={r}>{ROLE_LABELS[r]}</option>
-                          ))}
-                        </select>
-                      ) : ROLE_LABELS[p.role]}
-                    </td>
-                    <td>{p.coach_id ? people.get(p.coach_id)?.full_name ?? '–' : '–'}</td>
-                    <td className="row wrap">
-                      <Link to={`/stats?athlete=${p.id}`}>Stats</Link>
-                      <Link to={`/historique?athlete=${p.id}`}>Séances</Link>
-                      <Link to={`/profil?athlete=${p.id}`}>Profil</Link>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+        {memberError && <p role="alert" className="error">{memberError}</p>}
+        <p role="status" className="success">{memberInfo}</p>
+        <ul className="plain-list stack">
+          {profiles.data?.map((p) => {
+            const name = p.full_name || 'Sans nom'
+            return (
+              <li key={p.id} className="card member">
+                <h3>{name}</h3>
+                {isAdmin ? (
+                  <fieldset className="flag-list">
+                    <legend className="small muted">Profils de {name}</legend>
+                    {FLAGS.map((flag) => {
+                      const n = nextFlags(p, flag, !p[flag])
+                      const self = p.id === me?.id && (flag === 'is_admin' || flag === 'is_coach') && p[flag]
+                      const empty = !n.is_coach && !n.is_athlete
+                      return (
+                        <label key={flag}>
+                          <input
+                            type="checkbox"
+                            checked={p[flag]}
+                            disabled={self || empty}
+                            onChange={() => save(p.id, n, `Profils de ${name} mis à jour.`)}
+                          />
+                          {PROFILE_LABELS[flag]}
+                        </label>
+                      )
+                    })}
+                  </fieldset>
+                ) : <p className="small muted">{profileSummary(p)}</p>}
+                {p.is_athlete && (
+                  isAdmin ? (
+                    <div className="field">
+                      <label htmlFor={`coach-${p.id}`}>Coach de {name}</label>
+                      <select id={`coach-${p.id}`} value={p.coach_id ?? ''} onChange={(e) => save(p.id, { coach_id: e.target.value || null }, `Coach de ${name} mis à jour.`)}>
+                        <option value="">Aucun</option>
+                        {coaches.filter((c) => c.id !== p.id).map((c) => <option key={c.id} value={c.id}>{c.full_name || 'Sans nom'}</option>)}
+                      </select>
+                    </div>
+                  ) : <p className="small">Coach : {p.coach_id ? people.get(p.coach_id)?.full_name ?? '–' : 'aucun'}</p>
+                )}
+                {p.is_athlete && (
+                  <nav aria-label={`Suivi de ${name}`} className="row wrap">
+                    <Link to={`/stats?athlete=${p.id}`}>Stats</Link>
+                    <Link to={`/historique?athlete=${p.id}`}>Séances</Link>
+                    <Link to={`/profil?athlete=${p.id}`}>Profil</Link>
+                  </nav>
+                )}
+              </li>
+            )
+          })}
+        </ul>
       </section>
     </div>
   )

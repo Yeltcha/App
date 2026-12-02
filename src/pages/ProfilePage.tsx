@@ -3,18 +3,22 @@ import { useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
-import { byId, useExercises, useProfiles } from '../lib/queries'
-import { ROLE_LABELS, type BodyWeight, type Goal, type OneRepMax, type Profile } from '../lib/types'
+import { byId, useExercises } from '../lib/queries'
+import { useViewedAthlete } from '../lib/athletes'
+import { AthletePicker } from '../components/AthletePicker'
+import { profileSummary, type BodyWeight, type Goal, type OneRepMax, type Profile } from '../lib/types'
 import { formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatLongDate, formatShortDateYear, todayISO } from '../lib/dates'
 import { LineChartCard } from '../components/LineChartCard'
 import { ErrorMessage, Loading } from '../components/Feedback'
 
 export default function ProfilePage() {
-  const { profile: me, isStaff, refreshProfile } = useAuth()
-  const [params, setParams] = useSearchParams()
-  const athleteId = (isStaff && params.get('athlete')) || me?.id
-  const profiles = useProfiles(isStaff)
+  const { profile: me, refreshProfile } = useAuth()
+  const [params] = useSearchParams()
+  const view = useViewedAthlete()
+  // Espace coach : le profil d'un athlète suivi (?athlete=), sinon le sien
+  const wanted = view.coachView ? params.get('athlete') : null
+  const athleteId = wanted && view.athletes.some((p) => p.id === wanted) ? wanted : me?.id
   const exercises = useExercises()
   const exerciseMap = byId(exercises.data)
   const queryClient = useQueryClient()
@@ -31,8 +35,13 @@ export default function ProfilePage() {
         supabase.from('one_rep_maxes').select('*').eq('athlete_id', athleteId!).order('tested_on', { ascending: false }),
         supabase.from('goals').select('*').eq('athlete_id', athleteId!).order('created_at'),
       ])
+      const profile = unwrap(p) as Profile
+      const coach = profile.coach_id
+        ? (await supabase.from('profiles').select('full_name').eq('id', profile.coach_id).maybeSingle()).data as { full_name: string } | null
+        : null
       return {
-        profile: unwrap(p) as Profile,
+        profile,
+        coachName: coach?.full_name ?? null,
         weights: unwrap(weights) as BodyWeight[],
         maxes: unwrap(maxes) as OneRepMax[],
         goals: unwrap(goals) as Goal[],
@@ -58,7 +67,7 @@ export default function ProfilePage() {
 
   if (data.isPending) return <Loading />
   if (data.error) return <ErrorMessage error={data.error} />
-  const { profile, weights, maxes, goals } = data.data
+  const { profile, coachName, weights, maxes, goals } = data.data
   // Dernier 1RM par exercice (la liste arrive du plus récent au plus ancien), et le test d'avant pour comparer
   const maxesByExercise = new Map<string, OneRepMax[]>()
   for (const m of maxes) maxesByExercise.set(m.exercise_id, [...(maxesByExercise.get(m.exercise_id) ?? []), m])
@@ -132,20 +141,20 @@ export default function ProfilePage() {
   return (
     <div className="stack-lg" key={profile.id}>
       <h1>{isMe ? 'Mon profil' : `Profil de ${profile.full_name}`}</h1>
-      {isStaff && profiles.data && (
-        <div className="field">
-          <label htmlFor="athlete">Athlète</label>
-          <select id="athlete" value={athleteId} onChange={(e) => setParams({ athlete: e.target.value })}>
-            {profiles.data.map((p) => <option key={p.id} value={p.id}>{p.full_name || 'Sans nom'}</option>)}
-          </select>
-        </div>
-      )}
+      {wanted && <AthletePicker athletes={view.athletes} value={athleteId} onChange={view.choose} />}
       <ErrorMessage error={error} />
       <p role="status" className="success">{saved}</p>
 
       <form onSubmit={onProfile} className="card stack" aria-labelledby="info-title">
         <h2 id="info-title">Informations</h2>
-        <p className="muted small">Rôle : {ROLE_LABELS[profile.role]}</p>
+        <p className="muted small">Profils : {profileSummary(profile)}</p>
+        {profile.is_athlete && (
+          <p className="coach-line">
+            {coachName
+              ? <>{isMe ? 'Ton coach' : 'Coach'} : <strong>{coachName}</strong></>
+              : isMe && profile.is_autonomous ? 'Pas de coach : tu gères ta propre programmation.' : 'Pas de coach attribué.'}
+          </p>
+        )}
         <div className="field">
           <label htmlFor="full_name">Nom</label>
           <input id="full_name" name="full_name" defaultValue={profile.full_name} autoComplete="name" required />
@@ -166,7 +175,7 @@ export default function ProfilePage() {
       <section className="card stack" aria-labelledby="weight-title">
         <h2 id="weight-title">Évolution du poids</h2>
         <LineChartCard title="Poids de corps" unit="kg" points={weights.map((w) => ({ date: w.measured_on, value: Number(w.weight_kg) }))} />
-        <form onSubmit={onWeight} className="inline-form" aria-label="Ajouter une pesée">
+        {isMe && <form onSubmit={onWeight} className="inline-form" aria-label="Ajouter une pesée">
           <div className="field">
             <label htmlFor="weight">Poids (kg)</label>
             <input id="weight" name="weight" type="text" inputMode="decimal" required onInput={clearValidity} />
@@ -176,11 +185,11 @@ export default function ProfilePage() {
             <input id="date" name="date" type="date" defaultValue={today} max={today} required />
           </div>
           <button type="submit">Ajouter</button>
-        </form>
+        </form>}
       </section>
 
       <section className="card stack" aria-labelledby="max-title">
-        <h2 id="max-title">Mes 1RM</h2>
+        <h2 id="max-title">{isMe ? 'Mes 1RM' : '1RM'}</h2>
         {maxes.length === 0 ? <p className="muted">Aucun 1RM renseigné.</p> : (
           <ul className="max-list">
             {latestMaxes.map(({ latest, previous }) => (
