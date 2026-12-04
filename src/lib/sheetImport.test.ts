@@ -1,0 +1,242 @@
+/// <reference types="node" />
+// @vitest-environment jsdom
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import {
+  closestExercise, googleSheetCsvUrl, parseCsv, parsePercent, parseProgramSheet, parseReps, parseRest, parseRpe, setsSummary,
+  TEMPLATE_COLUMNS,
+} from './sheetImport'
+import { readXlsx } from './xlsx'
+
+const library = [
+  'Développé couché barre', 'Rowing barre', 'Squat barre', 'Développé épaules haltères', 'Élévations latérales',
+  'Curl haltères incliné', 'Extension triceps poulie haute', 'Soulevé de terre jambes tendues', 'Leg curl',
+  'Rameur', 'Tractions', 'Relevé de jambes suspendu',
+].map((name, i) => ({ id: `ex${i}`, name }))
+
+const HEADER = [...TEMPLATE_COLUMNS]
+/** Ligne du tableau à partir de colonnes nommées */
+const line = (values: Partial<Record<(typeof TEMPLATE_COLUMNS)[number], string>>) => HEADER.map((h) => values[h] ?? '')
+
+describe('lecture des valeurs', () => {
+  it('reps', () => {
+    expect(parseReps('8')).toEqual({ min: 8, max: null })
+    expect(parseReps('8-10')).toEqual({ min: 8, max: 10 })
+    expect(parseReps('6 à 8')).toEqual({ min: 6, max: 8 })
+    expect(parseReps('10-8')).toBeUndefined()
+    expect(parseReps('08/10/2026')).toBeUndefined()
+  })
+  it('repos', () => {
+    expect(parseRest('90')).toBe(90)
+    expect(parseRest('90 s')).toBe(90)
+    expect(parseRest('1:30')).toBe(90)
+    expect(parseRest('2 min')).toBe(120)
+    expect(parseRest("2'30")).toBe(150)
+    expect(parseRest('beaucoup')).toBeUndefined()
+  })
+  it('RPE et pourcentage', () => {
+    expect(parseRpe('7,5')).toBe(7.5)
+    expect(parseRpe('@8')).toBe(8)
+    expect(parseRpe('7.3')).toBeUndefined()
+    expect(parseRpe('5')).toBeUndefined()
+    expect(parsePercent('-10 %')).toBe(10)
+    expect(parsePercent('12,5')).toBe(12.5)
+    expect(parsePercent('120')).toBeUndefined()
+  })
+  it('exercice le plus proche', () => {
+    expect(closestExercise('Developpe couche', library)).toBe('Développé couché barre')
+    expect(closestExercise('Squatt barre', library)).toBe('Squat barre')
+    expect(closestExercise('Natation', library)).toBeNull()
+  })
+})
+
+describe('CSV', () => {
+  it('virgules, guillemets et retours à la ligne', () => {
+    expect(parseCsv('a,"b, c","d ""e"""\r\n1,"2\n3",\n')).toEqual([['a', 'b, c', 'd "e"'], ['1', '2\n3', '']])
+  })
+  it('point-virgule (Excel en français)', () => {
+    expect(parseCsv('Séance;Exercice\nPush;Dips')).toEqual([['Séance', 'Exercice'], ['Push', 'Dips']])
+  })
+})
+
+describe('lien Google Sheets', () => {
+  it('lien de partage, onglet du lien', () => {
+    expect(googleSheetCsvUrl('https://docs.google.com/spreadsheets/d/AbC-12_x/edit?usp=sharing#gid=42'))
+      .toBe('https://docs.google.com/spreadsheets/d/AbC-12_x/export?format=csv&gid=42')
+    expect(googleSheetCsvUrl('https://docs.google.com/spreadsheets/d/AbC/edit'))
+      .toBe('https://docs.google.com/spreadsheets/d/AbC/export?format=csv')
+  })
+  it('lien publié sur le Web', () => {
+    expect(googleSheetCsvUrl('https://docs.google.com/spreadsheets/d/e/2PACX-1v/pubhtml?gid=7&single=true'))
+      .toBe('https://docs.google.com/spreadsheets/d/e/2PACX-1v/pub?output=csv&gid=7')
+  })
+  it('autre adresse', () => {
+    expect(googleSheetCsvUrl('https://example.com/x.csv')).toBeNull()
+    expect(googleSheetCsvUrl('pas un lien')).toBeNull()
+  })
+})
+
+describe('programme', () => {
+  it('cycle simple : séances reprises de la ligne du dessus, séries identiques', () => {
+    const plan = parseProgramSheet([
+      HEADER,
+      line({ Séance: 'Push', Exercice: 'développé couché barre', Séries: '4', Reps: '6-8', 'Charge (kg)': '80', 'Repos (s)': '2 min' }),
+      line({ Exercice: 'Élévations latérales', Séries: '3', Reps: '12', RPE: '9', Tempo: '2 0 1 0' }),
+      [],
+      line({ Séance: 'Pull', Exercice: 'Tractions', Séries: '3', Reps: '8' }),
+    ], library)
+    expect(plan.errors).toEqual([])
+    expect(plan.blocks).toEqual([])
+    expect(plan.workouts.map((w) => [w.name, w.block, w.week, w.position, w.exercises.length])).toEqual([
+      ['Push', null, null, 0, 2], ['Pull', null, null, 1, 1],
+    ])
+    expect(plan.workouts[0].exercises[0]).toMatchObject({
+      exercise_id: 'ex0', name: 'Développé couché barre', target_sets: 4, rep_min: 6, rep_max: 8,
+      target_weight_kg: 80, rest_sec: 120, set_plan: null, superset_with_previous: false,
+    })
+    expect(plan.workouts[0].exercises[1]).toMatchObject({ target_rpe: 9, tempo: '2-0-1-0', rest_sec: 90 })
+  })
+
+  it('blocs, semaines et séances par semaine', () => {
+    const plan = parseProgramSheet([
+      ['Programme de Léa'],
+      HEADER,
+      line({ Bloc: 'Hypertrophie', Objectif: 'hypertrophie', Semaine: '1', Séance: 'A', Exercice: 'Squat barre', Séries: '3', Reps: '8' }),
+      line({ Séance: 'B', Exercice: 'Rowing barre', Séries: '3', Reps: '8' }),
+      line({ Semaine: '2', Séance: 'A', Exercice: 'Squat barre', Séries: '3', Reps: '8' }),
+      line({ Séance: 'B', Exercice: 'Rowing barre', Séries: '3', Reps: '8' }),
+      line({ Séance: 'C', Exercice: 'Tractions', Séries: '3', Reps: '8' }),
+      line({ Bloc: 'Décharge', Objectif: 'Décharge', Séance: 'Full', Exercice: 'Squat barre', Séries: '2', Reps: '5' }),
+    ], library)
+    expect(plan.errors).toEqual([])
+    expect(plan.blocks).toEqual([
+      { name: 'Hypertrophie', goal: 'hypertrophie', weeks: 2, sessions_per_week: 3 },
+      { name: 'Décharge', goal: 'decharge', weeks: 1, sessions_per_week: 1 },
+    ])
+    expect(plan.workouts.map((w) => `${w.block}/${w.week}/${w.position} ${w.name}`)).toEqual([
+      '0/1/0 A', '0/1/1 B', '0/2/0 A', '0/2/1 B', '0/2/2 C', '1/1/0 Full',
+    ])
+  })
+
+  it('top set puis back-off en % sur les lignes sans exercice', () => {
+    const plan = parseProgramSheet([
+      HEADER,
+      line({ Séance: 'Force', Exercice: 'Squat barre', 'Type de série': 'Échauffement', Séries: '2', Reps: '5', 'Charge (kg)': '60', 'Repos (s)': '240', Consignes: 'Monter progressivement' }),
+      line({ 'Type de série': 'Top set', Séries: '1', Reps: '3', RPE: '8,5', Tempo: '31X0' }),
+      line({ Séries: '3', Reps: '5', 'Back-off (%)': '10' }),
+    ], library)
+    expect(plan.errors).toEqual([])
+    const squat = plan.workouts[0].exercises[0]
+    expect(squat.set_plan?.map((s) => [s.kind, s.rep_min, s.target_weight_kg, s.target_rpe, s.backoff_pct, s.tempo])).toEqual([
+      ['warmup', 5, 60, null, null, null],
+      ['warmup', 5, 60, null, null, null],
+      ['top', 3, null, 8.5, null, '3-1-X-0'],
+      ['backoff', 5, null, null, 10, null],
+      ['backoff', 5, null, null, 10, null],
+      ['backoff', 5, null, null, 10, null],
+    ])
+    // Résumé : la première série de travail
+    expect(squat).toMatchObject({ target_sets: 6, rep_min: 3, target_rpe: 8.5, tempo: '3-1-X-0', rest_sec: 240, notes: 'Monter progressivement' })
+  })
+
+  it('supersets par lettre', () => {
+    const plan = parseProgramSheet([
+      HEADER,
+      line({ Séance: 'Bras', Exercice: 'Curl haltères incliné', Superset: 'A1', Séries: '3', Reps: '10' }),
+      line({ Exercice: 'Extension triceps poulie haute', Superset: 'A2', Séries: '3', Reps: '12' }),
+      line({ Exercice: 'Élévations latérales', Superset: 'B', Séries: '3', Reps: '15' }),
+      line({ Exercice: 'Rowing barre', Superset: 'oui', Séries: '3', Reps: '10' }),
+      line({ Exercice: 'Leg curl', Séries: '3', Reps: '10' }),
+    ], library)
+    expect(plan.errors).toEqual([])
+    expect(plan.workouts[0].exercises.map((e) => e.superset_with_previous)).toEqual([false, true, false, true, false])
+  })
+
+  it('crée un exercice inconnu quand son groupe est donné', () => {
+    const plan = parseProgramSheet([
+      HEADER,
+      line({ Séance: 'Jambes', Exercice: 'Abduction machine', Séries: '3', Reps: '15', 'Groupe musculaire': 'Abducteurs' }),
+      line({ Séance: 'Jambes 2', Exercice: 'abduction machine', Séries: '3', Reps: '15' }),
+    ], library)
+    expect(plan.errors).toEqual([])
+    expect(plan.newExercises).toEqual([{ name: 'Abduction machine', muscle_group: 'abducteurs' }])
+    expect(plan.workouts.map((w) => w.exercises[0])).toMatchObject([
+      { exercise_id: null, newExercise: 'Abduction machine' }, { exercise_id: null, newExercise: 'Abduction machine' },
+    ])
+  })
+
+  it('cardio : reps en minutes, sans charge ni RPE', () => {
+    const plan = parseProgramSheet([
+      HEADER,
+      line({ Séance: 'Cardio', Exercice: 'Rameur', Séries: '1', Reps: '20', RPE: '7', Spécialité: 'cardio' }),
+    ], library)
+    expect(plan.errors).toEqual([])
+    expect(plan.workouts[0].exercises[0]).toMatchObject({ specialty: 'cardio', rep_min: 20, target_rpe: null })
+  })
+
+  it('erreurs ligne par ligne', () => {
+    const plan = parseProgramSheet([
+      HEADER,
+      line({ Exercice: 'Squat barre', Séries: '3', Reps: '8' }),
+      line({ Séance: 'A', Exercice: 'Squatt barre', Séries: '3', Reps: '8' }),
+      line({ Exercice: 'Rowing barre', Séries: '30', Reps: '10/08/2026', RPE: '11', Tempo: '3-1', 'Repos (s)': 'long' }),
+      line({ Exercice: 'Leg curl', Séries: '3', Reps: '10', 'Type de série': 'Série', 'Back-off (%)': '10' }),
+      line({ Exercice: 'Tractions', 'Type de série': 'Back-off', Séries: '2', Reps: '8', 'Back-off (%)': '10' }),
+      line({ Semaine: '2', Séance: 'B', Exercice: 'Tractions', Séries: '3', Reps: '8' }),
+    ], library)
+    const messages = plan.errors.map((e) => `${e.row} ${e.message}`)
+    expect(messages[0]).toMatch(/^2 Séance manquante/)
+    expect(messages[1]).toMatch(/^3 Exercice « Squatt barre » absent .* « Squat barre »/)
+    expect(messages.filter((m) => m.startsWith('4 '))).toHaveLength(5)
+    expect(messages.find((m) => m.startsWith('4 Répétitions'))).toMatch(/date/)
+    expect(messages.some((m) => m.startsWith('5 Le back-off en %'))).toBe(true)
+    expect(messages.some((m) => m.startsWith('6 Un back-off en % doit venir après'))).toBe(true)
+    expect(messages.some((m) => m.startsWith('7 Une semaine est indiquée sans bloc'))).toBe(true)
+  })
+
+  it('sans en-tête', () => {
+    expect(parseProgramSheet([['Exercices', 'Groupes musculaires']], library).errors[0].message).toMatch(/En-tête introuvable/)
+  })
+})
+
+describe('modèle Excel livré', () => {
+  const sheets = readXlsx(readFileSync(resolve(process.cwd(), 'public/modele-programme-praug.xlsx')))
+
+  it('a les onglets Programme, Aide et Listes et les colonnes attendues', () => {
+    expect(sheets.map((s) => s.name)).toEqual(['Programme', 'Aide', 'Listes'])
+    expect(sheets[0].rows[0]).toEqual(HEADER)
+  })
+
+  it('son exemple s’importe sans erreur', () => {
+    const exercises = sheets[2].rows.slice(1).map((r, i) => ({ id: `id${i}`, name: r[0] })).filter((e) => e.name)
+    const plan = parseProgramSheet(sheets[0].rows, exercises)
+    expect(plan.errors).toEqual([])
+    expect(plan.blocks).toEqual([
+      { name: 'Hypertrophie', goal: 'hypertrophie', weeks: 2, sessions_per_week: 2 },
+      { name: 'Décharge', goal: 'decharge', weeks: 1, sessions_per_week: 1 },
+    ])
+    expect(plan.workouts).toHaveLength(5)
+    expect(plan.newExercises).toEqual([{ name: 'Abduction machine', muscle_group: 'abducteurs' }])
+    const bench = plan.workouts[2].exercises[0]
+    expect(bench.set_plan?.map((s) => s.kind)).toEqual(['warmup', 'warmup', 'top', 'backoff', 'backoff', 'backoff'])
+    expect(bench.set_plan?.[2].target_rpe).toBe(8.5)
+    const squatBackoff = plan.workouts[1].exercises[0].set_plan?.[1]
+    expect(squatBackoff).toMatchObject({ kind: 'backoff', backoff_pct: 12.5 })
+  })
+})
+
+describe('résumé des séries', () => {
+  it('regroupe les séries identiques', () => {
+    const plan = parseProgramSheet([
+      HEADER,
+      line({ Séance: 'A', Exercice: 'Squat barre', 'Type de série': 'Échauffement', Séries: '2', Reps: '5', 'Charge (kg)': '60' }),
+      line({ 'Type de série': 'Top set', Séries: '1', Reps: '3', RPE: '8' }),
+      line({ Séries: '3', Reps: '5', 'Back-off (%)': '10' }),
+      line({ Exercice: 'Rowing barre', Séries: '4', Reps: '8-10', RPE: '8', Tempo: '3-1-X-0' }),
+    ], library)
+    const [squat, row] = plan.workouts[0].exercises.map(setsSummary)
+    expect(squat.replace(/\u202f/g, ' ')).toBe('2 × 5, 60 kg (échauffement) · 1 × 3 @ RPE 8 (top set) · 3 × 5, −10 % (back-off)')
+    expect(row).toBe('4 × 8–10 @ RPE 8, tempo 3-1-X-0')
+  })
+})
