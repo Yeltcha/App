@@ -1,0 +1,111 @@
+// Test de bout en bout de l'import d'un programme depuis un tableur.
+// Prérequis : `npx supabase start`, puis `npm run build`.
+// Lance : `npm run test:e2e:import` (la base locale est réinitialisée).
+import { execSync, spawn } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createClient } from '@supabase/supabase-js'
+import { chromium } from 'playwright'
+
+const API = 'http://127.0.0.1:54321'
+const APP = 'http://127.0.0.1:5173'
+const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ??
+  JSON.parse(execSync('npx supabase status -o json', { encoding: 'utf8' }).match(/\{[\s\S]*\}/)[0]).SERVICE_ROLE_KEY
+const SHOTS = process.env.SHOTS_DIR ?? 'e2e/screenshots'
+mkdirSync(SHOTS, { recursive: true })
+
+const COACH = { email: 'coach@exemple.fr', password: 'motdepasse-coach', name: 'Youri Coach' }
+const ATHLETE = { email: 'athlete@exemple.fr', password: 'motdepasse-athlete', name: 'Alex Athlète' }
+
+const step = (label) => console.log(`\n▶ ${label}`)
+function assert(cond, message) {
+  if (!cond) throw new Error(`Échec : ${message}`)
+  console.log(`  ✓ ${message}`)
+}
+
+execSync('npx supabase db reset', { stdio: 'ignore' })
+const admin = createClient(API, SERVICE_KEY, { auth: { persistSession: false } })
+for (const u of [COACH, ATHLETE]) {
+  const { error } = await admin.auth.admin.createUser({
+    email: u.email, password: u.password, email_confirm: true, user_metadata: { full_name: u.name },
+  })
+  if (error) throw error
+}
+
+const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '5173', '--strictPort'], { stdio: 'ignore' })
+for (let i = 0; i < 50; i++) {
+  try { if ((await fetch(APP)).ok) break } catch { /* pas encore prêt */ }
+  await new Promise((r) => setTimeout(r, 200))
+}
+
+const browser = await chromium.launch()
+const errors = []
+const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true })
+
+try {
+  const context = await browser.newContext({ locale: 'fr-FR', timezoneId: 'Europe/Paris', viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 })
+  const page = await context.newPage()
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()) })
+
+  step('Connexion du coach, espace coach')
+  await page.goto(APP)
+  await page.getByLabel('Email').fill(COACH.email)
+  await page.getByLabel('Mot de passe').fill(COACH.password)
+  await page.getByRole('button', { name: 'Se connecter' }).click()
+  await page.getByRole('group', { name: 'Espace' }).getByRole('button', { name: 'Coach' }).click()
+  await page.getByRole('link', { name: 'Programmes' }).click()
+
+  step('Un tableur avec des erreurs')
+  await page.getByRole('link', { name: 'Importer depuis un tableur' }).click()
+  await page.getByRole('heading', { name: 'Importer un programme' }).waitFor()
+  const bad = join(tmpdir(), 'programme-erreurs.csv')
+  writeFileSync(bad, 'Séance;Exercice;Séries;Reps;RPE\nPush;Developpe couche barre;4;8;8\nPush;Dips;3;08/10/2026;12\n')
+  await page.getByLabel('Ou un fichier Excel (.xlsx) ou CSV').setInputFiles(bad)
+  await page.getByRole('heading', { name: 'À corriger dans le tableur' }).waitFor()
+  const problems = await page.getByRole('region', { name: 'À corriger dans le tableur' }).getByRole('listitem').allTextContents()
+  assert(problems.some((p) => p.startsWith('Ligne 3 : Répétitions') && p.includes('date')), 'une fourchette changée en date est signalée')
+  assert(problems.some((p) => p.startsWith('Ligne 3 : RPE')), 'un RPE hors limites est signalé')
+  assert(problems.length === 2, 'un nom d’exercice sans accents est quand même reconnu')
+  assert(await page.getByRole('button', { name: 'Créer le programme' }).count() === 0, 'rien ne peut être créé tant qu’il reste une erreur')
+  await shot(page, 'import-erreurs')
+
+  step('Le modèle Excel livré')
+  await page.getByLabel('Ou un fichier Excel (.xlsx) ou CSV').setInputFiles('public/modele-programme-praug.xlsx')
+  await page.getByRole('heading', { name: 'Aperçu' }).waitFor()
+  const summary = await page.getByRole('region', { name: 'Aperçu' }).locator('p').first().textContent()
+  assert(summary.includes('2 blocs (3 semaines), 5 séances, 26 exercices'), `aperçu : ${summary}`)
+  assert(await page.getByText('Abduction machine (Abducteurs)').isVisible(), 'le nouvel exercice est annoncé')
+  await shot(page, 'import-apercu')
+  await page.getByLabel('Nom du programme').fill('Prépa printemps')
+  await page.getByLabel('Attribuer à').selectOption({ label: ATHLETE.name })
+  await page.getByRole('button', { name: 'Créer le programme' }).click()
+  await page.waitForURL(/\/programmes\/[0-9a-f-]+\/blocs$/)
+  await page.getByText('Prépa printemps').first().waitFor()
+  await page.waitForTimeout(800)
+  await shot(page, 'import-programme-cree')
+
+  step('Contenu en base')
+  const { data: programs } = await admin.from('programs').select('id, name, athlete_id').eq('name', 'Prépa printemps')
+  assert(programs.length === 1, 'un programme créé')
+  const id = programs[0].id
+  const { data: blocks } = await admin.from('program_blocks').select('*').eq('program_id', id).order('position')
+  assert(blocks.map((b) => `${b.name}/${b.goal}/${b.weeks}/${b.sessions_per_week}`).join(' ') === 'Hypertrophie/hypertrophie/2/2 Décharge/decharge/1/1', 'blocs, objectifs et durées')
+  const { data: workouts } = await admin.from('workouts').select('id, name, week, position, workout_exercises(*)').eq('program_id', id)
+  assert(workouts.length === 5, '5 séances')
+  const upper = workouts.find((w) => w.name === 'Haut du corps' && w.week === 2)
+  const bench = upper.workout_exercises.find((e) => e.position === 0)
+  assert(bench.set_plan.map((s) => s.kind).join(',') === 'warmup,warmup,top,backoff,backoff,backoff', 'échauffements, top set et back-off série par série')
+  assert(Number(bench.set_plan[3].backoff_pct) === 10 && Number(bench.target_rpe) === 8.5, 'back-off en % et RPE de la semaine 2')
+  const ss = upper.workout_exercises.sort((a, b) => a.position - b.position).map((e) => e.superset_with_previous)
+  assert(ss.join(',') === 'false,false,false,true,false,true', 'supersets A1/A2 et B1/B2')
+  const { data: abduction } = await admin.from('exercises').select('muscle_group').eq('name', 'Abduction machine').single()
+  assert(abduction.muscle_group === 'abducteurs', 'exercice créé dans la bibliothèque')
+
+  assert(errors.length === 0, `aucune erreur dans la console${errors.length ? ` : ${errors.join(' | ')}` : ''}`)
+  console.log('\nImport : tout est vert.')
+} finally {
+  await browser.close()
+  server.kill()
+}

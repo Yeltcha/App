@@ -49,7 +49,10 @@ export default function ProgramsPage() {
     <div className="stack-lg">
       <div className="row between wrap">
         <h1>{own ? 'Ma programmation' : 'Programmes'}</h1>
-        <button type="button" className="primary" onClick={() => setCreating(true)}>+ Nouveau programme</button>
+        <div className="row wrap">
+          {!own && <Link to="/programmes/import" className="button">Importer depuis un tableur</Link>}
+          <button type="button" className="primary" onClick={() => setCreating(true)}>+ Nouveau programme</button>
+        </div>
       </div>
       {programs.isPending && <Loading />}
       <ErrorMessage error={programs.error} />
