@@ -1400,3 +1400,35 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
   .timeline-item button, .plan-card { border-color: CanvasText; }
   .plan-card[aria-pressed='true'], .timeline-item button[aria-pressed='true'] { outline: 2px solid Highlight; }
 }
+
+/* ==========================================================================
+   Bloc Force : séries des exercices Force semaine par semaine
+   ========================================================================== */
+.force-progress { gap: 0.6rem; }
+.force-progress .field.inline input { inline-size: auto; }
+.force-grid table { min-inline-size: max-content; }
+.force-grid th[scope='row'] { min-inline-size: 9rem; }
+.force-grid th[scope='row'] > span { display: block; }
+.force-grid-name { font-weight: 600; }
+.force-grid thead th.current { color: var(--cuivre-clair); }
+.force-grid td { padding: 0.3rem; vertical-align: top; }
+.force-grid td.current .force-cell { border-color: var(--cuivre-clair); }
+.force-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  inline-size: 100%;
+  min-inline-size: 8.5rem;
+  min-block-size: 3rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid var(--bord);
+  border-radius: var(--r-champ);
+  background: var(--champ);
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+  text-align: start;
+  white-space: nowrap;
+}
+.force-cell.empty { border-style: dashed; background: transparent; }
+.force-cell-note { white-space: normal; max-inline-size: 12rem; }

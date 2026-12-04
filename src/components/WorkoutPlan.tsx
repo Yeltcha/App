@@ -9,7 +9,8 @@ import { describeTempo, parseTempo } from '../lib/tempo'
 import { formatShortDate } from '../lib/dates'
 import { exerciseChoices, machineLabel } from '../lib/machines'
 import { restsAfter, slotLabel, supersetSlots, type SupersetSlot } from '../lib/superset'
-import { backoffReference, describeSet, isValidBackoffPct, plannedSetLoad, plannedSetLoads, plannedSets, rampRpe, SET_KIND_LABELS, SET_KINDS, type PlannedSet, type SetKind } from '../lib/setPlan'
+import { backoffReference, describeSet, isValidBackoffPct, isValidPct1rm, plannedSetLoad, plannedSetLoads, plannedSets, SET_KIND_LABELS, SET_KINDS, type PlannedSet, type SetKind } from '../lib/setPlan'
+import { parseRow, parseRows, previewSet, resizeRows, rowActions, toRow, usesPct, usesPct1rm, type RowState } from '../lib/setRows'
 import { RpeTable } from './RpeTable'
 import { Dialog } from './Dialog'
 import { reorder } from '../lib/planning'
@@ -19,12 +20,14 @@ import { reorder } from '../lib/planning'
  * supersets, réglages) et ajout d'exercice. Sert à la vue liste et au
  * panneau de la programmation par blocs.
  */
-export function WorkoutBody({ workout, gyms, maxes, assigned, onChanged, onError }: {
+export function WorkoutBody({ workout, gyms, maxes, assigned, forceBlock = false, onChanged, onError }: {
   workout: Workout & { exercises: WorkoutExercise[] }
   gyms: Gym[]
   maxes: Map<string, ReferenceMax> | undefined
   /** Le programme est attribué à un athlète */
   assigned: boolean
+  /** Programme à bloc Force : les exercices Force suivent le plan des semaines */
+  forceBlock?: boolean
   onChanged: () => unknown
   onError: (message: string | null) => void
 }) {
@@ -80,7 +83,7 @@ export function WorkoutBody({ workout, gyms, maxes, assigned, onChanged, onError
                   </button>
                 </li>
               )}
-              <PlanRow item={we} index={ei} count={list.length} max={maxes?.get(we.exercise_id)} slot={slots[ei]}
+              <PlanRow item={we} index={ei} count={list.length} max={maxes?.get(we.exercise_id)} slot={slots[ei]} forceBlock={forceBlock}
                 onEdit={() => setEditing({ item: we })}
                 onMove={(d) => moveExercise(ei, d)}
                 onDelete={() => deleteExercise(ei)} />
@@ -153,9 +156,9 @@ function WorkoutGymField({ workout, gyms, onSaved }: { workout: Workout; gyms: {
   )
 }
 
-function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
+function PlanRow({ item, index, count, max, slot, forceBlock, onEdit, onMove, onDelete }: {
   item: WorkoutExercise; index: number; count: number; max: ReferenceMax | undefined
-  slot: SupersetSlot | null
+  slot: SupersetSlot | null; forceBlock: boolean
   onEdit: () => void; onMove: (d: -1 | 1) => void; onDelete: () => void
 }) {
   const exercises = byId(useExercises().data)
@@ -180,6 +183,9 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
           {!varied && item.tempo && <span className="tempo-chip" title={describeTempo(item.tempo)}>Tempo {item.tempo}</span>}
         </span>
         {machineText && <span className="muted small machine-line">{machineText}</span>}
+        {forceBlock && item.specialty === 'force' && (
+          <span className="muted small">Réglage de base : les séries de chaque semaine se règlent dans le bloc Force.</span>
+        )}
         {varied && (
           <ol className="plan-sets small">
             {sets.map((set, i) => (
@@ -204,29 +210,6 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
 
 const SPECIALTIES: Specialty[] = ['force', 'bodybuilding', 'cardio']
 
-interface RowState {
-  kind: SetKind; repMin: string; repMax: string; rpe: string; weight: string; tempo: string
-  /** Back-off : % de réduction par rapport à la top set */
-  pct: string
-}
-
-const toRow = (s: PlannedSet): RowState => ({
-  kind: s.kind, repMin: String(s.rep_min), repMax: s.rep_max == null ? '' : String(s.rep_max),
-  rpe: s.target_rpe == null ? '' : String(s.target_rpe), weight: decimalText(s.target_weight_kg), tempo: s.tempo ?? '',
-  pct: decimalText(s.backoff_pct),
-})
-
-/** Back-off réglé en % (le champ kg est alors ignoré) */
-const usesPct = (r: RowState) => r.kind === 'backoff' && r.pct.trim() !== ''
-
-/** Lecture d'une ligne pour l'aperçu des charges, sans validation */
-const previewSet = (r: RowState): PlannedSet => ({
-  kind: r.kind, rep_min: Number(r.repMin), rep_max: null,
-  target_rpe: r.rpe ? Number(r.rpe) : null,
-  target_weight_kg: !usesPct(r) && r.weight.trim() ? parseDecimal(r.weight) : null,
-  backoff_pct: usesPct(r) ? parseDecimal(r.pct) : null,
-})
-
 function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   workout: Workout; item: WorkoutExercise | null; nextPosition: number
   /** Le programme est attribué à un athlète */
@@ -245,7 +228,8 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const [setCount, setSetCount] = useState(String(item?.target_sets ?? 3))
   const [repMin, setRepMin] = useState(String(item?.rep_min ?? 8))
   const [repMax, setRepMax] = useState(item?.rep_max != null ? String(item.rep_max) : '')
-  const [rpe, setRpe] = useState(item?.target_rpe != null ? String(Number(item.target_rpe)) : '')
+  // Nouvel exercice bodybuilding : RPE 10 par défaut (on cherche à battre sa dernière perf)
+  const [rpe, setRpe] = useState(item ? (item.target_rpe != null ? String(Number(item.target_rpe)) : '') : '10')
   const [weightText, setWeightText] = useState(decimalText(item?.target_weight_kg))
   const [tempoText, setTempoText] = useState(item?.tempo ?? '')
   const [perSet, setPerSet] = useState(Boolean(item?.set_plan))
@@ -264,13 +248,14 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const current = item && !choiceKeys.has(choice) ? allExercises.find((x) => x.id === item.exercise_id) : undefined
   const currentMachine = current && item?.equipment_id ? equipment.data?.find((eq) => eq.id === item.equipment_id) : undefined
 
-  const commonRow = (): RowState => ({ kind: 'normal', repMin, repMax, rpe, weight: weightText, tempo: tempoText, pct: '' })
+  const commonRow = (): RowState => ({ kind: 'normal', repMin, repMax, rpe, weight: weightText, tempo: tempoText, pct: '', pct1rm: '' })
 
-  function resize(list: RowState[], count: number): RowState[] {
-    if (!(count >= 1 && count <= 20)) return list
-    if (list.length >= count) return list.slice(0, count)
-    const model = list.at(-1) ?? commonRow()
-    return [...list, ...Array.from({ length: count - list.length }, () => ({ ...model, kind: model.kind === 'top' ? 'backoff' as const : model.kind }))]
+  const resize = (list: RowState[], count: number) => resizeRows(list, count, commonRow())
+
+  function changeSpecialty(sp: Specialty) {
+    setSpecialty(sp)
+    // Nouvel exercice : RPE 10 en bodybuilding, rien par défaut ailleurs
+    if (!item) setRpe(sp === 'bodybuilding' ? '10' : rpe === '10' ? '' : rpe)
   }
 
   function togglePerSet(on: boolean) {
@@ -287,33 +272,6 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const patchRow = (index: number, patch: Partial<RowState>) =>
     setRows((list) => list.map((r, i) => (i === index ? { ...r, ...patch } : r)))
 
-  function rampUp() {
-    const ramped = rampRpe(rows.map((r) => ({ ...r, target_rpe: r.rpe ? Number(r.rpe) : null })))
-    setRows(ramped.map(({ target_rpe, ...r }) => ({ ...r, rpe: target_rpe === null ? '' : String(target_rpe) })))
-  }
-
-  function sameTempo() {
-    setRows((list) => list.map((r) => ({ ...r, tempo: list[0]?.tempo ?? '' })))
-  }
-
-  function topAndBackoff() {
-    setRows((list) => list.map((r, i) => ({ ...r, kind: i === 0 ? 'top' : 'backoff' })))
-  }
-
-  function parseRow(r: RowState, index: number): PlannedSet | string {
-    const min = Number(r.repMin)
-    if (!Number.isInteger(min) || min < 1 || min > 100) return `Série ${index + 1} : nombre de ${cardio ? 'minutes' : 'répétitions'} invalide.`
-    const maxReps = !cardio && r.repMax ? Number(r.repMax) : null
-    if (maxReps !== null && !(maxReps >= min && maxReps <= 100)) return `Série ${index + 1} : le maximum de répétitions doit être supérieur au minimum.`
-    const pct = !cardio && usesPct(r) ? parseDecimal(r.pct) : null
-    if (!cardio && usesPct(r) && !isValidBackoffPct(pct)) return `Série ${index + 1} : réduction invalide (un pourcentage entre 0 et 100, par exemple 10).`
-    // Back-off en % : la charge se calcule depuis la top set
-    const weight = !cardio && pct === null && r.weight.trim() ? parseDecimal(r.weight) : null
-    if (!cardio && pct === null && r.weight.trim() && weight === null) return `Série ${index + 1} : charge invalide.`
-    const tempo = cardio ? null : parseTempo(r.tempo)
-    if (tempo === undefined) return `Série ${index + 1} : tempo invalide (4 temps séparés par des tirets, par exemple 3-1-X-0).`
-    return { kind: r.kind, rep_min: min, rep_max: maxReps, target_rpe: !cardio && r.rpe ? Number(r.rpe) : null, target_weight_kg: weight, tempo, backoff_pct: pct }
-  }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -321,17 +279,13 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
     let plan: PlannedSet[] | null = null
     let first: PlannedSet
     if (perSet) {
-      const parsed = rows.map(parseRow)
-      const invalid = parsed.find((p): p is string => typeof p === 'string')
-      if (invalid) return setError(invalid)
-      plan = parsed as PlannedSet[]
-      const kinds = plan.map((p) => p.kind)
-      const orphan = plan.findIndex((p, i) => p.backoff_pct != null && backoffReference(kinds, i) === null)
-      if (orphan >= 0) return setError(`Série ${orphan + 1} : un back-off en % doit venir après une top set (ou une série de travail) qui sert de référence.`)
+      const parsed = parseRows(rows, cardio)
+      if (typeof parsed === 'string') return setError(parsed)
+      plan = parsed
       // Les champs communs reprennent la première série de travail (affichages résumés)
       first = plan.find((p) => p.kind !== 'warmup') ?? plan[0]
     } else {
-      const parsed = parseRow(commonRow(), 0)
+      const parsed = parseRow(commonRow(), 0, cardio)
       if (typeof parsed === 'string') return setError(parsed.replace(/^Série 1 : (.)/, (_, c: string) => c.toUpperCase()))
       first = parsed
     }
@@ -391,7 +345,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
         <legend>Spécialité</legend>
         {SPECIALTIES.map((sp) => (
           <label key={sp}>
-            <input type="radio" name="specialty" value={sp} checked={specialty === sp} onChange={() => setSpecialty(sp)} />
+            <input type="radio" name="specialty" value={sp} checked={specialty === sp} onChange={() => changeSpecialty(sp)} />
             {SPECIALTY_LABELS[sp]}
           </label>
         ))}
@@ -425,7 +379,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       </label>
       {perSet ? (
         <SetPlanEditor rows={rows} cardio={cardio} specialty={specialty} max={max} assigned={assigned}
-          onPatch={patchRow} onRamp={rampUp} onTopBackoff={topAndBackoff} onSameTempo={sameTempo} />
+          onPatch={patchRow} onRows={(f) => setRows(f)} />
       ) : !cardio && (
         <>
           <div className="field">
@@ -443,12 +397,12 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
             <input id="pf-weight" name="weight" type="text" inputMode="decimal" value={weightText}
               onChange={(e) => setWeightText(e.target.value)} aria-describedby="pf-weight-help" />
             <span id="pf-weight-help" className="hint">
-              {targetRpe === null
+              {targetRpe === null || specialty === 'bodybuilding'
                 ? 'Vide : on reprend la dernière charge de l’athlète.'
                 : 'Vide : charge calculée au RPE à partir du 1RM de l’athlète.'}
             </span>
           </div>
-          {targetRpe !== null && !weightText.trim() && (
+          {targetRpe !== null && specialty !== 'bodybuilding' && !weightText.trim() && (
             <RpeLoadPreview assigned={assigned} max={max} reps={Number(repMin)} rpe={targetRpe} load={rpeLoad} />
           )}
         </>
@@ -492,22 +446,28 @@ function TempoField({ value, onChange }: { value: string; onChange: (v: string) 
   )
 }
 
-function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp, onTopBackoff, onSameTempo }: {
+/** Éditeur série par série (programme et bloc Force) */
+export function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRows, legend = 'Séries une par une' }: {
   rows: RowState[]; cardio: boolean; specialty: Specialty; max: ReferenceMax | undefined; assigned: boolean
-  onPatch: (index: number, patch: Partial<RowState>) => void; onRamp: () => void; onTopBackoff: () => void; onSameTempo: () => void
+  onPatch: (index: number, patch: Partial<RowState>) => void
+  /** Applique un raccourci à toutes les séries */
+  onRows: (change: (rows: RowState[]) => RowState[]) => void
+  legend?: string
 }) {
-  const usesRpe = rows.some((r) => r.rpe && !r.weight.trim())
+  const usesRpe = rows.some((r) => (r.rpe || usesPct1rm(r)) && !r.weight.trim())
+  // % du 1RM : proposé en Force, ou dès qu'une série en a un
+  const showPct1rm = specialty === 'force' || rows.some((r) => r.pct1rm.trim())
   const preview = rows.map(previewSet)
   const loads = cardio ? [] : plannedSetLoads(preview, specialty, max)
   const kinds = rows.map((r) => r.kind)
   return (
     <fieldset className="set-plan stack">
-      <legend>Séries une par une</legend>
+      <legend>{legend}</legend>
       {!cardio && (
         <div className="row wrap">
-          <button type="button" onClick={onRamp}>Montée en RPE (+0,5)</button>
-          <button type="button" onClick={onTopBackoff}>Top set + back-off</button>
-          <button type="button" onClick={onSameTempo} disabled={!rows[0]?.tempo.trim()}>Tempo de la série 1 partout</button>
+          <button type="button" onClick={() => onRows(rowActions.ramp)}>Montée en RPE (+0,5)</button>
+          <button type="button" onClick={() => onRows(rowActions.topAndBackoff)}>Top set + back-off</button>
+          <button type="button" onClick={() => onRows(rowActions.sameTempo)} disabled={!rows[0]?.tempo.trim()}>Tempo de la série 1 partout</button>
         </div>
       )}
       <ol className="plain-list set-plan-list">
@@ -515,6 +475,7 @@ function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp
           const n = i + 1
           const load = cardio ? null : loads[i]
           const pct = usesPct(r)
+          const auto = pct || usesPct1rm(r)
           const ref = r.kind === 'backoff' ? backoffReference(kinds, i) : null
           const refName = ref === null ? '' : kinds[ref] === 'top' ? `top set (série ${ref + 1})` : `série ${ref + 1}`
           return (
@@ -524,7 +485,7 @@ function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp
                 <select aria-label={`Type, série ${n}`} value={r.kind} onChange={(e) => onPatch(i, { kind: e.target.value as SetKind })}>
                   {SET_KINDS.map((k) => <option key={k} value={k}>{SET_KIND_LABELS[k]}</option>)}
                 </select>
-                {load !== null && (pct || !r.weight.trim()) && <span className="set-plan-load" aria-label={`Charge calculée, série ${n}`}>≈ {formatKg(load)}</span>}
+                {load !== null && (auto || !r.weight.trim()) && <span className="set-plan-load" aria-label={`Charge calculée, série ${n}`}>≈ {formatKg(load)}</span>}
               </div>
               <div className={cardio ? 'set-plan-fields cardio' : 'set-plan-fields'}>
                 <label>
@@ -546,10 +507,18 @@ function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp
                         {RPE_VALUES.map((v) => <option key={v} value={String(v)}>{formatRpe(v)}</option>)}
                       </select>
                     </label>
+                    {showPct1rm && !pct && (
+                      <label>
+                        <span>% 1RM</span>
+                        <input type="text" inputMode="decimal" value={r.pct1rm} placeholder="80" aria-label={`% du 1RM (facultatif), série ${n}`}
+                          aria-invalid={(usesPct1rm(r) && !isValidPct1rm(parseDecimal(r.pct1rm))) || undefined}
+                          onChange={(e) => onPatch(i, { pct1rm: e.target.value })} />
+                      </label>
+                    )}
                     <label>
                       <span>kg</span>
-                      <input type="text" inputMode="decimal" value={pct ? '' : r.weight} aria-label={`Charge, série ${n}`}
-                        disabled={pct} placeholder={pct ? 'auto' : undefined}
+                      <input type="text" inputMode="decimal" value={auto ? '' : r.weight} aria-label={`Charge, série ${n}`}
+                        disabled={auto} placeholder={auto ? 'auto' : undefined}
                         onChange={(e) => onPatch(i, { weight: e.target.value })} />
                     </label>
                     {r.kind === 'backoff' && (
@@ -585,7 +554,9 @@ function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRamp
       </ol>
       {!cardio && (
         <p className="hint">
-          kg vide : charge calculée au RPE depuis le 1RM, sinon la dernière charge de l’athlète.
+          {specialty === 'bodybuilding'
+            ? 'kg vide : la dernière charge de l’athlète.'
+            : `kg vide : charge calculée${showPct1rm ? ' en % du 1RM ou' : ''} au RPE depuis le 1RM, sinon la dernière charge de l’athlète.`}
           {rows.some((r) => r.kind === 'backoff') && ' Back-off : « − % » retire ce pourcentage à la charge de la top set qui le précède.'}
           {' '}Tempo (facultatif) : descente, pause en bas, montée, pause en haut, en secondes, X = explosif.
           {usesRpe && !assigned && ' Programme non attribué : le calcul se fera avec le 1RM de l’athlète au démarrage.'}

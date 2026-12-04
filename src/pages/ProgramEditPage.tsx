@@ -10,6 +10,7 @@ import { CollapseButton } from '../components/Icon'
 import { useCollapsed } from '../lib/collapsed'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { WorkoutBody, WorkoutNameForm } from '../components/WorkoutPlan'
+import { ForceBlockPanel } from '../components/ForceBlockPanel'
 import { copyProgramContent, reorder, useProgramData, useReferenceMaxes } from '../lib/planning'
 
 export default function ProgramEditPage() {
@@ -48,7 +49,10 @@ export default function ProgramEditPage() {
 
   if (data.isPending) return <Loading />
   if (data.error) return <ErrorMessage error={data.error} />
-  const { program, blocks, workouts } = data.data
+  const { program, blocks, workouts, forcePlans } = data.data
+  // Séances fixes (aucune rangée dans un bloc) : les blocs servent au bloc Force
+  const fixedMode = workouts.every((w) => !w.block_id)
+  const forceMode = fixedMode && blocks.length > 0
   const blockNames = new Map(blocks.map((b) => [b.id, b.name]))
   // Séances hors bloc, seules à se réordonner ici
   const loose = workouts.filter((w) => !w.block_id)
@@ -97,7 +101,7 @@ export default function ProgramEditPage() {
       name: String(f.get('copy_name')).trim(), description: program.description, start_date: program.start_date, athlete_id: own ? me!.id : String(f.get('copy_athlete')) || null,
     }).select().single()
     if (error) return setError(error.message)
-    const err = await copyProgramContent((copy as Program).id, blocks, workouts)
+    const err = await copyProgramContent((copy as Program).id, blocks, workouts, forcePlans)
     if (err) return setError(err)
     setDuplicating(false)
     await queryClient.invalidateQueries({ queryKey: ['programs'] })
@@ -152,12 +156,14 @@ export default function ProgramEditPage() {
       <section className="stack" aria-labelledby="workouts-title">
         <div className="row between wrap">
           <h2 id="workouts-title">Séances du programme</h2>
-          <Link to={`/programmes/${program.id}/blocs`} className="button">Programmation par blocs</Link>
+          {!forceMode && <Link to={`/programmes/${program.id}/blocs`} className="button">Programmation par blocs</Link>}
           <button type="button" className="primary" onClick={() => setAddingWorkout(true)}>+ Ajouter une séance</button>
         </div>
         <div className="row between wrap">
           <p className="hint">
-            {blocks.length > 0
+            {forceMode
+              ? 'Séances fixes : l’athlète les enchaîne dans cet ordre, puis revient à la première. Un tour complet compte pour une semaine du bloc Force. Les séances bonus restent hors du cycle.'
+              : blocks.length > 0
               ? 'L’athlète suit les séances dans cet ordre : celles hors bloc, puis les blocs semaine par semaine. Organise les blocs dans la programmation par blocs, plus confortable sur ordinateur.'
               : 'L’ordre des séances définit le cycle : après la dernière, on revient à la première. Les séances bonus restent hors du cycle, à faire au plaisir. Pour une périodisation (blocs de plusieurs semaines), ouvre la programmation par blocs.'}
           </p>
@@ -216,12 +222,17 @@ export default function ProgramEditPage() {
               </div>
               <div id={`workout-body-${w.id}`} className="stack" hidden={folded.isCollapsed(w.id)}>
                 <WorkoutBody workout={w} gyms={gyms.data ?? []} maxes={maxes.data} assigned={Boolean(athleteId)}
-                  onChanged={refresh} onError={setError} />
+                  forceBlock={forceMode} onChanged={refresh} onError={setError} />
               </div>
             </li>
           ))}
         </ol>
       </section>
+
+      {fixedMode && (
+        <ForceBlockPanel program={program} blocks={blocks} workouts={workouts} plans={forcePlans} maxes={maxes.data}
+          check={check} onChanged={refresh} />
+      )}
 
       <Dialog open={addingWorkout} onClose={() => setAddingWorkout(false)} title="Nouvelle séance">
         <form onSubmit={addWorkout} className="stack">
