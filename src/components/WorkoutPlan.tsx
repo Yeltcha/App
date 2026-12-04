@@ -187,7 +187,7 @@ function PlanRow({ item, index, count, max, slot, forceBlock, onEdit, onMove, on
         </span>
         {machineText && <span className="muted small machine-line">{machineText}</span>}
         {forceBlock && item.specialty === 'force' && (
-          <span className="muted small">Réglage de base : les séries de chaque semaine se règlent dans le bloc Force.</span>
+          <span className="muted small">Réglage de base : les séries de chaque séance se règlent dans le bloc Force.</span>
         )}
         {varied && (
           <ol className="plan-sets small">

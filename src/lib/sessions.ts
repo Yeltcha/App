@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase, unwrap } from './supabase'
 import type { Program, ProgramBlock, Session, SessionSet, Workout, WorkoutExercise } from './types'
-import { cycleWeekIndex, usesForceBlocks, weekInBlocks, withForcePlans, type ForcePlan } from './forceBlock'
+import { sessionInBlocks, usesForceBlocks, withForcePlans, type ForcePlan } from './forceBlock'
 import { referenceMaxes } from './oneRepMax'
 import { plannedSets } from './setPlan'
 import { cardioTarget, sessionCardioColumns } from './cardio'
@@ -53,7 +53,7 @@ export async function startSession({ athleteId, gymId, workout }: StartOptions):
     const base = unwrap(
       await supabase.from('workout_exercises').select('*').eq('workout_id', workout.id).order('position'),
     ) as WorkoutExercise[]
-    // Séance fixe d'un programme avec bloc Force : les exercices Force prennent le plan de la semaine
+    // Séance fixe d'un programme avec bloc Force : les exercices Force prennent le plan de la séance en cours
     const force = await currentForceWeek(workout, athleteId, base)
     const planned = force ? withForcePlans(base, force.plans, force.blockId, force.week) : base
     const ids = planned.map((p) => p.exercise_id)
@@ -104,23 +104,24 @@ export async function startSession({ athleteId, gymId, workout }: StartOptions):
 }
 
 /**
- * Semaine en cours du bloc Force pour une séance fixe : un tour complet des séances fixes
- * (hors bonus) terminées depuis la date de début du programme = une semaine.
+ * Étape en cours du bloc Force pour une séance fixe : chaque séance faite qui contient
+ * l'exercice Force le fait avancer d'une étape (séance 1, 2, 3…), en comptant les séances
+ * terminées de cette séance fixe depuis la date de début du programme.
  * null : pas de bloc Force (programme sans blocs, ou programmation par blocs semaine par semaine).
+ * Le champ `week` garde le nom de la colonne en base : c'est le numéro de séance dans le bloc.
  */
 export async function currentForceWeek(workout: Workout, athleteId: string, exercises: Pick<WorkoutExercise, 'specialty'>[]) {
   if (workout.block_id !== null || !exercises.some((e) => e.specialty === 'force')) return null
   const [program, blocks, workouts] = await Promise.all([
     supabase.from('programs').select('start_date').eq('id', workout.program_id).single(),
     supabase.from('program_blocks').select('*').eq('program_id', workout.program_id),
-    supabase.from('workouts').select('id, block_id, is_bonus').eq('program_id', workout.program_id),
+    supabase.from('workouts').select('id, block_id').eq('program_id', workout.program_id),
   ])
   const blockList = unwrap(blocks) as ProgramBlock[]
-  const workoutList = unwrap(workouts) as Pick<Workout, 'id' | 'block_id' | 'is_bonus'>[]
+  const workoutList = unwrap(workouts) as Pick<Workout, 'id' | 'block_id'>[]
   if (!usesForceBlocks(blockList, workoutList)) return null
-  const fixed = workoutList.filter((w) => !w.is_bonus).map((w) => w.id)
-  const count = await fixedSessionsDone(athleteId, fixed, (unwrap(program) as Pick<Program, 'start_date'>).start_date)
-  const at = weekInBlocks(blockList, cycleWeekIndex(count, fixed.length))
+  const done = await sessionsDoneByWorkout(athleteId, [workout.id], (unwrap(program) as Pick<Program, 'start_date'>).start_date)
+  const at = sessionInBlocks(blockList, done.get(workout.id) ?? 0)
   if (!at) return null
   const plans = unwrap(
     await supabase.from('force_plans').select('*').eq('block_id', at.block.id).eq('week', at.week),
@@ -128,15 +129,15 @@ export async function currentForceWeek(workout: Workout, athleteId: string, exer
   return { blockId: at.block.id, block: at.block, week: at.week, plans }
 }
 
-/** Séances fixes terminées par l'athlète depuis la date de début du programme (toutes si aucune). */
-export async function fixedSessionsDone(athleteId: string, fixedWorkoutIds: string[], startDate: string | null): Promise<number> {
-  if (fixedWorkoutIds.length === 0) return 0
-  let done = supabase.from('sessions').select('id', { count: 'exact', head: true })
-    .eq('athlete_id', athleteId).not('ended_at', 'is', null).in('workout_id', fixedWorkoutIds)
+/** Séances terminées par l'athlète pour chaque séance du programme, depuis la date de début (toutes si aucune). */
+export async function sessionsDoneByWorkout(athleteId: string, workoutIds: string[], startDate: string | null): Promise<Map<string, number>> {
+  const counts = new Map<string, number>()
+  if (workoutIds.length === 0) return counts
+  let done = supabase.from('sessions').select('workout_id')
+    .eq('athlete_id', athleteId).not('ended_at', 'is', null).in('workout_id', workoutIds)
   if (startDate) done = done.gte('started_at', startDate)
-  const { count, error } = await done
-  if (error) throw new Error(error.message)
-  return count ?? 0
+  for (const row of unwrap(await done) as { workout_id: string }[]) counts.set(row.workout_id, (counts.get(row.workout_id) ?? 0) + 1)
+  return counts
 }
 
 async function loadMachines(exerciseIds: string[]) {

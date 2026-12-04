@@ -1,7 +1,9 @@
 /**
  * Bloc Force sur des séances fixes : les séances hors bloc se répètent en cycle,
- * et les exercices étiquetés « Force » suivent, semaine après semaine, le plan
- * des blocs du programme. Un tour complet des séances fixes = une semaine.
+ * et les exercices étiquetés « Force » suivent, séance après séance, le plan des
+ * blocs du programme. Chaque séance faite qui contient l'exercice le fait avancer
+ * d'une étape. En base, `program_blocks.weeks` est le nombre de séances du bloc et
+ * `force_plans.week` le numéro de séance dans le bloc (noms d'origine des colonnes).
  */
 import { sortBlocks } from './blocks'
 import { formatKg, formatNumber } from './numbers'
@@ -14,7 +16,7 @@ export interface ForcePlan {
   program_id: string
   block_id: string
   workout_exercise_id: string
-  /** Semaine dans le bloc (1 à N) */
+  /** Séance dans le bloc (1 à N) ; nom d'origine de la colonne */
   week: number
   set_plan: PlannedSet[]
   notes: string | null
@@ -28,13 +30,8 @@ export function usesForceBlocks(blocks: unknown[], workouts: Pick<Workout, 'bloc
   return blocks.length > 0 && workouts.every((w) => w.block_id === null)
 }
 
-/** Semaine du programme (0 = la première) d'après le nombre de séances fixes terminées. */
-export function cycleWeekIndex(completedSessions: number, fixedWorkouts: number): number {
-  return fixedWorkouts > 0 ? Math.floor(completedSessions / fixedWorkouts) : 0
-}
-
-/** Bloc et semaine (1 à N) de la semaine `index` du programme ; null après le dernier bloc. */
-export function weekInBlocks<B extends Pick<ProgramBlock, 'id' | 'weeks' | 'position' | 'created_at'>>(
+/** Bloc et séance (1 à N) de l'étape `index` (0 = la première) ; null après le dernier bloc. */
+export function sessionInBlocks<B extends Pick<ProgramBlock, 'id' | 'weeks' | 'position' | 'created_at'>>(
   blocks: B[], index: number,
 ): { block: B; week: number } | null {
   let start = 0
@@ -46,8 +43,8 @@ export function weekInBlocks<B extends Pick<ProgramBlock, 'id' | 'weeks' | 'posi
 }
 
 /**
- * Exercices d'une séance fixe pour une semaine de bloc : chaque exercice Force qui a
- * un plan cette semaine-là le prend (séries et consignes) ; les autres ne changent pas.
+ * Exercices d'une séance fixe pour une séance de bloc : chaque exercice Force qui a
+ * un plan pour cette séance-là le prend (séries et consignes) ; les autres ne changent pas.
  */
 export function withForcePlans<T extends WorkoutExercise>(exercises: T[], plans: ForcePlan[], blockId: string | null, week: number | null): T[] {
   if (!blockId || week === null) return exercises
@@ -59,19 +56,19 @@ export function withForcePlans<T extends WorkoutExercise>(exercises: T[], plans:
   })
 }
 
-/** Semaines de tous les blocs à la suite : la semaine `index` du programme y est la n° index. */
-export function blockWeeks<B extends Pick<ProgramBlock, 'id' | 'weeks' | 'position' | 'created_at'>>(blocks: B[]): { block: B; week: number }[] {
+/** Séances de tous les blocs à la suite : l'étape `index` y est la n° index. */
+export function blockSessions<B extends Pick<ProgramBlock, 'id' | 'weeks' | 'position' | 'created_at'>>(blocks: B[]): { block: B; week: number }[] {
   return sortBlocks(blocks).flatMap((block) => Array.from({ length: block.weeks }, (_, i) => ({ block, week: i + 1 })))
 }
 
 /**
- * Plan à reprendre pour une semaine sans plan : celui de la semaine précédente la plus
+ * Plan à reprendre pour une séance sans plan : celui de la séance précédente la plus
  * proche (dans ce bloc ou un bloc d'avant) pour le même exercice ; null s'il n'y en a pas.
  */
 export function previousForcePlan<B extends Pick<ProgramBlock, 'id' | 'weeks' | 'position' | 'created_at'>>(
   blocks: B[], plans: ForcePlan[], exerciseId: string, blockId: string, week: number,
 ): ForcePlan | null {
-  const all = blockWeeks(blocks)
+  const all = blockSessions(blocks)
   const at = all.findIndex((w) => w.block.id === blockId && w.week === week)
   for (let i = at - 1; i >= 0; i--) {
     const found = plans.find((p) => p.workout_exercise_id === exerciseId && p.block_id === all[i].block.id && p.week === all[i].week)

@@ -162,7 +162,7 @@ export default function ProgramEditPage() {
         <div className="row between wrap">
           <p className="hint">
             {forceMode
-              ? 'Séances fixes : l’athlète les enchaîne dans cet ordre, puis revient à la première. Un tour complet compte pour une semaine du bloc Force. Les séances bonus restent hors du cycle.'
+              ? 'Séances fixes : l’athlète les enchaîne dans cet ordre, puis revient à la première. Chaque séance faite fait avancer ses exercices Force d’une étape dans le bloc Force. Les séances bonus restent hors du cycle.'
               : blocks.length > 0
               ? 'L’athlète suit les séances dans cet ordre : celles hors bloc, puis les blocs semaine par semaine. Organise les blocs dans la programmation par blocs, plus confortable sur ordinateur.'
               : 'L’ordre des séances définit le cycle : après la dernière, on revient à la première. Les séances bonus restent hors du cycle, à faire au plaisir. Pour une périodisation (blocs de plusieurs semaines), ouvre la programmation par blocs.'}

@@ -2,7 +2,8 @@
  * Import d'un programme écrit dans un tableur (Google Sheets ou Excel).
  *
  * Modèle à séances fixes : onglet « Séances fixes » (le cycle qui se répète, un exercice par
- * ligne) et onglet « Bloc Force » (les exercices Force, bloc par bloc et semaine par semaine).
+ * ligne) et onglet « Bloc Force » (les exercices Force, bloc par bloc et séance par séance :
+ * « N° séance » = la n-ième fois que la séance fixe est faite dans le bloc).
  * Ancien modèle : un onglet « Programme » avec blocs et semaines facultatifs.
  *
  * Les colonnes Bloc, Objectif, Semaine et Séance vides reprennent la valeur de la ligne du
@@ -32,7 +33,7 @@ export const FIXED_COLUMNS = [
 
 /** Modèle à séances fixes : onglet « Bloc Force » */
 export const FORCE_COLUMNS = [
-  'Bloc', 'Objectif', 'Semaine', 'Séance', 'Exercice', 'Type de série', 'Séries', 'Reps', 'Charge (kg)', '% 1RM', 'RPE',
+  'Bloc', 'Objectif', 'N° séance', 'Séance', 'Exercice', 'Type de série', 'Séries', 'Reps', 'Charge (kg)', '% 1RM', 'RPE',
   'Back-off (%)', 'Tempo', 'Consignes',
 ] as const
 
@@ -50,7 +51,8 @@ export function normalize(text: string): string {
 const HEADER_ALIASES: Record<Column, string[]> = {
   bloc: ['bloc', 'mesocycle'],
   objectif: ['objectif', 'objectif du bloc', 'but'],
-  semaine: ['semaine', 'sem', 'week'],
+  // Onglet Bloc Force : « N° séance » (étape du bloc) ; anciens modèles : « Semaine »
+  semaine: ['semaine', 'sem', 'week', 'n seance', 'no seance', 'num seance', 'numero seance', 'numero de seance', 'seance n', 'etape'],
   seance: ['seance', 'jour', 'session', 'entrainement'],
   exercice: ['exercice', 'exercices', 'mouvement'],
   superset: ['superset', 'supersets', 'ss'],
@@ -126,7 +128,7 @@ export interface ImportedWorkout {
   rows?: number[]
 }
 
-/** Plan Force d'un exercice de séance fixe pour une semaine d'un bloc */
+/** Plan Force d'un exercice de séance fixe pour une séance d'un bloc (`week` : numéro de séance) */
 export interface ImportedForcePlan {
   block: number
   week: number
@@ -673,12 +675,12 @@ function readBlock(plan: ImportPlan, blockIndex: Map<string, number>, goalSet: S
   return block
 }
 
-function readWeek(row: Row, fail: (m: string) => void): number | null {
+function readWeek(row: Row, fail: (m: string) => void, label = 'Semaine'): number | null {
   const weekCell = row.get('semaine')
   if (!weekCell) return null
-  const n = Number(weekCell.replace(/^(s|sem|semaine)\s*/i, ''))
+  const n = Number(weekCell.replace(/^(semaine|sem|séance|seance|n°|no|s)\s*/i, ''))
   if (!Number.isInteger(n) || n < 1 || n > 26) {
-    fail(`Semaine « ${weekCell} » invalide : un nombre de 1 à 26.`)
+    fail(`${label} « ${weekCell} » invalide : un nombre de 1 à 26.`)
     return null
   }
   return n
@@ -707,14 +709,14 @@ function finishExercise(d: Draft, errors: ImportIssue[], sheet: string | undefin
 }
 
 /**
- * Onglet « Bloc Force » : pour chaque bloc et chaque semaine, les séries des exercices Force
+ * Onglet « Bloc Force » : pour chaque bloc et chaque séance (n° 1, 2, 3…), les séries des exercices Force
  * des séances fixes (retrouvés par séance et exercice). Complète `plan` (blocs et plans Force).
  */
 export function parseForceSheet(rows: string[][], plan: ImportPlan, exercises: Pick<Exercise, 'id' | 'name'>[], sheet = 'Bloc Force') {
   const { errors } = plan
   const header = findHeader(rows)
   if (!header) {
-    errors.push({ sheet, row: 0, message: 'En-tête introuvable : l’onglet doit avoir les colonnes « Bloc », « Semaine », « Séance » et « Exercice ».' })
+    errors.push({ sheet, row: 0, message: 'En-tête introuvable : l’onglet doit avoir les colonnes « Bloc », « N° séance », « Séance » et « Exercice ».' })
     return
   }
   const library = new Map(exercises.map((e) => [normalize(e.name), e.name]))
@@ -740,7 +742,7 @@ export function parseForceSheet(rows: string[][], plan: ImportPlan, exercises: P
       continue
     }
     const block = readBlock(plan, blockIndex, goalSet, bloc, row, fail)
-    const w = readWeek(row, fail)
+    const w = readWeek(row, fail, 'N° séance')
     if (w !== null && w !== week) {
       week = w
       current = null
@@ -786,7 +788,7 @@ export function parseForceSheet(rows: string[][], plan: ImportPlan, exercises: P
         entries.set(key, current)
       }
     } else if (!current) {
-      if (SET_COLUMNS.some((c) => row.get(c))) fail('Exercice manquant : une ligne sans exercice ajoute des séries à l’exercice du dessus, dans la même semaine.')
+      if (SET_COLUMNS.some((c) => row.get(c))) fail('Exercice manquant : une ligne sans exercice ajoute des séries à l’exercice du dessus, dans la même séance.')
       continue
     }
     if (row.get('consignes')) current.notes.push(row.get('consignes'))
@@ -797,7 +799,7 @@ export function parseForceSheet(rows: string[][], plan: ImportPlan, exercises: P
   for (const e of entries.values()) {
     const item = plan.workouts[e.workout].exercises[e.exercise]
     if (e.lines.length === 0) {
-      errors.push({ sheet, row: e.row, message: `${item.name}, semaine ${e.week} : aucune série.` })
+      errors.push({ sheet, row: e.row, message: `${item.name}, séance n° ${e.week} : aucune série.` })
       continue
     }
     const sets = expandSets(e.lines, item.name, errors, sheet)
@@ -825,7 +827,7 @@ export function parseWorkbook(sheets: { name: string; rows: string[][] }[], exer
   const forceSheet = find('bloc force')
   if (forceSheet && plan.workouts.length > 0) parseForceSheet(forceSheet.rows, plan, exercises, forceSheet.name)
 
-  // Exercice Force sans séries dans les séances fixes : son réglage de base = sa première semaine de bloc
+  // Exercice Force sans séries dans les séances fixes : son réglage de base = sa première séance de bloc
   plan.workouts.forEach((w, i) => w.exercises.forEach((e, j) => {
     if (!e.noSets) return
     const first = plan.forcePlans.filter((f) => f.workout === i && f.exercise === j)

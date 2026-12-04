@@ -65,7 +65,7 @@ export default function ProgramsPage() {
               {p.program_blocks.length > 0 && (
                 <span className="muted small">
                   {p.workouts.some((w) => w.block_id !== null) ? '' : 'Séances fixes + '}
-                  {p.program_blocks.length} bloc{p.program_blocks.length > 1 ? 's' : ''}{p.workouts.some((w) => w.block_id !== null) ? '' : ' Force'}, {p.program_blocks.reduce((n, b) => n + b.weeks, 0)} semaines
+                  {p.program_blocks.length} bloc{p.program_blocks.length > 1 ? 's' : ''}{p.workouts.some((w) => w.block_id !== null) ? '' : ' Force'}, {p.program_blocks.reduce((n, b) => n + b.weeks, 0)} {p.workouts.some((w) => w.block_id !== null) ? 'semaines' : 'séances'}
                 </span>
               )}
               <span className="muted small">

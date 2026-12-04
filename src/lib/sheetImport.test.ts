@@ -266,14 +266,14 @@ describe('modèle Excel livré (séances fixes et bloc Force)', () => {
       ['warmup', 12, 40, null], ['normal', 8, null, 10], ['normal', 8, null, 10], ['normal', 8, null, 10],
     ])
     expect(bas.exercises[2].set_plan?.map((s) => s.target_rpe)).toEqual([9, 10, 10])
-    // Force sans séries dans les séances fixes : réglage de base = première semaine du bloc
+    // Force sans séries dans les séances fixes : réglage de base = première séance du bloc
     expect(bas.exercises[0]).toMatchObject({ specialty: 'force', rest_sec: 240 })
     expect(bas.exercises[0].set_plan?.map((s) => s.kind)).toEqual(['warmup', 'warmup', 'top', 'backoff', 'backoff', 'backoff'])
     const week2 = plan.forcePlans.find((f) => f.block === 0 && f.week === 2 && f.workout === 1)!
     expect(week2.set_plan[2]).toMatchObject({ kind: 'top', rep_min: 3, pct_1rm: 87.5 })
     expect(week2.set_plan[0]).toMatchObject({ kind: 'warmup', pct_1rm: 60 })
     const deload = plan.forcePlans.find((f) => f.block === 1 && f.workout === 1)!
-    expect(deload).toMatchObject({ week: 1, notes: 'Semaine légère avant le bloc suivant' })
+    expect(deload).toMatchObject({ week: 1, notes: 'Séance légère avant le bloc suivant' })
     expect(deload.set_plan).toHaveLength(3)
     // Cardio : objectifs en distance, temps et watts
     expect(setsSummary(haut.exercises[6])).toBe('6 × 250 m')
@@ -298,7 +298,7 @@ describe('séances fixes et bloc Force', () => {
       ] },
       { name: 'Bloc Force', rows: [
         FORCE,
-        force({ Bloc: 'F', Semaine: '1', Séance: 'A', Exercice: 'Squat barre', Séries: '3', Reps: '3', '% 1RM': '85' }),
+        force({ Bloc: 'F', 'N° séance': '1', Séance: 'A', Exercice: 'Squat barre', Séries: '3', Reps: '3', '% 1RM': '85' }),
         force({ Séance: 'B', Exercice: 'Squat barre', Séries: '3', Reps: '3' }),
         force({ Séance: 'A', Exercice: 'Tractions', Séries: '3', Reps: '3' }),
         force({ Exercice: 'Rameur', Séries: '1', Reps: '3' }),
@@ -313,6 +313,19 @@ describe('séances fixes et bloc Force', () => {
       'Bloc Force 5 « Rameur » est un ex',
       'Bloc Force 6 % du 1RM « 150 » inv',
     ])
+  })
+
+  it('Bloc Force : « N° séance » ou l’ancienne colonne « Semaine », écrits « 2 » ou « Séance 2 »', () => {
+    const fixedTab = { name: 'Séances fixes', rows: [FIXED, fixed({ Séance: 'A', Exercice: 'Squat barre', Séries: '3', Reps: '5', Spécialité: 'Force' })] }
+    for (const [header, value] of [['N° séance', 'Séance 2'], ['Semaine', 'Semaine 2'], ['N° séance', 'S2']]) {
+      const plan = parseWorkbook([fixedTab, { name: 'Bloc Force', rows: [
+        ['Bloc', header, 'Séance', 'Exercice', 'Séries', 'Reps', '% 1RM'],
+        ['F', '1', 'A', 'Squat barre', '3', '5', '80'],
+        ['F', value, 'A', 'Squat barre', '3', '3', '85'],
+      ] }], library)
+      expect(plan.errors).toEqual([])
+      expect(plan.forcePlans.map((f) => f.week)).toEqual([1, 2])
+    }
   })
 
   it('un classeur sans onglet Séances fixes est lu comme l’ancien modèle', () => {

@@ -1,25 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { blockWeeks, cycleWeekIndex, forcePlanLines, previousForcePlan, usesForceBlocks, weekInBlocks, withForcePlans, type ForcePlan } from './forceBlock'
+import { blockSessions, forcePlanLines, previousForcePlan, sessionInBlocks, usesForceBlocks, withForcePlans, type ForcePlan } from './forceBlock'
 import { describeSet, plannedSetLoad, type PlannedSet } from './setPlan'
 import type { WorkoutExercise } from './types'
 
 const block = (id: string, position: number, weeks: number) => ({ id, position, weeks, created_at: '2026-12-01' })
 
-describe('semaines du bloc Force', () => {
-  it('un tour des séances fixes = une semaine', () => {
-    expect(cycleWeekIndex(0, 3)).toBe(0)
-    expect(cycleWeekIndex(2, 3)).toBe(0)
-    expect(cycleWeekIndex(3, 3)).toBe(1)
-    expect(cycleWeekIndex(7, 3)).toBe(2)
-    expect(cycleWeekIndex(5, 0)).toBe(0)
-  })
-
+describe('séances du bloc Force', () => {
   it('les blocs se suivent, puis plus rien', () => {
     const blocks = [block('b2', 1, 2), block('b1', 0, 3)]
-    expect(weekInBlocks(blocks, 0)).toMatchObject({ block: { id: 'b1' }, week: 1 })
-    expect(weekInBlocks(blocks, 2)).toMatchObject({ block: { id: 'b1' }, week: 3 })
-    expect(weekInBlocks(blocks, 3)).toMatchObject({ block: { id: 'b2' }, week: 1 })
-    expect(weekInBlocks(blocks, 5)).toBeNull()
+    expect(sessionInBlocks(blocks, 0)).toMatchObject({ block: { id: 'b1' }, week: 1 })
+    expect(sessionInBlocks(blocks, 2)).toMatchObject({ block: { id: 'b1' }, week: 3 })
+    expect(sessionInBlocks(blocks, 3)).toMatchObject({ block: { id: 'b2' }, week: 1 })
+    expect(sessionInBlocks(blocks, 5)).toBeNull()
   })
 
   it('séances fixes avec blocs, ou programmation par blocs', () => {
@@ -75,11 +67,11 @@ describe('grille du bloc Force', () => {
     id: `${blockId}-${week}`, program_id: 'p', block_id: blockId, workout_exercise_id: exerciseId, week, set_plan: [top], notes: null,
   })
 
-  it('toutes les semaines à la suite', () => {
-    expect(blockWeeks(blocks).map((w) => `${w.block.id}/${w.week}`)).toEqual(['b1/1', 'b1/2', 'b1/3', 'b2/1'])
+  it('toutes les séances à la suite', () => {
+    expect(blockSessions(blocks).map((w) => `${w.block.id}/${w.week}`)).toEqual(['b1/1', 'b1/2', 'b1/3', 'b2/1'])
   })
 
-  it('reprend la semaine précédente la plus proche, même dans le bloc d’avant', () => {
+  it('reprend la séance précédente la plus proche, même dans le bloc d’avant', () => {
     const plans = [plan('b1', 1), plan('b1', 2, 'e2')]
     expect(previousForcePlan(blocks, plans, 'e1', 'b1', 3)?.id).toBe('b1-1')
     expect(previousForcePlan(blocks, plans, 'e1', 'b2', 1)?.id).toBe('b1-1')

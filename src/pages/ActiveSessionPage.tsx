@@ -91,7 +91,7 @@ function SessionRunner({ session }: { session: Session }) {
         supabase.from('workouts').select('*').eq('id', session.workout_id!).single(),
       ])
       const exercises = unwrap(items) as WorkoutExercise[]
-      // Bloc Force : les consignes de la semaine en cours
+      // Bloc Force : les consignes de la séance en cours
       const force = await currentForceWeek(unwrap(workout) as Workout, session.athlete_id, exercises)
       return {
         exercises: force ? withForcePlans(exercises, force.plans, force.blockId, force.week) : exercises,
@@ -343,7 +343,7 @@ function SessionRunner({ session }: { session: Session }) {
         <p className="meta">
           <span>{gym ? gym.name : 'Aucune salle précise'}</span>
           <span>Commencée il y a {formatDuration(Date.parse(session.started_at), now)}</span>
-          {plan.data?.force && <span>{plan.data.force.block} · semaine {plan.data.force.week}</span>}
+          {plan.data?.force && <span>{plan.data.force.block} · séance {plan.data.force.week}</span>}
         </p>
         <div className="session-progress">
           <ProgressRing value={doneCount} max={total} size={52} label={`${doneCount} séries faites sur ${total}`}>
