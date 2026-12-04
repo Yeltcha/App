@@ -1,4 +1,5 @@
 import { Fragment, useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { supabase } from '../lib/supabase'
 import { byId, useEquipment, useExerciseEquipment, useExercises, useGyms } from '../lib/queries'
 import { SPECIALTY_LABELS, type Gym, type Specialty, type Workout, type WorkoutExercise } from '../lib/types'
@@ -9,8 +10,9 @@ import { describeTempo, parseTempo } from '../lib/tempo'
 import { formatShortDate } from '../lib/dates'
 import { exerciseChoices, machineLabel } from '../lib/machines'
 import { restsAfter, slotLabel, supersetSlots, type SupersetSlot } from '../lib/superset'
-import { backoffReference, describeSet, isValidBackoffPct, isValidPct1rm, plannedSetLoad, plannedSetLoads, plannedSets, SET_KIND_LABELS, SET_KINDS, type PlannedSet, type SetKind } from '../lib/setPlan'
+import { backoffReference, describeSet, planSummary, isValidBackoffPct, isValidPct1rm, plannedSetLoad, plannedSetLoads, plannedSets, SET_KIND_LABELS, SET_KINDS, type PlannedSet, type SetKind } from '../lib/setPlan'
 import { parseRow, parseRows, previewSet, resizeRows, rowActions, toRow, usesPct, usesPct1rm, type RowState } from '../lib/setRows'
+import { useForceBlocks, type ForceBlock } from '../lib/forceBlocks'
 import { RpeTable } from './RpeTable'
 import { Dialog } from './Dialog'
 import { reorder } from '../lib/planning'
@@ -21,14 +23,12 @@ import { CARDIO_LABELS, cardioTarget, emptyCardioFields, parseDuration, parseMet
  * supersets, réglages) et ajout d'exercice. Sert à la vue liste et au
  * panneau de la programmation par blocs.
  */
-export function WorkoutBody({ workout, gyms, maxes, assigned, forceBlock = false, onChanged, onError }: {
+export function WorkoutBody({ workout, gyms, maxes, assigned, onChanged, onError }: {
   workout: Workout & { exercises: WorkoutExercise[] }
   gyms: Gym[]
   maxes: Map<string, ReferenceMax> | undefined
   /** Le programme est attribué à un athlète */
   assigned: boolean
-  /** Programme à bloc Force : les exercices Force suivent le plan des semaines */
-  forceBlock?: boolean
   onChanged: () => unknown
   onError: (message: string | null) => void
 }) {
@@ -84,7 +84,7 @@ export function WorkoutBody({ workout, gyms, maxes, assigned, forceBlock = false
                   </button>
                 </li>
               )}
-              <PlanRow item={we} index={ei} count={list.length} max={maxes?.get(we.exercise_id)} slot={slots[ei]} forceBlock={forceBlock}
+              <PlanRow item={we} index={ei} count={list.length} max={maxes?.get(we.exercise_id)} slot={slots[ei]}
                 onEdit={() => setEditing({ item: we })}
                 onMove={(d) => moveExercise(ei, d)}
                 onDelete={() => deleteExercise(ei)} />
@@ -157,9 +157,9 @@ function WorkoutGymField({ workout, gyms, onSaved }: { workout: Workout; gyms: {
   )
 }
 
-function PlanRow({ item, index, count, max, slot, forceBlock, onEdit, onMove, onDelete }: {
+function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
   item: WorkoutExercise; index: number; count: number; max: ReferenceMax | undefined
-  slot: SupersetSlot | null; forceBlock: boolean
+  slot: SupersetSlot | null
   onEdit: () => void; onMove: (d: -1 | 1) => void; onDelete: () => void
 }) {
   const exercises = byId(useExercises().data)
@@ -173,6 +173,28 @@ function PlanRow({ item, index, count, max, slot, forceBlock, onEdit, onMove, on
   const varied = cardio ? !uniformCardio(sets) : item.set_plan !== null
   const first = sets[0]
   const loads = plannedSetLoads(sets, item.specialty, max)
+  const forceBlocks = useForceBlocks()
+  const block = item.force_block_id ? forceBlocks.data?.find((b) => b.id === item.force_block_id) : undefined
+  if (block) {
+    return (
+      <li className={slot ? 'row between wrap plan-row in-superset' : 'row between wrap plan-row'}>
+        <span className="item-text">
+          <strong>{slot && <span className="superset-tag" title={`Superset ${slot.letter}`}>{slotLabel(slot)}</span>}{name}</strong>
+          <span className="muted small">
+            <span className="specialty-tag force">Bloc Force</span>
+            <Link to={`/blocs-force/${block.id}`}>{block.name}</Link> : {block.steps.length} séance{block.steps.length > 1 ? 's' : ''}, {block.loops ? 'boucle' : 's’arrête à la fin'}, repos {block.rest_sec} s
+          </span>
+          <span className="muted small">Séries de la séance du bloc où en est l’athlète.</span>
+        </span>
+        <span className="row">
+          <button type="button" className="icon-button" aria-label={`Monter ${name}`} disabled={index === 0} onClick={() => onMove(-1)}>↑</button>
+          <button type="button" className="icon-button" aria-label={`Descendre ${name}`} disabled={index === count - 1} onClick={() => onMove(1)}>↓</button>
+          <button type="button" onClick={onEdit}>Modifier</button>
+          <button type="button" className="icon-button" aria-label={`Retirer ${name}`} onClick={onDelete}>✕</button>
+        </span>
+      </li>
+    )
+  }
   const summary = varied
     ? `${sets.length} ${cardio ? 'intervalles réglés un par un' : 'séries réglées une par une'}`
     : `${sets.length > 1 || !cardio ? `${sets.length} × ` : ''}${describeSet(first, item.specialty, plannedSetLoad(first, item.specialty, max))}`
@@ -186,9 +208,6 @@ function PlanRow({ item, index, count, max, slot, forceBlock, onEdit, onMove, on
           {!varied && item.tempo && <span className="tempo-chip" title={describeTempo(item.tempo)}>Tempo {item.tempo}</span>}
         </span>
         {machineText && <span className="muted small machine-line">{machineText}</span>}
-        {forceBlock && item.specialty === 'force' && (
-          <span className="muted small">Réglage de base : les séries de chaque séance se règlent dans le bloc Force.</span>
-        )}
         {varied && (
           <ol className="plan-sets small">
             {sets.map((set, i) => (
@@ -233,8 +252,11 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const links = useExerciseEquipment()
   const gyms = useGyms()
   // Choix = exercice + machine éventuelle, encodé « exerciceId|machineId »
-  const [choice, setChoice] = useState(item ? `${item.exercise_id}|${item.equipment_id ?? ''}` : '')
-  const [exerciseId, equipmentId] = choice ? choice.split('|') : ['', '']
+  const [choice, setChoice] = useState(item ? (item.force_block_id ? `bloc:${item.force_block_id}` : `${item.exercise_id}|${item.equipment_id ?? ''}`) : '')
+  // Bloc Force : « bloc:id »
+  const forceBlocks = useForceBlocks()
+  const block = choice.startsWith('bloc:') ? forceBlocks.data?.find((b) => b.id === choice.slice(5)) : undefined
+  const [exerciseId, equipmentId] = block ? [block.exercise_id, ''] : choice ? choice.split('|') : ['', '']
   const [specialty, setSpecialty] = useState<Specialty>(item?.specialty ?? 'bodybuilding')
   const savedCardio = item?.specialty === 'cardio'
   const savedSets = item ? plannedSets(item) : []
@@ -261,7 +283,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const gymName = workout.gym_id ? gyms.data?.find((g) => g.id === workout.gym_id)?.name ?? '' : ''
   const choiceKeys = new Set([...choices.free.map((x) => `${x.id}|`), ...choices.brands.flatMap((g) => g.items.map((i) => `${i.exercise.id}|${i.machine.id}`))])
   // L'exercice déjà programmé reste proposé même s'il n'est plus dans la liste (salle changée…)
-  const current = item && !choiceKeys.has(choice) ? allExercises.find((x) => x.id === item.exercise_id) : undefined
+  const current = item && !choice.startsWith('bloc:') && !choiceKeys.has(choice) ? allExercises.find((x) => x.id === item.exercise_id) : undefined
   const currentMachine = current && item?.equipment_id ? equipment.data?.find((eq) => eq.id === item.equipment_id) : undefined
 
   const commonRow = (): RowState => ({ kind: 'normal', repMin, repMax, rpe, weight: weightText, tempo: tempoText, pct: '', pct1rm: '', ...cardioFields })
@@ -302,6 +324,22 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
+    if (block) {
+      // Bloc Force : les séries viennent de la séance du bloc de l'athlète ; on garde la 1re en résumé
+      const firstStep = block.steps[0]?.set_plan ?? []
+      const blockValues = {
+        workout_id: workout.id, exercise_id: block.exercise_id, equipment_id: null, specialty: 'force' as const,
+        force_block_id: block.id, rest_sec: block.rest_sec,
+        ...(firstStep.length ? { ...planSummary(firstStep), set_plan: firstStep } : {}),
+        notes: String(f.get('notes')).trim() || null,
+        notes_visible: f.get('notes_visible') === 'on',
+      }
+      const { error } = item
+        ? await supabase.from('workout_exercises').update(blockValues).eq('id', item.id)
+        : await supabase.from('workout_exercises').insert({ ...blockValues, position: nextPosition })
+      if (error) return setError(error.message)
+      return onDone()
+    }
     let plan: PlannedSet[] | null = null
     let first: PlannedSet
     if (perSet) {
@@ -333,6 +371,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       notes_visible: f.get('notes_visible') === 'on',
       // Tempo commun : celui de la première série de travail (affichages résumés)
       tempo: first.tempo ?? null,
+      force_block_id: null,
     }
     const { error } = item
       ? await supabase.from('workout_exercises').update(values).eq('id', item.id)
@@ -347,6 +386,11 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
         <label htmlFor="pf-ex">Exercice</label>
         <select id="pf-ex" name="exercise" required value={choice} onChange={(e) => pickExercise(e.target.value)} autoFocus>
           <option value="" disabled>Choisir…</option>
+          {(forceBlocks.data?.length ?? 0) > 0 && (
+            <optgroup label="Blocs Force">
+              {forceBlocks.data!.map((b) => <option key={b.id} value={`bloc:${b.id}`}>{b.name} (bloc Force)</option>)}
+            </optgroup>
+          )}
           {current && (
             <option value={choice}>{[current.name, currentMachine?.name, currentMachine?.brand].filter(Boolean).join(' · ')} (actuel)</option>
           )}
@@ -369,6 +413,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
             : 'Aucune salle choisie pour cette séance : seuls les exercices sans machine sont proposés. Choisis la salle sur la séance pour voir ses machines.'}
         </span>
       </div>
+      {block ? <BlockChoiceInfo block={block} exerciseName={allExercises.find((x) => x.id === block.exercise_id)?.name ?? ''} /> : (<>
       <fieldset className="segmented">
         <legend>Spécialité</legend>
         {SPECIALTIES.map((sp) => (
@@ -443,6 +488,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
         </details>
       )}
       {!cardio && !perSet && <TempoField value={tempoText} onChange={setTempoText} />}
+      </>)}
       <div className="field">
         <label htmlFor="pf-notes">Consignes (facultatif)</label>
         <input id="pf-notes" name="notes" defaultValue={item?.notes ?? ''} />
@@ -682,6 +728,22 @@ function RpeLoadPreview({ assigned, max, reps, rpe, load }: {
           </span>
         </>
       ) : <span className="small">{text}</span>}
+    </div>
+  )
+}
+
+/** Bloc Force choisi dans une séance : ce que l'athlète fera. */
+function BlockChoiceInfo({ block, exerciseName }: { block: ForceBlock; exerciseName: string }) {
+  return (
+    <div className="card stack block-choice" role="note">
+      <p className="small">
+        <strong>{exerciseName}</strong> suit le bloc Force <Link to={`/blocs-force/${block.id}`}>{block.name}</Link> :
+        {' '}{block.steps.length} séance{block.steps.length > 1 ? 's' : ''}, {block.loops ? 'puis retour à la séance 1' : 'puis la dernière se répète'}, repos {block.rest_sec} s.
+      </p>
+      <p className="hint">
+        L’athlète fait la séance du bloc où il en est (la 1re la première fois), avec ses séries et ses charges calculées sur son 1RM.
+        Il passe à la suivante à chaque fois qu’il fait l’exercice.
+      </p>
     </div>
   )
 }

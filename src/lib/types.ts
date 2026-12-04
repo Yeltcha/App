@@ -206,6 +206,8 @@ export interface WorkoutExercise {
   notes_visible: boolean
   /** Tempo facultatif, « 3-1-X-0 » (voir lib/tempo) */
   tempo: string | null
+  /** Bloc Force suivi : séries de la prochaine séance du bloc (voir lib/forceBlocks) */
+  force_block_id?: string | null
 }
 
 export interface Session {
@@ -250,6 +252,9 @@ export interface SessionSet {
   distance_m?: number | null
   calories?: number | null
   watts?: number | null
+  /** Bloc Force suivi et séance du bloc faite (1 à N) */
+  force_block_id?: string | null
+  force_step?: number | null
   rest_sec: number
   done: boolean
   completed_at: string | null
