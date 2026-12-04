@@ -1,12 +1,16 @@
 import { supabase } from './supabase'
-import { googleSheetCsvUrl, normalize, parseCsv, type ImportPlan } from './sheetImport'
-import { readXlsx } from './xlsx'
+import { googleSheetExportUrl, normalize, parseCsv, type ImportPlan } from './sheetImport'
+import { readXlsx, type SheetData } from './xlsx'
 
 const NOT_SHARED = 'Impossible de lire ce Google Sheets. Vérifie qu’il est partagé : Partager > Accès général > « Tous les utilisateurs disposant du lien », rôle Lecteur.'
 
-/** Lit l'onglet d'un Google Sheets partagé par lien, en CSV. */
-export async function fetchGoogleSheet(link: string): Promise<string[][]> {
-  const url = googleSheetCsvUrl(link)
+/** Rang d'un exercice dans la liste à plat des exercices du programme */
+const exerciseIndex = (plan: ImportPlan, workout: number, exercise: number) =>
+  plan.workouts.slice(0, workout).reduce((n, w) => n + w.exercises.length, 0) + exercise
+
+/** Lit tous les onglets d'un Google Sheets partagé par lien (export Excel). */
+export async function fetchGoogleSheet(link: string): Promise<SheetData[]> {
+  const url = googleSheetExportUrl(link)
   if (!url) throw new Error('Ce n’est pas un lien Google Sheets (il doit commencer par https://docs.google.com/spreadsheets/).')
   let res: Response
   try {
@@ -16,16 +20,15 @@ export async function fetchGoogleSheet(link: string): Promise<string[][]> {
     throw new Error(NOT_SHARED)
   }
   if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(NOT_SHARED)
-  return parseCsv(await res.text())
+  return readXlsx(await res.arrayBuffer())
 }
 
-/** Lit un fichier .xlsx (onglet « Programme », sinon le premier) ou .csv. */
-export async function readSheetFile(file: File): Promise<string[][]> {
-  if (/\.(csv|tsv|txt)$/i.test(file.name)) return parseCsv(await file.text())
+/** Lit un fichier .xlsx (tous les onglets) ou .csv (un seul tableau). */
+export async function readSheetFile(file: File): Promise<SheetData[]> {
+  if (/\.(csv|tsv|txt)$/i.test(file.name)) return [{ name: file.name, rows: parseCsv(await file.text()) }]
   const sheets = readXlsx(await file.arrayBuffer())
-  const sheet = sheets.find((s) => normalize(s.name) === 'programme') ?? sheets[0]
-  if (!sheet) throw new Error('Ce classeur ne contient aucune feuille.')
-  return sheet.rows
+  if (!sheets.length) throw new Error('Ce classeur ne contient aucune feuille.')
+  return sheets
 }
 
 /**
@@ -73,7 +76,7 @@ export async function saveImportedProgram(plan: ImportPlan, name: string, athlet
     .map((w) => [slot(w.block_id, w.week, w.position), w.id]))
 
   const rows = plan.workouts.flatMap((w, i) => w.exercises.map((e, position) => {
-    const { name: _name, newExercise, exercise_id, ...values } = e
+    const { name: _name, newExercise, exercise_id, noSets: _noSets, ...values } = e
     return {
       ...values,
       workout_id: workoutIds.get(slot(workouts[i].block_id, w.week, w.position)),
@@ -84,8 +87,19 @@ export async function saveImportedProgram(plan: ImportPlan, name: string, athlet
   }))
   if (rows.some((r) => !r.workout_id || !r.exercise_id)) return fail('Séance ou exercice introuvable après création.')
   if (rows.length) {
-    const { error } = await supabase.from('workout_exercises').insert(rows)
+    const { data, error } = await supabase.from('workout_exercises').insert(rows).select('id, workout_id, position')
     if (error) return fail(`Exercices : ${error.message}`)
+    // Bloc Force : le plan de chaque semaine, rattaché à l'exercice de la séance fixe
+    if (plan.forcePlans.length) {
+      const itemIds = new Map((data as { id: string; workout_id: string; position: number }[]).map((r) => [`${r.workout_id}|${r.position}`, r.id]))
+      const forceRows = plan.forcePlans.map((f) => ({
+        program_id: programId, block_id: blockIds[f.block], week: f.week, set_plan: f.set_plan, notes: f.notes,
+        workout_exercise_id: itemIds.get(`${rows[exerciseIndex(plan, f.workout, f.exercise)].workout_id}|${f.exercise}`),
+      }))
+      if (forceRows.some((r) => !r.workout_exercise_id)) return fail('Exercice Force introuvable après création.')
+      const force = await supabase.from('force_plans').insert(forceRows)
+      if (force.error) return fail(`Bloc Force : ${force.error.message}`)
+    }
   }
   return programId
 }

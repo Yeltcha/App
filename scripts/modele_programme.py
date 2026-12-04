@@ -1,10 +1,10 @@
 """
 Génère le modèle de tableur pour importer un programme dans Praug :
-public/modele-programme-praug.xlsx (feuilles Programme, Aide et Listes).
+public/modele-programme-praug.xlsx (onglets Séances fixes, Bloc Force, Aide et Listes).
 
     python3 scripts/modele_programme.py
 
-Les colonnes doivent rester alignées sur TEMPLATE_COLUMNS (src/lib/sheetImport.ts).
+Les colonnes doivent rester alignées sur FIXED_COLUMNS et FORCE_COLUMNS (src/lib/sheetImport.ts).
 """
 import re
 from pathlib import Path
@@ -17,12 +17,17 @@ from openpyxl.worksheet.datavalidation import DataValidation
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "public" / "modele-programme-praug.xlsx"
 
-COLUMNS = [
-    ("Bloc", 16), ("Objectif", 15), ("Semaine", 9), ("Séance", 16), ("Exercice", 32), ("Superset", 9),
-    ("Type de série", 14), ("Séries", 8), ("Reps", 8), ("Charge (kg)", 11), ("RPE", 6), ("Back-off (%)", 12),
-    ("Tempo", 9), ("Repos (s)", 9), ("Consignes", 40), ("Spécialité", 13), ("Groupe musculaire", 18),
+FIXED = [
+    ("Séance", 16), ("Exercice", 32), ("Spécialité", 13), ("Superset", 9), ("Type de série", 14), ("Séries", 8),
+    ("Reps", 8), ("Charge (kg)", 11), ("% 1RM", 8), ("RPE", 6), ("Back-off (%)", 12), ("Tempo", 9),
+    ("Repos (s)", 9), ("Consignes", 40), ("Groupe musculaire", 18),
 ]
-TEXT_COLUMNS = {"Semaine", "Superset", "Reps", "Tempo", "Repos (s)", "Back-off (%)"}
+FORCE = [
+    ("Bloc", 14), ("Objectif", 13), ("Semaine", 9), ("Séance", 16), ("Exercice", 28), ("Type de série", 14),
+    ("Séries", 8), ("Reps", 8), ("Charge (kg)", 11), ("% 1RM", 8), ("RPE", 6), ("Back-off (%)", 12),
+    ("Tempo", 9), ("Consignes", 40),
+]
+TEXT_COLUMNS = {"Semaine", "Superset", "Reps", "Tempo", "Repos (s)", "Back-off (%)", "% 1RM"}
 
 # Exercices fournis au départ (supabase/migrations/..._default_exercises.sql)
 seed = (ROOT / "supabase" / "migrations" / "20261121000100_default_exercises.sql").read_text()
@@ -32,77 +37,97 @@ MUSCLES = ["Pectoraux", "Dos", "Trapèzes", "Lombaires", "Épaules", "Biceps", "
            "Quadriceps", "Ischio-jambiers", "Fessiers", "Adducteurs", "Abducteurs", "Mollets",
            "Abdominaux", "Obliques", "Cardio", "Corps entier"]
 SET_TYPES = ["Série", "Échauffement", "Top set", "Back-off"]
-GOALS = ["Hypertrophie", "Force", "Puissance", "Endurance musculaire", "Affûtage", "Décharge",
+GOALS = ["Force", "Puissance", "Affûtage", "Décharge", "Hypertrophie", "Endurance musculaire",
          "Préparation générale", "Technique", "Autre"]
 SPECIALTIES = ["Bodybuilding", "Force", "Cardio"]
 
-H = ["Bloc", "Objectif", "Semaine", "Séance", "Exercice", "Superset", "Type de série", "Séries", "Reps",
-     "Charge (kg)", "RPE", "Back-off (%)", "Tempo", "Repos (s)", "Consignes", "Spécialité", "Groupe musculaire"]
+KEYS = {"bloc": "Bloc", "obj": "Objectif", "sem": "Semaine", "seance": "Séance", "ex": "Exercice", "spe": "Spécialité",
+        "ss": "Superset", "type": "Type de série", "series": "Séries", "reps": "Reps", "kg": "Charge (kg)",
+        "pct": "% 1RM", "rpe": "RPE", "bo": "Back-off (%)", "tempo": "Tempo", "repos": "Repos (s)",
+        "note": "Consignes", "groupe": "Groupe musculaire"}
 
 
-def r(**kw):
-    keys = {"bloc": "Bloc", "obj": "Objectif", "sem": "Semaine", "seance": "Séance", "ex": "Exercice",
-            "ss": "Superset", "type": "Type de série", "series": "Séries", "reps": "Reps", "kg": "Charge (kg)",
-            "rpe": "RPE", "bo": "Back-off (%)", "tempo": "Tempo", "repos": "Repos (s)", "note": "Consignes",
-            "spe": "Spécialité", "groupe": "Groupe musculaire"}
-    row = {keys[k]: v for k, v in kw.items()}
-    return [row.get(h, "") for h in H]
+def row(columns, **kw):
+    values = {KEYS[k]: v for k, v in kw.items()}
+    return [values.get(name, "") for name, _ in columns]
 
 
-def week(n, kg_step, rpe_step):
-    """Une semaine du bloc hypertrophie (2 séances)."""
-    first = dict(bloc="Hypertrophie", obj="Hypertrophie", sem=str(n)) if n == 1 else dict(sem=str(n))
+def f(**kw):
+    return row(FIXED, **kw)
+
+
+def b(**kw):
+    return row(FORCE, **kw)
+
+
+# Séances fixes : le bodybuilding s'écrit une fois (RPE 10 par défaut), la force vient du bloc
+FIXED_EXAMPLE = [
+    f(seance="Haut", ex="Développé couché barre", spe="Force", repos="180", note="Séries détaillées dans l’onglet Bloc Force"),
+    f(ex="Rowing barre", type="Échauffement", series=1, reps="12", kg=40, repos="120", note="Dos plat, tirer vers le nombril"),
+    f(series=3, reps="8-10", tempo="2-0-1-1"),
+    f(ex="Développé épaules haltères", ss="A1", series=3, reps="10-12", repos="0"),
+    f(ex="Élévations latérales", ss="A2", series=3, reps="12-15", repos="90"),
+    f(ex="Curl haltères incliné", ss="B1", series=3, reps="10-12", repos="0"),
+    f(ex="Extension triceps poulie haute", ss="B2", series=3, reps="12-15", repos="75"),
+    f(seance="Bas", ex="Squat barre", spe="Force", repos="240"),
+    f(ex="Soulevé de terre jambes tendues", series=3, reps="8-10", tempo="3-0-1-0", repos="150"),
+    f(ex="Leg curl", series=1, reps="12", rpe=9, repos="90", note="Première série à RPE 9, les deux suivantes à fond"),
+    f(series=2, reps="10-12"),
+    f(ex="Abduction machine", series=3, reps="15-20", repos="60", note="Exercice créé à l’import (groupe renseigné)", groupe="Abducteurs"),
+    f(ex="Rameur", spe="Cardio", series=1, reps="10", repos="0", note="Retour au calme, 10 minutes"),
+]
+
+
+def force_week(n, squat_top, squat_pct, bench_top, bench_rpe):
+    first = dict(bloc="Force 1", obj="Force", sem=str(n)) if n == 1 else dict(sem=str(n))
     return [
-        r(**first, seance="Haut du corps", ex="Développé couché barre", type="Échauffement", series=2, reps="8",
-          kg=40, repos="180", note="2 séries d’échauffement, une top set puis 3 back-off à -10 %"),
-        r(type="Top set", series=1, reps="5", rpe=8 + rpe_step, tempo="3-1-X-0"),
-        r(type="Back-off", series=3, reps="8", bo="10", tempo="3-1-X-0"),
-        r(ex="Rowing barre", series=4, reps="8-10", rpe=8 + rpe_step, tempo="2-0-1-1", repos="120", note="Dos plat, tirer vers le nombril"),
-        r(ex="Développé épaules haltères", ss="A1", series=3, reps="10-12", kg=22 + kg_step, repos="0"),
-        r(ex="Élévations latérales", ss="A2", series=3, reps="12-15", rpe=9, repos="90"),
-        r(ex="Curl haltères incliné", ss="B1", series=3, reps="10-12", kg=12, repos="0"),
-        r(ex="Extension triceps poulie haute", ss="B2", series=3, reps="12-15", rpe=9, repos="75"),
-        r(seance="Bas du corps", ex="Squat barre", type="Top set", series=1, reps="4-6", rpe=8 + rpe_step, repos="240"),
-        r(type="Back-off", series=3, reps="6", bo="12,5"),
-        r(ex="Soulevé de terre jambes tendues", series=3, reps="8-10", kg=80 + kg_step, tempo="3-0-1-0", repos="150"),
-        r(ex="Leg curl", series=3, reps="12", rpe=9, repos="90"),
-        r(ex="Abduction machine", series=3, reps="15-20", repos="60", note="Exercice créé à l’import (groupe renseigné)", groupe="Abducteurs"),
-        r(ex="Rameur", series=1, reps="10", repos="0", note="Retour au calme, 10 minutes", spe="Cardio"),
+        b(**first, seance="Haut", ex="Développé couché barre", type="Échauffement", series=2, reps="5", pct="60"),
+        b(type="Top set", series=1, reps=bench_top, rpe=bench_rpe, tempo="3-1-X-0"),
+        b(type="Back-off", series=3, reps="6", bo="12,5", tempo="3-1-X-0"),
+        b(seance="Bas", ex="Squat barre", type="Échauffement", series=2, reps="5", pct="60"),
+        b(type="Top set", series=1, reps=squat_top, pct=squat_pct, note="Top set au % du 1RM"),
+        b(type="Back-off", series=3, reps="5", bo="10"),
     ]
 
 
-EXAMPLE = [
-    *week(1, 0, 0),
-    *week(2, 2.5, 0.5),
-    r(bloc="Décharge", obj="Décharge", sem="1", seance="Full body", ex="Squat barre", series=2, reps="5", rpe=6, repos="180"),
-    r(ex="Développé couché barre", series=2, reps="5", rpe=6, repos="180"),
-    r(ex="Tractions", series=2, reps="6-8", rpe=7, repos="120"),
-    r(ex="Relevé de jambes suspendu", series=2, reps="10", repos="60"),
+FORCE_EXAMPLE = [
+    *force_week(1, "3", "85", "5", 8),
+    *force_week(2, "3", "87,5", "4", 8.5),
+    *force_week(3, "2", "90", "3", 9),
+    b(bloc="Décharge", obj="Décharge", sem="1", seance="Haut", ex="Développé couché barre", series=3, reps="5", pct="70"),
+    b(seance="Bas", ex="Squat barre", series=3, reps="5", pct="70", note="Semaine légère avant le bloc suivant"),
 ]
 
 HELP = [
-    ("Colonne", "Obligatoire ?", "Ce qu’on y écrit", "Exemples"),
-    ("Bloc", "Non", "Nom du bloc (mésocycle). Vide sur toutes les lignes : un cycle de séances qui se répète, sans blocs. Une cellule vide reprend le bloc du dessus.", "Hypertrophie, Bloc 1"),
-    ("Objectif", "Non", "Objectif du bloc, sur sa première ligne (liste déroulante).", "Force, Décharge"),
-    ("Semaine", "Avec un bloc", "Numéro de la semaine dans le bloc (1 à 26). Vide : reprend celle du dessus. La durée du bloc = la plus grande semaine.", "1, 2, 3"),
-    ("Séance", "Oui (1re ligne)", "Nom de la séance. Vide : reprend celle du dessus. Les séances d’une même semaine gardent leur ordre d’apparition.", "Push, Jour A, Haut du corps"),
-    ("Exercice", "Oui", "Nom exact d’un exercice de la bibliothèque (liste déroulante, onglet Listes). Une ligne SANS exercice ajoute des séries à l’exercice du dessus (échauffement, top set puis back-off…).", "Squat barre"),
-    ("Superset", "Non", "Même lettre pour les exercices enchaînés qui se suivent.", "A1 / A2, ou A / A"),
-    ("Type de série", "Non", "Série (par défaut), Échauffement, Top set ou Back-off. Plusieurs lignes pour un même exercice = séries réglées une par une.", "Top set"),
-    ("Séries", "Oui", "Nombre de séries de la ligne (1 à 20 ; 20 au plus par exercice).", "3"),
-    ("Reps", "Oui", "Répétitions ou fourchette. En cardio : durée en minutes. Colonne au format Texte pour que 8-10 ne devienne pas une date.", "8, 8-10, 6 à 8"),
-    ("Charge (kg)", "Non", "Charge cible en kg. Vide : charge calculée au RPE depuis le 1RM de l’athlète, ou libre.", "82,5"),
-    ("RPE", "Non", "RPE cible, de 6 à 10 par demi-points.", "8, 7,5"),
-    ("Back-off (%)", "Non", "Pour une série Back-off : % retiré à la charge de la top set au-dessus. Remplir cette colonne suffit à faire de la ligne un back-off.", "10, 12,5"),
-    ("Tempo", "Non", "4 temps : descente, pause en bas, montée (X = explosif), pause en haut.", "3-1-X-0"),
-    ("Repos (s)", "Non", "Repos après chaque série, en secondes (90 par défaut). Aussi 1:30 ou 2 min.", "90, 1:30"),
+    ("Onglet / colonne", "Obligatoire ?", "Ce qu’on y écrit", "Exemples"),
+    ("SÉANCES FIXES", "", "Les séances qui se répètent en boucle (Haut, Bas, Push…). Une ligne par exercice. Pour détailler série par série, ajoute des lignes sous l’exercice en laissant la colonne Exercice vide.", ""),
+    ("Séance", "Oui (1re ligne)", "Nom de la séance. Vide : reprend celle du dessus.", "Haut, Jour A"),
+    ("Exercice", "Oui", "Nom exact d’un exercice de la bibliothèque (liste déroulante). Ligne sans exercice = séries en plus pour l’exercice du dessus.", "Squat barre"),
+    ("Spécialité", "Non", "Bodybuilding (par défaut), Force ou Cardio. Un exercice Force suit l’onglet Bloc Force ; il peut rester sans séries ici.", "Force"),
+    ("Superset", "Non", "Même lettre pour les exercices enchaînés qui se suivent.", "A1 / A2"),
+    ("Type de série", "Non", "Série (par défaut), Échauffement, Top set ou Back-off.", "Échauffement"),
+    ("Séries", "Oui", "Nombre de séries de la ligne (20 au plus par exercice).", "3"),
+    ("Reps", "Oui", "Répétitions ou fourchette. En cardio : minutes.", "8, 8-10"),
+    ("Charge (kg)", "Non", "Charge cible. Vide en bodybuilding : l’app préremplit la charge et les reps de la dernière fois.", "82,5"),
+    ("% 1RM", "Non", "Charge en % du 1RM de l’athlète (calculée par l’app).", "75"),
+    ("RPE", "Non", "De 6 à 10 par demi-points. Vide en bodybuilding : RPE 10.", "9"),
+    ("Back-off (%)", "Non", "% retiré à la charge de la top set au-dessus. Suffit à faire de la ligne un back-off.", "10"),
+    ("Tempo", "Non", "Descente, pause en bas, montée (X = explosif), pause en haut.", "3-1-X-0"),
+    ("Repos (s)", "Non", "Repos après chaque série, en secondes (90 par défaut, 180 en force). Aussi 1:30 ou 2 min.", "120"),
     ("Consignes", "Non", "Consignes visibles par l’athlète pendant la séance.", "Dos plat"),
-    ("Spécialité", "Non", "Bodybuilding (par défaut), Force ou Cardio. En cardio, Reps = minutes.", "Cardio"),
-    ("Groupe musculaire", "Si nouvel exercice", "Seulement pour un exercice absent de la bibliothèque : il sera créé à l’import avec ce groupe.", "Abducteurs"),
+    ("Groupe musculaire", "Si nouvel exercice", "Pour un exercice absent de la bibliothèque : il est créé à l’import avec ce groupe.", "Abducteurs"),
     ("", "", "", ""),
-    ("Importer", "", "Dans Praug, espace coach : Programmes > Importer depuis un tableur. Colle le lien du Google Sheets (partagé « Tous les utilisateurs disposant du lien », en lecture) ou dépose le fichier .xlsx / .csv. L’app affiche un aperçu et les erreurs ligne par ligne avant de créer le programme.", ""),
-    ("Onglet lu", "", "Le lien Google Sheets lit l’onglet ouvert au moment où tu copies le lien : copie-le depuis l’onglet Programme. Un fichier .xlsx : l’onglet nommé Programme.", ""),
-    ("Tes exercices", "", "L’onglet Listes contient les exercices fournis au départ. Dans l’app, le bouton « Copier ma bibliothèque » donne la liste à jour : colle-la dans la colonne A de Listes.", ""),
+    ("BLOC FORCE", "", "Les exercices Force des séances fixes, semaine par semaine. Les blocs se suivent dans l’ordre de l’onglet. Une semaine du bloc = un tour complet des séances fixes faites par l’athlète. Après le dernier bloc, l’exercice reprend son réglage des séances fixes (ou sa première semaine de bloc).", ""),
+    ("Bloc", "Oui (1re ligne)", "Nom du bloc. Vide : reprend celui du dessus.", "Force 1"),
+    ("Objectif", "Non", "Objectif du bloc, sur sa première ligne.", "Force, Décharge"),
+    ("Semaine", "Oui (1re ligne)", "Semaine dans le bloc (1 à 26). Vide : reprend celle du dessus. Durée du bloc = la plus grande semaine.", "1, 2, 3"),
+    ("Séance, Exercice", "Oui", "La séance fixe et l’exercice concernés, écrits comme dans l’onglet Séances fixes. Ligne sans exercice = séries en plus pour l’exercice du dessus.", "Bas, Squat barre"),
+    ("Séries… Tempo", "", "Comme dans les séances fixes : chaque ligne détaille une ou plusieurs séries.", ""),
+    ("Consignes", "Non", "Consignes de la semaine, à la place de celles de la séance fixe.", "Semaine lourde"),
+    ("", "", "", ""),
+    ("Importer", "", "Dans Praug, espace coach : Programmes > Importer depuis un tableur. Colle le lien du Google Sheets (partagé « Tous les utilisateurs disposant du lien », en lecture) ou dépose le fichier .xlsx. Tous les onglets sont lus. L’app affiche un aperçu et les erreurs ligne par ligne avant de créer le programme.", ""),
+    ("Formules", "", "Les formules sont permises (par exemple une charge = semaine précédente + 2,5) : l’app lit le résultat affiché.", ""),
+    ("Tes exercices", "", "L’onglet Listes contient les exercices fournis au départ. Dans l’app, « Copier ma bibliothèque » donne ta liste à jour, à coller dans la colonne A de Listes.", ""),
 ]
 
 DARK = PatternFill("solid", fgColor="1F2A24")
@@ -111,39 +136,57 @@ WHITE_BOLD = Font(bold=True, color="FFFFFF")
 THIN = Side(style="thin", color="D5DDD7")
 
 
-def build():
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Programme"
-    ws.append([c for c, _ in COLUMNS])
-    for i, (name, width) in enumerate(COLUMNS, start=1):
+def table(ws, columns, data, first_col):
+    ws.append([name for name, _ in columns])
+    for i, (name, width) in enumerate(columns, start=1):
         cell = ws.cell(row=1, column=i)
         cell.font = WHITE_BOLD
         cell.fill = DARK
         cell.alignment = Alignment(vertical="center", wrap_text=True)
         ws.column_dimensions[get_column_letter(i)].width = width
     ws.row_dimensions[1].height = 30
-    ws.freeze_panes = "F2"
-
-    for row in EXAMPLE:
-        ws.append([v if v != "" else None for v in row])
-    last = 500
-    for i, (name, _) in enumerate(COLUMNS, start=1):
+    for values in data:
+        ws.append([v if v != "" else None for v in values])
+    for i, (name, _) in enumerate(columns, start=1):
         if name in TEXT_COLUMNS:
-            for rr in range(2, last + 1):
+            for rr in range(2, LAST + 1):
                 cell = ws.cell(row=rr, column=i)
                 cell.number_format = "@"
                 if isinstance(cell.value, (int, float)):
                     cell.value = str(cell.value)
-    # Repère visuel : chaque nouvelle séance est soulignée
-    seance_col = H.index("Séance") + 1
-    for rr in range(2, len(EXAMPLE) + 2):
-        if ws.cell(row=rr, column=seance_col).value:
-            for c in range(1, len(COLUMNS) + 1):
+    # Repère visuel : chaque nouvelle séance (ou semaine) commence par une ligne teintée
+    names = [name for name, _ in columns]
+    mark = names.index(first_col) + 1
+    for rr in range(2, len(data) + 2):
+        if ws.cell(row=rr, column=mark).value:
+            for c in range(1, len(columns) + 1):
                 ws.cell(row=rr, column=c).border = Border(top=THIN)
                 ws.cell(row=rr, column=c).fill = LIGHT
 
-    # Feuille Listes
+
+def validation(ws, columns, column_name, source, strict):
+    dv = DataValidation(type="list", formula1=source, allow_blank=True, showErrorMessage=True,
+                        errorStyle="stop" if strict else "warning", errorTitle="Valeur inconnue",
+                        error="Choisis une valeur de la liste (onglet Listes)." if strict
+                        else "Cet exercice n’est pas dans l’onglet Listes. Renseigne son groupe musculaire pour le créer à l’import.")
+    col = get_column_letter([name for name, _ in columns].index(column_name) + 1)
+    dv.add(f"{col}2:{col}{LAST}")
+    ws.add_data_validation(dv)
+
+
+LAST = 500
+
+
+def build():
+    wb = Workbook()
+    fixed = wb.active
+    fixed.title = "Séances fixes"
+    table(fixed, FIXED, FIXED_EXAMPLE, "Séance")
+    fixed.freeze_panes = "C2"
+    force = wb.create_sheet("Bloc Force")
+    table(force, FORCE, FORCE_EXAMPLE, "Séance")
+    force.freeze_panes = "F2"
+
     lists = wb.create_sheet("Listes")
     cols = [("Exercices", EXERCISES), ("Groupes musculaires", MUSCLES), ("Types de série", SET_TYPES),
             ("Objectifs de bloc", GOALS), ("Spécialités", SPECIALTIES)]
@@ -156,40 +199,33 @@ def build():
             lists.cell(row=i, column=j, value=v)
     lists.freeze_panes = "A2"
 
-    def validation(column_name, source, strict):
-        dv = DataValidation(type="list", formula1=source, allow_blank=True, showErrorMessage=True,
-                            errorStyle="stop" if strict else "warning",
-                            errorTitle="Valeur inconnue",
-                            error="Choisis une valeur de la liste (onglet Listes)." if strict
-                            else "Cet exercice n’est pas dans l’onglet Listes. Renseigne son groupe musculaire pour le créer à l’import.")
-        col = get_column_letter(H.index(column_name) + 1)
-        dv.add(f"{col}2:{col}{last}")
-        ws.add_data_validation(dv)
+    for ws, columns in ((fixed, FIXED), (force, FORCE)):
+        validation(ws, columns, "Exercice", "Listes!$A$2:$A$400", strict=False)
+        validation(ws, columns, "Type de série", f"Listes!$C$2:$C${len(SET_TYPES) + 1}", strict=True)
+    validation(fixed, FIXED, "Groupe musculaire", f"Listes!$B$2:$B${len(MUSCLES) + 1}", strict=True)
+    validation(fixed, FIXED, "Spécialité", f"Listes!$E$2:$E${len(SPECIALTIES) + 1}", strict=True)
+    validation(force, FORCE, "Objectif", f"Listes!$D$2:$D${len(GOALS) + 1}", strict=True)
 
-    validation("Exercice", "Listes!$A$2:$A$400", strict=False)
-    validation("Groupe musculaire", f"Listes!$B$2:$B${len(MUSCLES) + 1}", strict=True)
-    validation("Type de série", f"Listes!$C$2:$C${len(SET_TYPES) + 1}", strict=True)
-    validation("Objectif", f"Listes!$D$2:$D${len(GOALS) + 1}", strict=True)
-    validation("Spécialité", f"Listes!$E$2:$E${len(SPECIALTIES) + 1}", strict=True)
-
-    # Feuille Aide
-    help_ws = wb.create_sheet("Aide", 1)
-    for row in HELP:
-        help_ws.append(row)
-    for j, width in enumerate([18, 18, 90, 28], start=1):
+    help_ws = wb.create_sheet("Aide", 2)
+    for values in HELP:
+        help_ws.append(values)
+    for j, width in enumerate([20, 18, 90, 24], start=1):
         help_ws.column_dimensions[get_column_letter(j)].width = width
         head = help_ws.cell(row=1, column=j)
         head.font = WHITE_BOLD
         head.fill = DARK
-    for row in help_ws.iter_rows(min_row=2):
-        row[0].font = Font(bold=True)
-        for cell in row:
+    for r in help_ws.iter_rows(min_row=2):
+        r[0].font = Font(bold=True)
+        for cell in r:
             cell.alignment = Alignment(wrap_text=True, vertical="top")
+        if r[0].value in ("SÉANCES FIXES", "BLOC FORCE"):
+            for cell in r:
+                cell.fill = LIGHT
     help_ws.freeze_panes = "A2"
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
     wb.save(OUT)
-    print(f"{OUT.relative_to(ROOT)} : {len(EXAMPLE)} lignes d’exemple, {len(EXERCISES)} exercices")
+    print(f"{OUT.relative_to(ROOT)} : {len(FIXED_EXAMPLE)} lignes de séances fixes, {len(FORCE_EXAMPLE)} lignes de bloc Force, {len(EXERCISES)} exercices")
 
 
 if __name__ == "__main__":

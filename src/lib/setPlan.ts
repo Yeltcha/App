@@ -27,6 +27,8 @@ export interface PlannedSet {
   tempo?: string | null
   /** Back-off : % de charge retiré par rapport à la série de référence (voir backoffReference) */
   backoff_pct?: number | null
+  /** Charge en % du 1RM de l'athlète (programmation Force) ; absent des anciens plans */
+  pct_1rm?: number | null
 }
 
 type PlanSource = Pick<WorkoutExercise,
@@ -44,6 +46,7 @@ export function plannedSets(item: PlanSource): PlannedSet[] {
       // Plans enregistrés avant le tempo par série : on reprend celui de l'exercice
       tempo: s.tempo !== undefined ? s.tempo : item.tempo ?? null,
       backoff_pct: s.kind === 'backoff' && s.backoff_pct != null ? Number(s.backoff_pct) : null,
+      pct_1rm: s.pct_1rm != null ? Number(s.pct_1rm) : null,
     }))
   }
   return Array.from({ length: item.target_sets }, () => ({
@@ -54,7 +57,25 @@ export function plannedSets(item: PlanSource): PlannedSet[] {
     target_weight_kg: item.target_weight_kg == null ? null : Number(item.target_weight_kg),
     tempo: item.tempo ?? null,
     backoff_pct: null,
+    pct_1rm: null,
   }))
+}
+
+/** Pourcentage du 1RM accepté */
+export function isValidPct1rm(pct: number | null): pct is number {
+  return pct !== null && Number.isFinite(pct) && pct >= 20 && pct <= 110
+}
+
+/**
+ * Champs résumés d'un exercice réglé série par série : la première série de travail
+ * (les affichages courts et l'ancien code s'en servent).
+ */
+export function planSummary(plan: PlannedSet[]) {
+  const main = plan.find((p) => p.kind !== 'warmup') ?? plan[0]
+  return {
+    target_sets: plan.length, rep_min: main.rep_min, rep_max: main.rep_max,
+    target_weight_kg: main.target_weight_kg, target_rpe: main.target_rpe, tempo: main.tempo ?? null,
+  }
 }
 
 /**
@@ -98,10 +119,14 @@ export function plannedSetLoads(sets: PlannedSet[], specialty: Specialty, max: R
   return loads
 }
 
-/** Charge d'une série : fixée par le coach, sinon calculée au RPE depuis le 1RM. */
+/** Charge d'une série : fixée par le coach, sinon en % du 1RM, sinon calculée au RPE depuis le 1RM. */
 export function plannedSetLoad(set: PlannedSet, specialty: Specialty, max: ReferenceMax | undefined): number | null {
   if (specialty === 'cardio') return null
   if (set.target_weight_kg !== null) return set.target_weight_kg
+  if (set.pct_1rm != null && max) {
+    const kg = (max.kg * set.pct_1rm) / 100
+    return roundLoad(kg, kg >= 10 ? 2.5 : 0.5)
+  }
   if (set.target_rpe === null || !max) return null
   return loadFromRpe(max.kg, set.rep_min, set.target_rpe)?.kg ?? null
 }
@@ -122,6 +147,7 @@ export function describeSet(set: PlannedSet, specialty: Specialty, loadKg: numbe
   const reps = set.rep_max ? `${set.rep_min}–${set.rep_max}` : `${set.rep_min}`
   if (specialty === 'cardio') return `${reps} min`
   let text = reps
+  if (set.pct_1rm != null) text += ` à ${formatNumber(set.pct_1rm)} % du 1RM`
   if (set.target_rpe !== null) text += ` @ RPE ${formatRpe(set.target_rpe)}`
   if (set.kind === 'backoff' && set.backoff_pct != null) text += `, −${formatNumber(set.backoff_pct)} %`
   if (set.target_weight_kg !== null) text += `, ${formatKg(set.target_weight_kg)}`

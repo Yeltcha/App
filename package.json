@@ -12,6 +12,7 @@
     "test:db": "psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -v ON_ERROR_STOP=1 -q -f supabase/tests/rls_test.sql",
     "test:e2e": "node e2e/run.mjs",
     "test:e2e:import": "node e2e/import.mjs",
+    "test:e2e:force": "node e2e/force.mjs",
     "typecheck": "tsc -b",
     "db:start": "supabase start",
     "db:reset": "supabase db reset"
