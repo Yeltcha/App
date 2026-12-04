@@ -4,10 +4,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
 import { byId, useEquipment, useExercises, useGymExercises, useGyms } from '../lib/queries'
-import { ACTIVE_SESSION_KEY, currentForceWeek, lastSessionSets, useActiveSession } from '../lib/sessions'
-import { withForcePlans } from '../lib/forceBlock'
+import { ACTIVE_SESSION_KEY, lastSessionSets, useActiveSession } from '../lib/sessions'
+import { loadBlockSteps } from '../lib/forceBlocks'
 import type { PreviousSet } from '../lib/lastSession'
-import { MUSCLE_LABELS, type Exercise, type Session, type SessionExerciseNote, type SessionSet, type Workout, type WorkoutExercise } from '../lib/types'
+import { MUSCLE_LABELS, type Exercise, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatDuration, formatShortDate } from '../lib/dates'
 import { groupByExercise } from '../lib/sessionSets'
@@ -86,16 +86,15 @@ function SessionRunner({ session }: { session: Session }) {
     queryKey: ['session-plan', session.workout_id],
     enabled: Boolean(session.workout_id),
     queryFn: async () => {
-      const [items, workout] = await Promise.all([
-        supabase.from('workout_exercises').select('*').eq('workout_id', session.workout_id!).order('position'),
-        supabase.from('workouts').select('*').eq('id', session.workout_id!).single(),
-      ])
-      const exercises = unwrap(items) as WorkoutExercise[]
-      // Bloc Force : les consignes de la séance en cours
-      const force = await currentForceWeek(unwrap(workout) as Workout, session.athlete_id, exercises)
+      const exercises = unwrap(
+        await supabase.from('workout_exercises').select('*').eq('workout_id', session.workout_id!).order('position'),
+      ) as WorkoutExercise[]
+      // Blocs Force : consignes de la séance du bloc en cours
+      const { exercises: planned, steps } = await loadBlockSteps(exercises, session.athlete_id)
+      const blocks = [...new Map([...steps.values()].map((s) => [s.block.id, s])).values()]
       return {
-        exercises: force ? withForcePlans(exercises, force.plans, force.blockId, force.week) : exercises,
-        force: force ? { block: force.block.name, week: force.week } : null,
+        exercises: planned,
+        force: blocks.length ? blocks.map((s) => `${s.block.name} · séance ${s.step}/${s.total}`).join(', ') : null,
       }
     },
   })
@@ -343,7 +342,7 @@ function SessionRunner({ session }: { session: Session }) {
         <p className="meta">
           <span>{gym ? gym.name : 'Aucune salle précise'}</span>
           <span>Commencée il y a {formatDuration(Date.parse(session.started_at), now)}</span>
-          {plan.data?.force && <span>{plan.data.force.block} · séance {plan.data.force.week}</span>}
+          {plan.data?.force && <span>{plan.data.force}</span>}
         </p>
         <div className="session-progress">
           <ProgressRing value={doneCount} max={total} size={52} label={`${doneCount} séries faites sur ${total}`}>

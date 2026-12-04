@@ -91,8 +91,8 @@ try {
   const { data: programs } = await admin.from('programs').select('id, name, athlete_id').eq('name', 'Prépa printemps')
   assert(programs.length === 1, 'un programme créé')
   const id = programs[0].id
-  const { data: blocks } = await admin.from('program_blocks').select('*').eq('program_id', id).order('position')
-  assert(blocks.map((b) => `${b.name}/${b.goal}/${b.weeks}`).join(' ') === 'Force 1/force/3 Décharge/decharge/1', 'blocs, objectifs et durées')
+  const { data: blocks } = await admin.from('program_blocks').select('*').eq('program_id', id)
+  assert(blocks.length === 0, 'pas de blocs dans le programme : les exercices Force deviennent des blocs Force')
   const { data: workouts } = await admin.from('workouts').select('id, name, block_id, workout_exercises(*)').eq('program_id', id)
   assert(workouts.length === 2 && workouts.every((w) => w.block_id === null), '2 séances fixes, hors bloc')
   const haut = workouts.find((w) => w.name === 'Haut').workout_exercises.sort((a, b) => a.position - b.position)
@@ -102,10 +102,12 @@ try {
   assert(ss.join(',') === 'false,false,false,true,false,true,false', 'supersets A1/A2 et B1/B2')
   const ski = haut[6]
   assert(ski.specialty === 'cardio' && ski.set_plan.length === 6 && ski.set_plan.every((s) => s.distance_m === 250), 'cardio : SkiErg 6 × 250 m')
-  const { data: plans } = await admin.from('force_plans').select('*').eq('program_id', id)
-  assert(plans.length === 8, '8 plans Force (2 exercices × 4 séances)')
-  const squatW2 = plans.find((p) => p.week === 2 && p.set_plan.length === 6 && p.set_plan[2].pct_1rm === 87.5)
-  assert(squatW2, 'squat séance 2 : top set à 87,5 % du 1RM')
+  const { data: forceBlocks } = await admin.from('force_blocks').select('*').order('name')
+  assert(forceBlocks.map((b) => `${b.name}/${b.steps.length}`).join(' ') === 'Développé couché barre · Prépa printemps/4 Squat barre · Prépa printemps/4',
+    `2 blocs Force de 4 séances : ${forceBlocks.map((b) => b.name).join(', ')}`)
+  const squatBlock = forceBlocks.find((b) => b.name.startsWith('Squat'))
+  assert(squatBlock.steps[1].set_plan.length === 6 && squatBlock.steps[1].set_plan[2].pct_1rm === 87.5, 'squat séance 2 : top set à 87,5 % du 1RM')
+  assert(haut[0].force_block_id === forceBlocks[0].id, 'le développé couché de la séance Haut suit son bloc')
   const { data: abduction } = await admin.from('exercises').select('muscle_group').eq('name', 'Abduction machine').single()
   assert(abduction.muscle_group === 'abducteurs', 'exercice créé dans la bibliothèque')
 

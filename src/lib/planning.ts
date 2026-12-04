@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { supabase, unwrap } from './supabase'
 import { copiedExercises, NO_PROGRESSION, sortBlocks, sortWorkouts, type Progression } from './blocks'
 import { referenceMaxes } from './oneRepMax'
-import type { ForcePlan } from './forceBlock'
 import type { Program, ProgramBlock, Workout, WorkoutExercise } from './types'
 
 export type WorkoutWithExercises = Workout & { exercises: WorkoutExercise[] }
@@ -36,8 +35,6 @@ interface ProgramData {
   blocks: ProgramBlock[]
   /** Séances dans l'ordre du parcours, exercices triés */
   workouts: WorkoutWithExercises[]
-  /** Plans semaine par semaine des exercices Force (bloc Force sur séances fixes) */
-  forcePlans: ForcePlan[]
 }
 
 /** Programme complet : réglages, blocs, séances et exercices. */
@@ -46,18 +43,15 @@ export function useProgramData(id: string | undefined) {
     queryKey: ['program', id],
     enabled: Boolean(id),
     queryFn: async (): Promise<ProgramData> => {
-      const [program, blocks, workouts, forcePlans] = await Promise.all([
+      const [program, blocks, workouts] = await Promise.all([
         supabase.from('programs').select('*').eq('id', id!).single(),
         supabase.from('program_blocks').select('*').eq('program_id', id!),
         supabase.from('workouts').select('*, exercises:workout_exercises(*)').eq('program_id', id!).order('position'),
-        supabase.from('force_plans').select('*').eq('program_id', id!).order('week'),
       ])
       const sortedBlocks = sortBlocks(unwrap(blocks) as ProgramBlock[])
       const list = unwrap(workouts) as WorkoutWithExercises[]
       for (const w of list) w.exercises.sort((a, b) => a.position - b.position)
-      // Base pas encore mise à jour (table absente) : pas de bloc Force plutôt qu'une page en erreur
-      const plans = forcePlans.error ? [] : (forcePlans.data as ForcePlan[])
-      return { program: unwrap(program) as Program, blocks: sortedBlocks, workouts: sortWorkouts(list, sortedBlocks), forcePlans: plans }
+      return { program: unwrap(program) as Program, blocks: sortedBlocks, workouts: sortWorkouts(list, sortedBlocks) }
     },
   })
 }
@@ -109,32 +103,18 @@ export async function copyBlock(block: ProgramBlock, workouts: WorkoutWithExerci
   return null
 }
 
-/** Recopie tout le contenu d'un programme (blocs, séances et plans du bloc Force) dans un autre. */
-export async function copyProgramContent(toId: string, blocks: ProgramBlock[], workouts: WorkoutWithExercises[], forcePlans: ForcePlan[] = []): Promise<string | null> {
-  const exerciseIds = new Map<string, string>()
-  const blockIds = new Map<string, string>()
+/** Recopie tout le contenu d'un programme (blocs et séances) dans un autre. */
+export async function copyProgramContent(toId: string, blocks: ProgramBlock[], workouts: WorkoutWithExercises[]): Promise<string | null> {
   for (const w of workouts.filter((x) => !x.block_id)) {
-    const err = await copyWorkout(w, { program_id: toId, block_id: null, week: null, position: w.position }, NO_PROGRESSION, 1, exerciseIds)
+    const err = await copyWorkout(w, { program_id: toId, block_id: null, week: null, position: w.position })
     if (err) return err
   }
   for (const b of blocks) {
-    const err = await copyBlock(b, workouts, toId, b.position, b.name, blockIds)
+    const err = await copyBlock(b, workouts, toId, b.position)
     if (err) return err
-  }
-  const plans = forcePlans.flatMap((p) => {
-    const exercise = exerciseIds.get(p.workout_exercise_id)
-    const block = blockIds.get(p.block_id)
-    return exercise && block
-      ? [{ program_id: toId, block_id: block, workout_exercise_id: exercise, week: p.week, set_plan: p.set_plan, notes: p.notes }]
-      : []
-  })
-  if (plans.length) {
-    const { error } = await supabase.from('force_plans').insert(plans)
-    if (error) return error.message
   }
   return null
 }
-
 /** Décale d'un cran les blocs à partir d'une position, pour en insérer un. */
 export async function shiftBlocks(blocks: ProgramBlock[], from: number): Promise<string | null> {
   const results = await Promise.all(blocks.filter((b) => b.position >= from)

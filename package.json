@@ -13,7 +13,6 @@
     "test:e2e": "node e2e/run.mjs",
     "test:e2e:import": "node e2e/import.mjs",
     "test:e2e:force": "node e2e/force.mjs",
-    "test:e2e:force-editor": "node e2e/force-editor.mjs",
     "test:e2e:blocs-force": "node e2e/blocs-force.mjs",
     "test:e2e:cardio": "node e2e/cardio.mjs",
     "typecheck": "tsc -b",

@@ -1,10 +1,10 @@
-// Test de bout en bout du bloc Force sur des séances fixes.
+// Test de bout en bout d'un bloc Force ajouté dans une séance de programme.
 // Prérequis : `npx supabase start`, puis `npm run build`.
 // Lance : `npm run test:e2e:force` (la base locale est réinitialisée).
 import { execSync, spawn } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { createClient } from '@supabase/supabase-js'
-import { chromium } from 'playwright'
+import { chromium, devices } from 'playwright'
 
 const API = 'http://127.0.0.1:54321'
 const APP = 'http://127.0.0.1:5173'
@@ -39,29 +39,26 @@ for (const [key, u] of [['coach', COACH], ['athlete', ATHLETE]]) {
 }
 await one(admin.from('profiles').update({ coach_id: ids.coach }).eq('id', ids.athlete))
 
-step('Programme à séances fixes avec un bloc Force (préparé en base)')
+step('Bloc Force (3 séances, boucle) et programme Haut / Bas, préparés en base')
 const exercise = async (name) => (await one(admin.from('exercises').select('id').eq('name', name).single())).id
 const [squat, legCurl, bench] = await Promise.all(['Squat barre', 'Leg curl', 'Développé couché barre'].map(exercise))
+const S = (kind, rep_min, extra = {}) => ({ kind, rep_min, rep_max: null, target_rpe: null, target_weight_kg: null, tempo: null, backoff_pct: null, pct_1rm: null, ...extra })
+const block = await one(admin.from('force_blocks').insert({
+  name: 'Squat 3 séances', exercise_id: squat, loops: true, rest_sec: 240, created_by: ids.coach,
+  steps: [
+    { set_plan: [S('top', 3, { pct_1rm: 85, tempo: '3-1-X-0' }), S('backoff', 5, { backoff_pct: 10 }), S('backoff', 5, { backoff_pct: 10 })], notes: 'Séance 1 : technique', test_1rm: false },
+    { set_plan: [S('top', 2, { pct_1rm: 90, target_rpe: 9 })], notes: null, test_1rm: false },
+    { set_plan: [S('warmup', 1, { pct_1rm: 90 }), S('top', 1, { pct_1rm: 100 })], notes: 'Test 1RM', test_1rm: true },
+  ],
+}).select().single())
 const program = await one(admin.from('programs').insert({ name: 'Force + BB', athlete_id: ids.athlete, created_by: ids.coach }).select().single())
 const [haut, bas] = await one(admin.from('workouts').insert([
   { program_id: program.id, name: 'Haut', position: 0 },
   { program_id: program.id, name: 'Bas', position: 1 },
 ]).select().order('position'))
-const [squatItem] = await one(admin.from('workout_exercises').insert([
-  { workout_id: bas.id, exercise_id: squat, position: 0, specialty: 'force', target_sets: 3, rep_min: 5, target_rpe: 8, rest_sec: 180 },
-  { workout_id: bas.id, exercise_id: legCurl, position: 1, specialty: 'bodybuilding', target_sets: 3, rep_min: 10, rep_max: 12, target_rpe: 10, rest_sec: 90 },
-]).select().order('position'))
-await one(admin.from('workout_exercises').insert({ workout_id: haut.id, exercise_id: bench, position: 0, specialty: 'bodybuilding', target_sets: 3, rep_min: 8, target_rpe: 10 }))
-const block = await one(admin.from('program_blocks').insert({ program_id: program.id, name: 'Force 1', goal: 'force', weeks: 2, sessions_per_week: 2 }).select().single())
-await one(admin.from('force_plans').insert([
-  { program_id: program.id, block_id: block.id, workout_exercise_id: squatItem.id, week: 1, notes: 'Séance 1 : technique',
-    set_plan: [
-      { kind: 'top', rep_min: 3, rep_max: null, target_rpe: null, target_weight_kg: null, pct_1rm: 85, tempo: '3-1-X-0' },
-      { kind: 'backoff', rep_min: 5, rep_max: null, target_rpe: null, target_weight_kg: null, backoff_pct: 10 },
-      { kind: 'backoff', rep_min: 5, rep_max: null, target_rpe: null, target_weight_kg: null, backoff_pct: 10 },
-    ] },
-  { program_id: program.id, block_id: block.id, workout_exercise_id: squatItem.id, week: 2, notes: null,
-    set_plan: [{ kind: 'top', rep_min: 2, rep_max: null, target_rpe: 9, target_weight_kg: null, pct_1rm: 90 }] },
+await one(admin.from('workout_exercises').insert([
+  { workout_id: bas.id, exercise_id: legCurl, position: 0, specialty: 'bodybuilding', target_sets: 3, rep_min: 10, rep_max: 12, target_rpe: 10, rest_sec: 90 },
+  { workout_id: haut.id, exercise_id: bench, position: 0, specialty: 'bodybuilding', target_sets: 3, rep_min: 8, rep_max: null, target_rpe: 10, rest_sec: 90 },
 ]))
 await one(admin.from('one_rep_maxes').insert({ athlete_id: ids.athlete, exercise_id: squat, weight_kg: 140, tested_on: '2026-11-20' }))
 // Dernière fois sur le leg curl : 40 kg × 13
@@ -69,7 +66,7 @@ const old = await one(admin.from('sessions').insert({ athlete_id: ids.athlete, n
 await one(admin.from('session_sets').insert([1, 2, 3].map((n) => ({
   session_id: old.id, exercise_id: legCurl, exercise_position: 0, set_number: n, reps: 13, weight_kg: 40, done: true, completed_at: '2026-11-01T10:30:00Z',
 }))))
-assert(true, 'séances Haut et Bas, squat étiqueté Force avec un plan sur 2 séances')
+assert(true, 'bloc Squat 3 séances (85 %, 90 %, test 1RM), 1RM squat 140 kg')
 
 const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '5173', '--strictPort'], { stdio: 'ignore' })
 for (let i = 0; i < 50; i++) {
@@ -80,63 +77,114 @@ for (let i = 0; i < 50; i++) {
 const browser = await chromium.launch()
 const errors = []
 const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true })
-
-async function startBas(page) {
-  await page.goto(`${APP}/seance`)
-  await page.getByRole('list', { name: 'Séances du programme' }).getByRole('button', { name: /Bas/ }).click()
-  await page.getByRole('button', { name: 'C’est parti' }).click()
-  await page.getByRole('heading', { name: 'Bas', level: 1 }).waitFor()
-  await page.getByRole('heading', { name: 'Squat barre' }).waitFor()
-  const session = await one(admin.from('sessions').select('id').eq('athlete_id', ids.athlete).is('ended_at', null).single())
-  const sets = await one(admin.from('session_sets').select('*').eq('session_id', session.id).order('exercise_position').order('set_number'))
-  return { session, sets }
-}
-
-try {
-  const context = await browser.newContext({ locale: 'fr-FR', timezoneId: 'Europe/Paris', ...(await import('playwright')).devices['Pixel 7'] })
-  const page = await context.newPage()
+const watch = (page) => {
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()) })
+}
+async function login(page, user) {
   await page.goto(APP)
-  await page.getByLabel('Email').fill(ATHLETE.email)
-  await page.getByLabel('Mot de passe').fill(ATHLETE.password)
+  await page.getByLabel('Email').fill(user.email)
+  await page.getByLabel('Mot de passe').fill(user.password)
   await page.getByRole('button', { name: 'Se connecter' }).click()
+}
+
+let now = Date.now()
+const tick = () => (now = Math.max(now, Date.now()) + 1000)
+/** Termine la séance en cours de l'athlète, toutes ses séries cochées (comme en fin de séance) */
+async function finish(sessionId) {
+  await one(admin.from('session_sets').update({ done: true, completed_at: new Date(now).toISOString() }).eq('session_id', sessionId))
+  await one(admin.from('sessions').update({ ended_at: new Date(tick()).toISOString() }).eq('id', sessionId))
+}
+const progress = async () => (await admin.from('force_block_progress').select('*').eq('athlete_id', ids.athlete).eq('block_id', block.id).maybeSingle()).data
+
+try {
+  step('Le coach ajoute le bloc dans la séance Bas, comme un exercice')
+  const coachContext = await browser.newContext({ locale: 'fr-FR', timezoneId: 'Europe/Paris', viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 })
+  const coach = await coachContext.newPage()
+  watch(coach)
+  await login(coach, COACH)
+  await coach.getByRole('group', { name: 'Espace' }).getByRole('button', { name: 'Coach' }).click()
+  await coach.goto(`${APP}/programmes/${program.id}`)
+  const basCard = coach.locator('li.card', { has: coach.getByRole('heading', { name: /Bas/ }) })
+  await basCard.getByRole('button', { name: '+ Ajouter un exercice' }).click()
+  const add = coach.getByRole('dialog', { name: 'Ajouter à Bas' })
+  await add.getByLabel('Exercice').selectOption({ label: 'Squat 3 séances (bloc Force)' })
+  await add.getByText('suit le bloc Force').waitFor()
+  assert(await add.getByLabel('Séries').count() === 0, 'pas de séries à régler : elles viennent du bloc')
+  await shot(coach, 'bloc-force-ajout')
+  await add.getByRole('button', { name: 'Enregistrer' }).click()
+  await add.waitFor({ state: 'hidden' })
+  const item = await one(admin.from('workout_exercises').select('*').eq('workout_id', bas.id).eq('exercise_id', squat).single())
+  assert(item.force_block_id === block.id && item.specialty === 'force' && item.rest_sec === 240, 'squat ajouté, relié au bloc, repos du bloc')
+  await basCard.getByRole('link', { name: 'Squat 3 séances' }).waitFor()
+  assert(true, 'la séance affiche le bloc suivi')
+  await shot(coach, 'bloc-force-programme')
+
+  step('Séance 1 du bloc')
+  const athleteContext = await browser.newContext({ locale: 'fr-FR', timezoneId: 'Europe/Paris', ...devices['Pixel 7'] })
+  const page = await athleteContext.newPage()
+  watch(page)
+  await login(page, ATHLETE)
   await page.getByRole('heading', { name: /Bonjour Alex/ }).waitFor()
-
-  step('Séance 1 du bloc : le plan Force remplace le squat de base')
-  const week1 = await startBas(page)
-  const squat1 = week1.sets.filter((s) => s.exercise_id === squat)
-  assert(squat1.map((s) => s.set_kind).join(',') === 'top,backoff,backoff', 'top set puis 2 back-off')
-  assert(squat1.map((s) => Number(s.weight_kg)).join(',') === '120,107.5,107.5', '85 % de 140 kg = 120 kg, back-off à -10 %')
-  assert(squat1[0].reps === 3 && squat1[0].tempo === '3-1-X-0', 'reps et tempo de la séance')
+  async function start(name) {
+    await page.goto(`${APP}/seance`)
+    await page.getByRole('list', { name: 'Séances du programme' }).getByRole('button', { name: new RegExp(name) }).click()
+    await page.getByRole('button', { name: 'C’est parti' }).click()
+    await page.getByRole('heading', { name, level: 1 }).waitFor()
+    const session = await one(admin.from('sessions').select('id').eq('athlete_id', ids.athlete).is('ended_at', null).single())
+    const sets = await one(admin.from('session_sets').select('*').eq('session_id', session.id).order('exercise_position').order('set_number'))
+    return { session, sets, squat: sets.filter((s) => s.exercise_id === squat) }
+  }
+  const s1 = await start('Bas')
+  assert(s1.squat.map((s) => s.set_kind).join(',') === 'top,backoff,backoff', 'top set puis 2 back-off')
+  assert(s1.squat.map((s) => Number(s.weight_kg)).join(',') === '120,107.5,107.5', '85 % de 140 kg = 120 kg, back-off à −10 %')
+  assert(s1.squat.every((s) => s.force_block_id === block.id && s.force_step === 1 && s.rest_sec === 240), 'séries notées « bloc, séance 1 »')
+  await page.getByText('Squat 3 séances · séance 1/3').waitFor()
   await page.getByText('Séance 1 : technique').waitFor()
-  assert(true, 'consignes de la séance affichées')
-  const curl = week1.sets.filter((s) => s.exercise_id === legCurl)
-  assert(curl.length === 3 && curl.every((s) => Number(s.weight_kg) === 40 && s.reps === 13), 'bodybuilding : charge et reps de la dernière fois')
-  assert(curl.every((s) => Number(s.target_rpe) === 10), 'bodybuilding à RPE 10')
-  await shot(page, 'force-seance-1')
+  assert(true, 'en-tête et consignes de la séance du bloc')
+  const curl = s1.sets.filter((s) => s.exercise_id === legCurl)
+  assert(curl.length === 3 && curl.every((s) => Number(s.weight_kg) === 40 && s.reps === 13 && Number(s.target_rpe) === 10), 'bodybuilding : dernière perf préremplie, RPE 10')
+  await shot(page, 'bloc-force-seance-1')
+  await finish(s1.session.id)
+  assert((await progress()).next_step === 2, 'séance terminée : prochaine = séance 2 du bloc')
 
-  step('Séance Bas suivante : séance 2 du bloc, même si Haut a été faite deux fois entre-temps')
-  const now = Date.now()
-  await one(admin.from('sessions').update({ ended_at: new Date(now).toISOString() }).eq('id', week1.session.id))
-  await one(admin.from('sessions').insert([1, 2].map((k) => ({
-    athlete_id: ids.athlete, workout_id: haut.id, name: 'Haut', started_at: new Date(now + k * 1000).toISOString(), ended_at: new Date(now + k * 1000 + 500).toISOString(),
-  }))))
-  const week2 = await startBas(page)
-  const squat2 = week2.sets.filter((s) => s.exercise_id === squat)
-  assert(squat2.length === 1 && Number(squat2[0].weight_kg) === 125 && squat2[0].reps === 2 && Number(squat2[0].target_rpe) === 9, 'séance 2 : 1 × 2 à 90 % (125 kg), RPE 9')
-  await page.getByText('Force 1 · séance 2').waitFor()
-  assert(true, 'en-tête de la séance : Force 1 · séance 2')
-  await shot(page, 'force-seance-2')
+  step('Haut (sans le bloc) ne fait pas avancer le bloc')
+  const h = await start('Haut')
+  await finish(h.session.id)
+  assert((await progress()).next_step === 2, 'toujours séance 2')
 
-  step('Après le bloc : retour au réglage de base')
-  await one(admin.from('sessions').update({ ended_at: new Date(now + 5000).toISOString() }).eq('id', week2.session.id))
-  const after = await startBas(page)
-  const squat3 = after.sets.filter((s) => s.exercise_id === squat)
-  assert(squat3.length === 3 && squat3.every((s) => s.reps === 5 && Number(s.target_rpe) === 8), 'squat de base : 3 × 5 @ RPE 8')
+  step('Séance 2 du bloc')
+  const s2 = await start('Bas')
+  assert(s2.squat.length === 1 && Number(s2.squat[0].weight_kg) === 125 && s2.squat[0].reps === 2 && Number(s2.squat[0].target_rpe) === 9 && s2.squat[0].force_step === 2,
+    'séance 2 : 1 × 2 à 90 % (125 kg), RPE 9')
+  // Séance abandonnée sans série faite : le bloc n'avance pas
+  await one(admin.from('session_sets').update({ done: false }).eq('session_id', s2.session.id))
+  await one(admin.from('sessions').update({ ended_at: new Date(tick()).toISOString() }).eq('id', s2.session.id))
+  assert((await progress()).next_step === 2, 'séance terminée sans série faite : le bloc reste à la séance 2')
+
+  step('Le coach corrige la progression : séance 3 (test 1RM)')
+  await coach.goto(`${APP}/blocs-force/${block.id}`)
+  await coach.getByRole('heading', { name: 'Athlètes' }).waitFor()
+  await coach.getByText('Force + BB › Bas').waitFor()
+  assert(await coach.getByLabel(`Prochaine séance du bloc, ${ATHLETE.name}`).inputValue() === '2', 'le coach voit la prochaine séance de l’athlète')
+  await coach.getByLabel(`Prochaine séance du bloc, ${ATHLETE.name}`).selectOption('3')
+  await coach.waitForTimeout(500)
+  assert((await progress()).next_step === 3, 'progression corrigée')
+  await shot(coach, 'bloc-force-athletes')
+
+  step('Séance 3 (test), puis le bloc boucle')
+  const s3 = await start('Bas')
+  assert(s3.squat.at(-1).set_kind === 'top' && Number(s3.squat.at(-1).weight_kg) === 140 && s3.squat[0].force_step === 3, 'test : tentative à 100 % = 140 kg')
+  await finish(s3.session.id)
+  const p = await progress()
+  assert(p.next_step === 1 && p.laps === 1, 'après la dernière séance : retour à la séance 1, un tour terminé')
+  // Nouveau 1RM : les charges du tour suivant suivent
+  await one(admin.from('one_rep_maxes').insert({ athlete_id: ids.athlete, exercise_id: squat, weight_kg: 150, tested_on: new Date().toISOString().slice(0, 10) }))
+  const s4 = await start('Bas')
+  assert(Number(s4.squat[0].weight_kg) === 127.5 && s4.squat[0].force_step === 1, 'tour 2, séance 1 : 85 % du nouveau 1RM (150 kg) = 127,5 kg')
 
   assert(errors.length === 0, `aucune erreur dans la console${errors.length ? ` : ${errors.join(' | ')}` : ''}`)
-  console.log('\nBloc Force : tout est vert.')
+  console.log('\nBloc Force dans une séance : tout est vert.')
 } finally {
   await browser.close()
   server.kill()

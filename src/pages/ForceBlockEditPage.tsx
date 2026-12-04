@@ -1,10 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate, useParams } from 'react-router'
-import { useQueryClient } from '@tanstack/react-query'
-import { supabase } from '../lib/supabase'
-import { byId, useExercises } from '../lib/queries'
-import { defaultStep, MAX_STEPS, testStep, useForceBlock, type ForceBlock, type ForceBlockStep } from '../lib/forceBlocks'
-import { forcePlanLines } from '../lib/forceBlock'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { supabase, unwrap } from '../lib/supabase'
+import { byId, useExercises, useProfiles } from '../lib/queries'
+import { defaultStep, forcePlanLines, MAX_STEPS, stepToDo, testStep, useForceBlock, type ForceBlock, type ForceBlockProgress, type ForceBlockStep } from '../lib/forceBlocks'
 import { parseRows, resizeRows, toRow, type RowState } from '../lib/setRows'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { ErrorMessage, Loading } from '../components/Feedback'
@@ -163,6 +162,8 @@ export default function ForceBlockEditPage() {
         </div>
       </section>
 
+      <BlockAthletes block={b} onError={setError} />
+
       <Dialog open={editing !== null} onClose={() => setEditing(null)} title={editing !== null ? `Séance ${editing + 1}` : ''} lightDismiss={false}>
         {editing !== null && steps[editing] && (
           <StepForm key={editing} step={steps[editing]}
@@ -231,5 +232,81 @@ function StepForm({ step, onSave }: { step: ForceBlockStep; onSave: (step: Force
       {error && <p role="alert" className="error">{error}</p>}
       <button type="submit" className="primary">Enregistrer</button>
     </form>
+  )
+}
+
+/** Athlètes qui suivent le bloc : séances où il est programmé, prochaine séance du bloc (modifiable). */
+function BlockAthletes({ block, onError }: { block: ForceBlock; onError: (m: string | null) => void }) {
+  const queryClient = useQueryClient()
+  const profiles = byId(useProfiles().data)
+  const key = ['force-block-athletes', block.id]
+  const data = useQuery({
+    queryKey: key,
+    queryFn: async () => {
+      const [uses, progress] = await Promise.all([
+        supabase.from('workout_exercises').select('id, workouts!inner(name, programs!inner(id, name, athlete_id))').eq('force_block_id', block.id),
+        supabase.from('force_block_progress').select('*').eq('block_id', block.id),
+      ])
+      type Use = { id: string; workouts: { name: string; programs: { id: string; name: string; athlete_id: string | null } } }
+      return { uses: unwrap(uses) as unknown as Use[], progress: unwrap(progress) as ForceBlockProgress[] }
+    },
+  })
+  if (data.isPending || data.error) return null
+  const { uses, progress } = data.data
+  const athletes = new Map<string, { places: string[]; progress?: ForceBlockProgress }>()
+  for (const u of uses) {
+    const athlete = u.workouts.programs.athlete_id
+    if (!athlete) continue
+    const entry = athletes.get(athlete) ?? { places: [] }
+    const place = `${u.workouts.programs.name} › ${u.workouts.name}`
+    if (!entry.places.includes(place)) entry.places.push(place)
+    athletes.set(athlete, entry)
+  }
+  for (const p of progress) athletes.set(p.athlete_id, { ...(athletes.get(p.athlete_id) ?? { places: [] }), progress: p })
+  const templates = uses.filter((u) => !u.workouts.programs.athlete_id).length
+
+  async function setStep(athleteId: string, step: number) {
+    const { error } = await supabase.from('force_block_progress')
+      .upsert({ athlete_id: athleteId, block_id: block.id, next_step: step, updated_at: new Date().toISOString() }, { onConflict: 'athlete_id,block_id' })
+    onError(error ? error.message : null)
+    await queryClient.invalidateQueries({ queryKey: key })
+  }
+
+  return (
+    <section className="stack" aria-labelledby="fb-athletes">
+      <h2 id="fb-athletes">Athlètes</h2>
+      {athletes.size === 0 ? (
+        <p className="muted small">
+          Aucun athlète ne suit ce bloc. Ajoute-le dans une séance de programme : « + Ajouter un exercice », groupe « Blocs Force ».
+          {templates > 0 && ` Il est déjà dans ${templates} séance${templates > 1 ? 's' : ''} de modèle.`}
+        </p>
+      ) : (
+        <ul className="plain-list stack">
+          {[...athletes.entries()].map(([athleteId, a]) => {
+            const name = profiles.get(athleteId)?.full_name || 'Athlète'
+            const next = stepToDo(block, a.progress)
+            return (
+              <li key={athleteId} className="card row between wrap">
+                <span className="item-text">
+                  <strong>{name}</strong>
+                  <span className="muted small">
+                    {a.places.length ? a.places.join(', ') : 'Plus programmé dans ses séances'}
+                    {a.progress?.laps ? ` · ${a.progress.laps} tour${a.progress.laps > 1 ? 's' : ''} terminé${a.progress.laps > 1 ? 's' : ''}` : ''}
+                  </span>
+                </span>
+                <label className="field inline">
+                  <span>Prochaine séance</span>
+                  <select aria-label={`Prochaine séance du bloc, ${name}`} value={next} onChange={(e) => setStep(athleteId, Number(e.target.value))}>
+                    {block.steps.map((s, i) => (
+                      <option key={i} value={i + 1}>{i + 1} / {block.steps.length}{s.test_1rm ? ' (test 1RM)' : ''}</option>
+                    ))}
+                  </select>
+                </label>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </section>
   )
 }
