@@ -17,6 +17,8 @@ const ProgramsPage = lazy(() => import('./pages/ProgramsPage'))
 const ProgramEditPage = lazy(() => import('./pages/ProgramEditPage'))
 const ProgramPlannerPage = lazy(() => import('./pages/ProgramPlannerPage'))
 const ProgramImportPage = lazy(() => import('./pages/ProgramImportPage'))
+const ForceBlocksPage = lazy(() => import('./pages/ForceBlocksPage'))
+const ForceBlockEditPage = lazy(() => import('./pages/ForceBlockEditPage'))
 const AthletesPage = lazy(() => import('./pages/AthletesPage'))
 
 const MAIN_NAV: { to: string; label: string; icon: IconName }[] = [
@@ -89,6 +91,8 @@ export function App() {
               <Route path="/programmes/import" element={<ProgramImportPage />} />
               <Route path="/programmes/:id" element={<ProgramEditPage />} />
               <Route path="/programmes/:id/blocs" element={<ProgramPlannerPage />} />
+              <Route path="/blocs-force" element={<ForceBlocksPage />} />
+              <Route path="/blocs-force/:id" element={<ForceBlockEditPage />} />
               <Route path="/bibliotheque" element={<LibraryPage />} />
               <Route path="/stats" element={<StatsPage />} />
               <Route path="/historique" element={<HistoryPage />} />

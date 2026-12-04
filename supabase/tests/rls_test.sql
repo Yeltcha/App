@@ -412,6 +412,69 @@ do $$ begin
   end;
 end $$;
 
+-- ----- Blocs Force réutilisables -----
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+insert into public.force_blocks (id, name, exercise_id, loops, steps) values
+  ('80000000-0000-0000-0000-000000000001', 'Squat 3 séances', '30000000-0000-0000-0000-000000000001', false,
+   '[{"set_plan":[{"kind":"normal","rep_min":5}]},{"set_plan":[{"kind":"normal","rep_min":3}]},{"set_plan":[{"kind":"top","rep_min":1}],"test_1rm":true}]'),
+  ('80000000-0000-0000-0000-000000000002', 'Squat qui boucle', '30000000-0000-0000-0000-000000000001', true,
+   '[{"set_plan":[{"kind":"normal","rep_min":5}]},{"set_plan":[{"kind":"normal","rep_min":3}]}]');
+do $$ begin
+  assert (select created_by from public.force_blocks where id = '80000000-0000-0000-0000-000000000001') = '00000000-0000-0000-0000-00000000000a', 'créateur renseigné';
+  begin
+    insert into public.force_blocks (name, exercise_id, steps) values ('Trop long', '30000000-0000-0000-0000-000000000001',
+      (select jsonb_agg('{"set_plan":[]}'::jsonb) from generate_series(1, 61)));
+    assert false, '60 séances au plus';
+  exception when check_violation then null;
+  end;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+do $$ declare n int; sid uuid; begin
+  assert (select count(*) from public.force_blocks) = 2, 'l''athlète voit les blocs de son coach';
+  update public.force_blocks set name = 'x';
+  get diagnostics n = row_count;
+  assert n = 0, 'l''athlète ne modifie pas un bloc';
+  -- Séance avec la séance 3 (dernière) du bloc sans boucle et la séance 2 (dernière) du bloc qui boucle
+  update public.sessions set ended_at = now() where ended_at is null;
+  insert into public.sessions (name) values ('Bas') returning id into sid;
+  insert into public.session_sets (session_id, exercise_id, exercise_position, set_number, reps, weight_kg, done, force_block_id, force_step) values
+    (sid, '30000000-0000-0000-0000-000000000001', 0, 1, 1, 150, true, '80000000-0000-0000-0000-000000000001', 3),
+    (sid, '30000000-0000-0000-0000-000000000001', 1, 1, 3, 120, true, '80000000-0000-0000-0000-000000000002', 2),
+    (sid, '30000000-0000-0000-0000-000000000002', 2, 1, 8, 50, false, '80000000-0000-0000-0000-000000000002', 1);
+  assert (select count(*) from public.force_block_progress) = 0, 'rien n''avance avant la fin de la séance';
+  update public.sessions set ended_at = now() where id = sid;
+  assert (select next_step from public.force_block_progress where block_id = '80000000-0000-0000-0000-000000000001') = 3, 'bloc sans boucle : la dernière séance se répète';
+  assert (select next_step || '/' || laps from public.force_block_progress where block_id = '80000000-0000-0000-0000-000000000002') = '1/1', 'bloc qui boucle : retour à la séance 1, un tour de plus';
+  update public.sessions set ended_at = now() where id = sid;
+  assert (select laps from public.force_block_progress where block_id = '80000000-0000-0000-0000-000000000002') = 1, 'une séance déjà terminée ne fait pas avancer';
+  update public.force_block_progress set next_step = 2 where block_id = '80000000-0000-0000-0000-000000000001';
+  get diagnostics n = row_count;
+  assert n = 1, 'l''athlète peut corriger sa progression';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+do $$ declare n int; begin
+  assert (select count(*) from public.force_blocks) = 0, 'l''athlète d''un autre coach ne voit pas ces blocs';
+  assert (select count(*) from public.force_block_progress) = 0, 'ni la progression des autres';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
+do $$ declare n int; begin
+  assert (select count(*) from public.force_blocks) = 2, 'les blocs forment une bibliothèque partagée entre coachs';
+  assert (select count(*) from public.force_block_progress) = 0, 'un autre coach ne voit pas la progression de l''athlète';
+  update public.force_block_progress set next_step = 1;
+  get diagnostics n = row_count;
+  assert n = 0, 'ni ne la modifie';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  update public.force_block_progress set next_step = 1 where athlete_id = '00000000-0000-0000-0000-00000000000b' and block_id = '80000000-0000-0000-0000-000000000001';
+  assert (select next_step from public.force_block_progress where block_id = '80000000-0000-0000-0000-000000000001') = 1, 'le coach corrige la progression de son athlète';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000e';
+do $$ begin
+  insert into public.force_blocks (name, exercise_id, steps) values ('Mon bloc', '30000000-0000-0000-0000-000000000001', '[]');
+  assert (select count(*) from public.force_blocks) = 1, 'l''athlète autonome crée et voit son propre bloc';
+end $$;
+
 reset role;
 select 'Tous les tests RLS sont passés' as resultat;
 rollback;

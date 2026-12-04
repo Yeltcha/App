@@ -1432,3 +1432,5 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
 }
 .force-cell.empty { border-style: dashed; background: transparent; }
 .force-cell-note { white-space: normal; max-inline-size: 12rem; }
+.force-test-tag { margin-inline-start: 0.5rem; }
+.force-step-lines { font-variant-numeric: tabular-nums; }
