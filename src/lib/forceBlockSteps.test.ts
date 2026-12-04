@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultStep, forcePlanLines, readSteps, stepAfter, stepToDo, testStep, withBlockSteps } from './forceBlocks'
+import { defaultStep, forcePlanLines, readSteps, stepAfter, stepToDo, testStep, withBlockSteps } from './forceBlockSteps'
 
 const block = (n: number, loops: boolean) => ({ steps: Array.from({ length: n }, defaultStep), loops })
 
