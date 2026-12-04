@@ -173,3 +173,16 @@ export function bestSuccessfulBar(sets: { done: boolean; reps: number | null; we
 export function isTestStep(block: Pick<ForceBlock, 'steps'> | undefined, step: number | null | undefined): boolean {
   return Boolean(block && step && block.steps[step - 1]?.test_1rm)
 }
+
+/** Écart proposé entre deux tentatives d'un test 1RM */
+export const ATTEMPT_STEP_KG = 2.5
+
+/**
+ * Séance Test 1RM : charge de la tentative suivante. La meilleure barre réussie + 2,5 kg ;
+ * sans barre réussie, la dernière barre prévue (on la retente).
+ */
+export function nextAttemptWeight(sets: { done: boolean; reps: number | null; weight_kg: number | string | null }[]): number {
+  const best = bestSuccessfulBar(sets)
+  if (best !== null) return best + ATTEMPT_STEP_KG
+  return Math.max(0, ...sets.map((s) => Number(s.weight_kg) || 0))
+}

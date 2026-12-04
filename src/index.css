@@ -1438,3 +1438,4 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
 /* Séance Test 1RM d'un bloc Force : validation de la meilleure barre */
 .test-1rm { white-space: normal; gap: 0.5rem; }
 .test-1rm p { margin: 0; }
+.test-1rm .add-set { justify-self: start; }

@@ -205,6 +205,21 @@ try {
   await testCard.getByText('1RM validé : 150 kg.').waitFor()
   maxes = await one(admin.from('one_rep_maxes').select('*').eq('athlete_id', ids.athlete).eq('session_id', s3.session.id))
   assert(maxes.length === 1 && Number(maxes[0].weight_kg) === 150, 'correction : toujours un seul 1RM pour cette séance')
+  // Tant que ça passe : une tentative de plus, autant qu'on veut
+  await testCard.getByRole('button', { name: /^Tenter une barre plus haute, Squat barre \(152,5\s?kg\)$/ }).click()
+  await page.waitForFunction(() => document.querySelectorAll('input[aria-label^="Charge, Squat barre"]').length === 3)
+  const attempts = await one(admin.from('session_sets').select('*').eq('session_id', s3.session.id).eq('exercise_id', squat).order('set_number'))
+  assert(attempts.length === 3 && Number(attempts[2].weight_kg) === 152.5 && attempts[2].reps === 1 && attempts[2].set_kind === 'top'
+    && attempts[2].force_step === 3, 'tentative ajoutée : 1 × 1 à 152,5 kg (meilleure barre + 2,5 kg)')
+  const third = page.getByRole('checkbox', { name: new RegExp(`Série faite, ${squatName}`) }).last()
+  await third.check({ force: true })
+  await testCard.getByText(/Nouvelle meilleure barre : 152,5\s?kg/).waitFor()
+  assert(await best.inputValue() === '152,5', 'barre plus lourde réussie : proposée pour remplacer le 1RM validé')
+  await shot(page, 'bloc-force-test-1rm-tentative')
+  // Tentative ratée : décochée, le 1RM validé reste 150 kg
+  await third.uncheck({ force: true })
+  await testCard.getByText('1RM validé : 150 kg.').waitFor()
+  assert(true, 'tentative ratée : le 1RM validé reste 150 kg')
   await shot(page, 'bloc-force-test-1rm-valide')
   await finish(s3.session.id)
   const p = await progress()

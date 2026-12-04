@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bestSuccessfulBar, defaultStep, forcePlanLines, isTestStep, readSteps, stepAfter, stepToDo, testStep, withBlockSteps } from './forceBlockSteps'
+import { bestSuccessfulBar, nextAttemptWeight, defaultStep, forcePlanLines, isTestStep, readSteps, stepAfter, stepToDo, testStep, withBlockSteps } from './forceBlockSteps'
 
 const block = (n: number, loops: boolean) => ({ steps: Array.from({ length: n }, defaultStep), loops })
 
@@ -84,5 +84,10 @@ describe('séance Test 1RM', () => {
     expect(isTestStep(b, 1)).toBe(false)
     expect(isTestStep(b, null)).toBe(false)
     expect(isTestStep(undefined, 2)).toBe(false)
+  })
+
+  it('tentative suivante : meilleure barre réussie + 2,5 kg, sinon on retente la plus lourde', () => {
+    expect(nextAttemptWeight([{ done: true, reps: 1, weight_kg: 140 }, { done: false, reps: 1, weight_kg: 145 }])).toBe(142.5)
+    expect(nextAttemptWeight([{ done: false, reps: 1, weight_kg: 140 }])).toBe(140)
   })
 })
