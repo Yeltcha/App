@@ -475,6 +475,28 @@ do $$ begin
   assert (select count(*) from public.force_blocks) = 1, 'l''athlète autonome crée et voit son propre bloc';
 end $$;
 
+-- ----- Test 1RM validé en séance -----
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+do $$ declare sid uuid; begin
+  select id into sid from public.sessions where name = 'Bas' order by started_at desc limit 1;
+  insert into public.one_rep_maxes (exercise_id, weight_kg, tested_on, session_id, notes)
+    values ('30000000-0000-0000-0000-000000000001', 150, current_date, sid, 'Test 1RM, bloc Squat 3 séances');
+  begin
+    insert into public.one_rep_maxes (exercise_id, weight_kg, session_id) values ('30000000-0000-0000-0000-000000000001', 152.5, sid);
+    assert false, 'un seul 1RM par exercice et par séance';
+  exception when unique_violation then null;
+  end;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  -- Correction du coach le même jour : la saisie la plus récente fait foi
+  insert into public.one_rep_maxes (athlete_id, exercise_id, weight_kg, tested_on)
+    values ('00000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-000000000001', 147.5, current_date);
+  assert (select weight_kg from public.one_rep_maxes where athlete_id = '00000000-0000-0000-0000-00000000000b'
+    and exercise_id = '30000000-0000-0000-0000-000000000001' order by tested_on desc, created_at desc limit 1) = 147.5,
+    'le 1RM corrigé par le coach passe devant le test du jour';
+end $$;
+
 reset role;
 select 'Tous les tests RLS sont passés' as resultat;
 rollback;

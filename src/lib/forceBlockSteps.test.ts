@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultStep, forcePlanLines, readSteps, stepAfter, stepToDo, testStep, withBlockSteps } from './forceBlockSteps'
+import { bestSuccessfulBar, defaultStep, forcePlanLines, isTestStep, readSteps, stepAfter, stepToDo, testStep, withBlockSteps } from './forceBlockSteps'
 
 const block = (n: number, loops: boolean) => ({ steps: Array.from({ length: n }, defaultStep), loops })
 
@@ -64,5 +64,25 @@ describe('bloc Force dans une séance', () => {
     const backoff = { kind: 'backoff' as const, rep_min: 5, rep_max: null, target_rpe: null, target_weight_kg: null, backoff_pct: 10 }
     const warmup = { kind: 'warmup' as const, rep_min: 5, rep_max: null, target_rpe: null, target_weight_kg: 60 }
     expect(forcePlanLines([warmup, top, backoff, backoff, backoff])).toEqual(['1 × 3 à 85 %', '3 × 5 −10 %'])
+  })
+})
+
+describe('séance Test 1RM', () => {
+  it('propose la meilleure barre réussie, séries cochées seulement', () => {
+    expect(bestSuccessfulBar([])).toBeNull()
+    expect(bestSuccessfulBar([
+      { done: true, reps: 3, weight_kg: 100 },
+      { done: true, reps: 1, weight_kg: '137.5' },
+      { done: false, reps: 1, weight_kg: 145 },
+      { done: true, reps: 0, weight_kg: 142.5 },
+    ])).toBe(137.5)
+  })
+
+  it('reconnaît la séance de test du bloc', () => {
+    const b = { steps: [defaultStep(), testStep()] }
+    expect(isTestStep(b, 2)).toBe(true)
+    expect(isTestStep(b, 1)).toBe(false)
+    expect(isTestStep(b, null)).toBe(false)
+    expect(isTestStep(undefined, 2)).toBe(false)
   })
 })

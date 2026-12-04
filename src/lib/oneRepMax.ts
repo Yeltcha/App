@@ -4,7 +4,7 @@ import type { WorkoutExercise } from './types'
 
 export interface ReferenceMax {
   kg: number
-  /** « test » : 1RM saisi dans le profil ; « estimé » : meilleure série récente */
+  /** « test » : 1RM saisi dans le profil ou validé en séance ; « estimé » : meilleure série récente */
   source: 'test' | 'estimé'
   date: string
 }
@@ -21,7 +21,7 @@ export async function referenceMaxes(athleteId: string, exerciseIds?: string[]):
   if (exerciseIds && exerciseIds.length === 0) return result
 
   let tested = supabase.from('one_rep_maxes').select('exercise_id, weight_kg, tested_on')
-    .eq('athlete_id', athleteId).order('tested_on', { ascending: false })
+    .eq('athlete_id', athleteId).order('tested_on', { ascending: false }).order('created_at', { ascending: false })
   if (exerciseIds) tested = tested.in('exercise_id', exerciseIds)
   for (const row of unwrap(await tested) as { exercise_id: string; weight_kg: number; tested_on: string }[]) {
     if (!result.has(row.exercise_id)) {

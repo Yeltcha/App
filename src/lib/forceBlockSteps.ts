@@ -155,3 +155,21 @@ export function forcePlanLines(plan: PlannedSet[]): string[] {
 export function stepsFromPlans(plans: { set_plan: PlannedSet[]; notes: string | null }[]): ForceBlockStep[] {
   return plans.map((p) => ({ set_plan: p.set_plan, notes: p.notes, test_1rm: false }))
 }
+
+/**
+ * Séance Test 1RM : la meilleure barre réussie (série cochée, au moins une répétition)
+ * proposée comme nouveau 1RM. Null tant qu'aucune série n'est faite.
+ */
+export function bestSuccessfulBar(sets: { done: boolean; reps: number | null; weight_kg: number | string | null }[]): number | null {
+  let best: number | null = null
+  for (const s of sets) {
+    const kg = Number(s.weight_kg)
+    if (s.done && (s.reps ?? 0) >= 1 && kg > 0 && (best === null || kg > best)) best = kg
+  }
+  return best
+}
+
+/** La séance du bloc enregistrée sur une série est-elle une séance Test 1RM ? */
+export function isTestStep(block: Pick<ForceBlock, 'steps'> | undefined, step: number | null | undefined): boolean {
+  return Boolean(block && step && block.steps[step - 1]?.test_1rm)
+}

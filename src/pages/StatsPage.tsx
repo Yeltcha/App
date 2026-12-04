@@ -37,7 +37,7 @@ export default function StatsPage() {
         supabase.from('exercise_progress').select('*').eq('athlete_id', athleteId!).order('started_at'),
         supabase.from('favorite_exercises').select('exercise_id').eq('athlete_id', athleteId!),
         supabase.from('goals').select('*').eq('athlete_id', athleteId!),
-        supabase.from('one_rep_maxes').select('*').eq('athlete_id', athleteId!).order('tested_on'),
+        supabase.from('one_rep_maxes').select('*').eq('athlete_id', athleteId!).order('tested_on').order('created_at'),
       ])
       return {
         summaries: unwrap(summaries) as SessionSummary[],
