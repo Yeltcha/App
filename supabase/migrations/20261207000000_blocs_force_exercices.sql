@@ -133,7 +133,8 @@ create trigger sessions_advance_force_blocks
 -- ---------------------------------------------------------------------
 -- Conversion de l'ancien modèle : chaque exercice Force qui a des séries
 -- programmées par bloc (force_plans) devient un bloc Force, avec ses séances
--- dans l'ordre des blocs du programme. Les anciennes données sont gardées.
+-- dans l'ordre des blocs du programme. Les blocs du programme qui ne
+-- servaient qu'à ce bloc Force (aucune séance dedans) sont ensuite retirés.
 -- ---------------------------------------------------------------------
 do $$
 declare
@@ -162,4 +163,10 @@ begin
     returning id into new_id;
     update public.workout_exercises set force_block_id = new_id where id = r.we_id;
   end loop;
+  -- Blocs de l'ancien bloc Force (convertis) : sans séance, ils ne servent plus
+  delete from public.program_blocks pb
+  where exists (select 1 from public.force_plans fp
+                join public.workout_exercises we on we.id = fp.workout_exercise_id
+                where fp.block_id = pb.id and we.force_block_id is not null)
+    and not exists (select 1 from public.workouts w where w.block_id = pb.id);
 end $$;
