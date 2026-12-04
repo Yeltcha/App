@@ -12,6 +12,7 @@ Application web (PWA installable sur téléphone) pour construire des programmes
 | **Programmation par blocs** | Sur ordinateur : blocs (mésocycles) avec objectif, durée en semaines, séances par semaine et consignes ; frise des blocs, grille semaines × séances, glisser-déposer (Ctrl ou Alt pour copier), duplication d'une semaine sur la suivante ou tout le bloc avec progression (+ kg, + RPE), duplication de bloc, date de début. L'athlète suit les séances bloc par bloc, semaine par semaine. |
 | **Import depuis un tableur** | Côté coach : le programme s'écrit dans un modèle Google Sheets ou Excel (une ligne par exercice : bloc, semaine, séance, séries, reps, charge, RPE, back-off en %, tempo, superset, repos, consignes). L'app lit le lien du Google Sheets partagé (ou un fichier .xlsx / .csv), signale les erreurs ligne par ligne, montre un aperçu puis crée le programme. Modèle : `public/modele-programme-praug.xlsx`, généré par `scripts/modele_programme.py`. |
 | **Bloc Force** | Programme à séances fixes : les exercices bodybuilding se répètent (RPE 10, dernière perf préremplie) ; seuls les exercices en spécialité Force suivent des blocs semaine par semaine (séries, reps, % du 1RM ou RPE, back-off, tempo, consignes). Un tour complet des séances fixes = une semaine. Côté coach, la grille « Bloc Force » du programme règle chaque semaine ; sans réglage, le réglage de base s'applique. |
+| **Cardio** | Disciplines et ergomètres dans la bibliothèque (rameur, SkiErg, BikeErg, Assault Bike, Echo Bike, vélo, tapis, course, stepper…). Un exercice en spécialité Cardio se programme en intervalles, chacun avec un ou plusieurs objectifs : temps, distance (m), calories, watts (ex. 8 × 500 m en 1:45, 10 × 30 s à 300 W). En séance, l'athlète voit l'objectif et saisit son réalisé, repris dans l'historique. Colonnes Temps, Distance (m), Calories et Watts dans le modèle de tableur. |
 | **Séance en cours** | Suggestion de la prochaine séance du cycle, ou séance libre. Choix de la salle au démarrage. Charges préremplies (cible ou dernière charge), saisie des séries, minuteur de repos, ajout d'exercices filtrés par salle, intensité ressentie (RPE) en fin de séance. |
 | **Statistiques** | Séances sur 30 jours, durée moyenne, intensité moyenne, volume moyen. Courbes par exercice (1RM estimé, charge max, volume), exercices mis en avant, progression vers l'objectif. |
 | **Profil athlète** | Évolution du poids, 1RM testés, objectifs par mouvement (ex. squat à 150 kg). Le coach peut consulter le profil, l'historique et les stats de chaque athlète. |
@@ -43,6 +44,7 @@ npm run lint        # oxlint
 npm test            # tests unitaires (Vitest)
 npm run test:db     # règles de sécurité de la base (Supabase local démarré)
 npm run build && npm run test:e2e   # parcours complet coach puis athlète dans Chromium (réinitialise la base locale)
+npm run test:e2e:cardio             # programmation cardio, saisie en séance, historique
 ```
 
 ## Mise en production

@@ -20,6 +20,7 @@ OUT = ROOT / "public" / "modele-programme-praug.xlsx"
 FIXED = [
     ("Séance", 16), ("Exercice", 32), ("Spécialité", 13), ("Superset", 9), ("Type de série", 14), ("Séries", 8),
     ("Reps", 8), ("Charge (kg)", 11), ("% 1RM", 8), ("RPE", 6), ("Back-off (%)", 12), ("Tempo", 9),
+    ("Temps", 9), ("Distance (m)", 11), ("Calories", 9), ("Watts", 8),
     ("Repos (s)", 9), ("Consignes", 40), ("Groupe musculaire", 18),
 ]
 FORCE = [
@@ -27,10 +28,11 @@ FORCE = [
     ("Séries", 8), ("Reps", 8), ("Charge (kg)", 11), ("% 1RM", 8), ("RPE", 6), ("Back-off (%)", 12),
     ("Tempo", 9), ("Consignes", 40),
 ]
-TEXT_COLUMNS = {"Semaine", "Superset", "Reps", "Tempo", "Repos (s)", "Back-off (%)", "% 1RM"}
+TEXT_COLUMNS = {"Semaine", "Superset", "Reps", "Tempo", "Repos (s)", "Back-off (%)", "% 1RM", "Temps"}
 
-# Exercices fournis au départ (supabase/migrations/..._default_exercises.sql)
-seed = (ROOT / "supabase" / "migrations" / "20261121000100_default_exercises.sql").read_text()
+# Exercices fournis au départ (supabase/migrations/..._default_exercises.sql et ..._cardio.sql)
+MIGRATIONS = ROOT / "supabase" / "migrations"
+seed = "".join((MIGRATIONS / f).read_text() for f in ("20261121000100_default_exercises.sql", "20261206000000_cardio.sql"))
 EXERCISES = sorted(re.findall(r"^\s*\('([^']+)'", seed, re.M), key=str.casefold)
 
 MUSCLES = ["Pectoraux", "Dos", "Trapèzes", "Lombaires", "Épaules", "Biceps", "Triceps", "Avant-bras",
@@ -44,7 +46,8 @@ SPECIALTIES = ["Bodybuilding", "Force", "Cardio"]
 KEYS = {"bloc": "Bloc", "obj": "Objectif", "sem": "Semaine", "seance": "Séance", "ex": "Exercice", "spe": "Spécialité",
         "ss": "Superset", "type": "Type de série", "series": "Séries", "reps": "Reps", "kg": "Charge (kg)",
         "pct": "% 1RM", "rpe": "RPE", "bo": "Back-off (%)", "tempo": "Tempo", "repos": "Repos (s)",
-        "note": "Consignes", "groupe": "Groupe musculaire"}
+        "note": "Consignes", "groupe": "Groupe musculaire",
+        "temps": "Temps", "dist": "Distance (m)", "cal": "Calories", "w": "Watts"}
 
 
 def row(columns, **kw):
@@ -69,12 +72,14 @@ FIXED_EXAMPLE = [
     f(ex="Élévations latérales", ss="A2", series=3, reps="12-15", repos="90"),
     f(ex="Curl haltères incliné", ss="B1", series=3, reps="10-12", repos="0"),
     f(ex="Extension triceps poulie haute", ss="B2", series=3, reps="12-15", repos="75"),
+    f(ex="SkiErg", spe="Cardio", series=6, dist=250, repos="60", note="6 × 250 m, allure soutenue"),
     f(seance="Bas", ex="Squat barre", spe="Force", repos="240"),
     f(ex="Soulevé de terre jambes tendues", series=3, reps="8-10", tempo="3-0-1-0", repos="150"),
     f(ex="Leg curl", series=1, reps="12", rpe=9, repos="90", note="Première série à RPE 9, les deux suivantes à fond"),
     f(series=2, reps="10-12"),
     f(ex="Abduction machine", series=3, reps="15-20", repos="60", note="Exercice créé à l’import (groupe renseigné)", groupe="Abducteurs"),
-    f(ex="Rameur", spe="Cardio", series=1, reps="10", repos="0", note="Retour au calme, 10 minutes"),
+    f(ex="Assault Bike", spe="Cardio", series=10, temps="30 s", w=300, repos="30", note="10 × 30 s à 300 W, 30 s de récupération"),
+    f(ex="Rameur", spe="Cardio", series=1, temps="10 min", repos="0", note="Retour au calme"),
 ]
 
 
@@ -103,16 +108,20 @@ HELP = [
     ("SÉANCES FIXES", "", "Les séances qui se répètent en boucle (Haut, Bas, Push…). Une ligne par exercice. Pour détailler série par série, ajoute des lignes sous l’exercice en laissant la colonne Exercice vide.", ""),
     ("Séance", "Oui (1re ligne)", "Nom de la séance. Vide : reprend celle du dessus.", "Haut, Jour A"),
     ("Exercice", "Oui", "Nom exact d’un exercice de la bibliothèque (liste déroulante). Ligne sans exercice = séries en plus pour l’exercice du dessus.", "Squat barre"),
-    ("Spécialité", "Non", "Bodybuilding (par défaut), Force ou Cardio. Un exercice Force suit l’onglet Bloc Force ; il peut rester sans séries ici.", "Force"),
+    ("Spécialité", "Non", "Bodybuilding, Force ou Cardio. Vide : Cardio pour un exercice du groupe Cardio (rameur, SkiErg…), Bodybuilding sinon. Un exercice Force suit l’onglet Bloc Force ; il peut rester sans séries ici.", "Force"),
     ("Superset", "Non", "Même lettre pour les exercices enchaînés qui se suivent.", "A1 / A2"),
     ("Type de série", "Non", "Série (par défaut), Échauffement, Top set ou Back-off.", "Échauffement"),
-    ("Séries", "Oui", "Nombre de séries de la ligne (20 au plus par exercice).", "3"),
-    ("Reps", "Oui", "Répétitions ou fourchette. En cardio : minutes.", "8, 8-10"),
+    ("Séries", "Oui", "Nombre de séries de la ligne (20 au plus par exercice). En cardio : nombre d’intervalles (1 si vide).", "3"),
+    ("Reps", "Oui (sauf cardio)", "Répétitions ou fourchette. Vide en cardio : les objectifs vont dans Temps, Distance, Calories, Watts.", "8, 8-10"),
     ("Charge (kg)", "Non", "Charge cible. Vide en bodybuilding : l’app préremplit la charge et les reps de la dernière fois.", "82,5"),
     ("% 1RM", "Non", "Charge en % du 1RM de l’athlète (calculée par l’app).", "75"),
     ("RPE", "Non", "De 6 à 10 par demi-points. Vide en bodybuilding : RPE 10.", "9"),
     ("Back-off (%)", "Non", "% retiré à la charge de la top set au-dessus. Suffit à faire de la ligne un back-off.", "10"),
     ("Tempo", "Non", "Descente, pause en bas, montée (X = explosif), pause en haut.", "3-1-X-0"),
+    ("Temps", "Cardio", "Objectif de temps de chaque intervalle : 1:30, 30 s, 20 min. Colonne en texte brut (sinon le tableur en fait une heure).", "1:30, 30 s"),
+    ("Distance (m)", "Cardio", "Distance de chaque intervalle, en mètres.", "500"),
+    ("Calories", "Cardio", "Calories de chaque intervalle (affichées par l’ergomètre).", "20"),
+    ("Watts", "Cardio", "Puissance moyenne à tenir, avec un temps, une distance ou des calories. Au moins un objectif cardio par ligne, combinables : 500 m en 1:45, 30 s à 300 W.", "250"),
     ("Repos (s)", "Non", "Repos après chaque série, en secondes (90 par défaut, 180 en force). Aussi 1:30 ou 2 min.", "120"),
     ("Consignes", "Non", "Consignes visibles par l’athlète pendant la séance.", "Dos plat"),
     ("Groupe musculaire", "Si nouvel exercice", "Pour un exercice absent de la bibliothèque : il est créé à l’import avec ce groupe.", "Abducteurs"),

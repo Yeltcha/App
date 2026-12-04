@@ -13,6 +13,7 @@ import { groupByExercise } from '../lib/sessionSets'
 import { machineLabel } from '../lib/machines'
 import { ConfirmDialog } from '../components/Dialog'
 import { describeTempo } from '../lib/tempo'
+import { describeCardio, describeSessionCardio, metricsOf, sessionTarget } from '../lib/cardio'
 import { ErrorMessage, Loading } from '../components/Feedback'
 
 export default function SessionDetailPage() {
@@ -77,7 +78,7 @@ export default function SessionDetailPage() {
         // Même tempo partout : affiché une fois sur l'exercice, sinon série par série
         const sameTempo = group.every((s) => s.tempo === group[0].tempo)
         const tempo = sameTempo ? group[0].tempo : null
-        const best = Math.max(...group.map((s) => estimate1RM(Number(s.weight_kg), s.reps) ?? 0))
+        const best = group[0].specialty === 'cardio' ? 0 : Math.max(...group.map((s) => estimate1RM(Number(s.weight_kg), s.reps) ?? 0))
         return (
           <section key={pos} className="card" aria-labelledby={`d-${pos}`}>
             <h2 id={`d-${pos}`}>{slot && <span className="superset-tag" title={`Superset ${slot.letter}`}>{slotLabel(slot)}</span>}{ex?.name}</h2>
@@ -89,7 +90,9 @@ export default function SessionDetailPage() {
                   {s.set_kind !== 'normal' && (
                     <span className="set-kind">{SET_KIND_LABELS[s.set_kind]}{s.set_kind === 'backoff' && s.backoff_pct !== null ? ` −${formatNumber(Number(s.backoff_pct))} %` : ''}</span>
                   )}
-                  {formatKg(Number(s.weight_kg))} × {s.reps}{s.specialty === 'cardio' ? ' min' : ''}
+                  {s.specialty === 'cardio'
+                    ? <>{describeSessionCardio(s)}{metricsOf(sessionTarget(s)).length > 0 && <span className="set-rpe"> (objectif {describeCardio(sessionTarget(s))})</span>}</>
+                    : `${formatKg(Number(s.weight_kg))} × ${s.reps}`}
                   {!sameTempo && s.tempo && <span className="set-rpe" title={describeTempo(s.tempo)}> · tempo {s.tempo}</span>}
                   {s.rpe !== null && <span className="set-rpe"> · RPE {formatRpe(Number(s.rpe))}{s.target_rpe !== null ? ` (cible ${formatRpe(Number(s.target_rpe))})` : ''}</span>}
                 </li>

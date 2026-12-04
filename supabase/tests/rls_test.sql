@@ -180,6 +180,22 @@ do $$ begin
   end;
 end $$;
 update public.session_sets set tempo = null where session_id = '60000000-0000-0000-0000-000000000001';
+-- Cardio : l'athlète saisit son réalisé (temps, distance, calories, watts) à côté de l'objectif
+insert into public.session_sets (session_id, exercise_id, exercise_position, set_number, reps, weight_kg, specialty,
+  target_distance_m, target_duration_sec, distance_m, duration_sec, done)
+select '60000000-0000-0000-0000-000000000001', id, 2, 1, 0, 0, 'cardio', 500, 105, 500, 105, true
+from public.exercises where name = 'SkiErg';
+update public.session_sets set duration_sec = 102, watts = 260 where specialty = 'cardio';
+do $$ begin
+  assert (select duration_sec from public.session_sets where specialty = 'cardio') = 102, 'temps réalisé enregistré';
+  assert (select target_duration_sec from public.session_sets where specialty = 'cardio') = 105, 'objectif gardé';
+  begin
+    update public.session_sets set watts = 5000 where specialty = 'cardio';
+    raise exception 'des watts hors bornes auraient dû être refusés';
+  exception when check_violation then null;
+  end;
+end $$;
+delete from public.session_sets where specialty = 'cardio';
 
 -- Une seule séance en cours
 insert into public.sessions (name) values ('En cours');

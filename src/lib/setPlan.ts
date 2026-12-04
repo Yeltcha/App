@@ -1,4 +1,5 @@
 import { formatKg, formatNumber } from './numbers'
+import { CARDIO_METRICS, cardioTarget, describeCardio } from './cardio'
 import { formatRpe, loadFromRpe, roundLoad, RPE_VALUES } from './rpe'
 import type { ReferenceMax } from './oneRepMax'
 import type { Specialty, WorkoutExercise } from './types'
@@ -29,6 +30,11 @@ export interface PlannedSet {
   backoff_pct?: number | null
   /** Charge en % du 1RM de l'athlète (programmation Force) ; absent des anciens plans */
   pct_1rm?: number | null
+  /** Cardio : objectifs de l'intervalle (voir lib/cardio) ; les anciens plans n'ont que rep_min en minutes */
+  duration_sec?: number | null
+  distance_m?: number | null
+  calories?: number | null
+  watts?: number | null
 }
 
 type PlanSource = Pick<WorkoutExercise,
@@ -47,6 +53,7 @@ export function plannedSets(item: PlanSource): PlannedSet[] {
       tempo: s.tempo !== undefined ? s.tempo : item.tempo ?? null,
       backoff_pct: s.kind === 'backoff' && s.backoff_pct != null ? Number(s.backoff_pct) : null,
       pct_1rm: s.pct_1rm != null ? Number(s.pct_1rm) : null,
+      ...cardioFields(s),
     }))
   }
   return Array.from({ length: item.target_sets }, () => ({
@@ -59,6 +66,13 @@ export function plannedSets(item: PlanSource): PlannedSet[] {
     backoff_pct: null,
     pct_1rm: null,
   }))
+}
+
+/** Objectifs cardio présents dans une série enregistrée */
+function cardioFields(s: PlannedSet): Partial<PlannedSet> {
+  const out: Partial<PlannedSet> = {}
+  for (const m of CARDIO_METRICS) if (s[m] != null) out[m] = Number(s[m])
+  return out
 }
 
 /** Pourcentage du 1RM accepté */
@@ -142,10 +156,10 @@ export function rampRpe<T extends { target_rpe: number | null; kind: SetKind }>(
   })
 }
 
-/** « 5 @ RPE 8, ≈ 112,5 kg » ou « 10 min » pour le cardio. */
+/** « 5 @ RPE 8, ≈ 112,5 kg », ou « 500 m en 1:45 » pour le cardio. */
 export function describeSet(set: PlannedSet, specialty: Specialty, loadKg: number | null): string {
+  if (specialty === 'cardio') return describeCardio(cardioTarget(set))
   const reps = set.rep_max ? `${set.rep_min}–${set.rep_max}` : `${set.rep_min}`
-  if (specialty === 'cardio') return `${reps} min`
   let text = reps
   if (set.pct_1rm != null) text += ` à ${formatNumber(set.pct_1rm)} % du 1RM`
   if (set.target_rpe !== null) text += ` @ RPE ${formatRpe(set.target_rpe)}`

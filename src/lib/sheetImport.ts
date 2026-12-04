@@ -14,18 +14,20 @@ import { parseDecimal } from './numbers'
 import { RPE_VALUES } from './rpe'
 import { backoffReference, describeSet, isValidBackoffPct, isValidPct1rm, planSummary, SET_KIND_LABELS, type PlannedSet, type SetKind } from './setPlan'
 import { parseTempo } from './tempo'
+import { cardioMinutes, parseCardioFields } from './cardio'
 import { MUSCLE_LABELS, SPECIALTY_LABELS, type BlockGoal, type Exercise, type MuscleGroup, type Specialty } from './types'
 
 /** Colonnes du modèle, dans l'ordre */
 export const TEMPLATE_COLUMNS = [
   'Bloc', 'Objectif', 'Semaine', 'Séance', 'Exercice', 'Superset', 'Type de série', 'Séries', 'Reps',
   'Charge (kg)', 'RPE', 'Back-off (%)', 'Tempo', 'Repos (s)', 'Consignes', 'Spécialité', 'Groupe musculaire',
+  'Temps', 'Distance (m)', 'Calories', 'Watts',
 ] as const
 
 /** Modèle à séances fixes : onglet « Séances fixes » */
 export const FIXED_COLUMNS = [
   'Séance', 'Exercice', 'Spécialité', 'Superset', 'Type de série', 'Séries', 'Reps', 'Charge (kg)', '% 1RM', 'RPE',
-  'Back-off (%)', 'Tempo', 'Repos (s)', 'Consignes', 'Groupe musculaire',
+  'Back-off (%)', 'Tempo', 'Temps', 'Distance (m)', 'Calories', 'Watts', 'Repos (s)', 'Consignes', 'Groupe musculaire',
 ] as const
 
 /** Modèle à séances fixes : onglet « Bloc Force » */
@@ -37,6 +39,7 @@ export const FORCE_COLUMNS = [
 type Column =
   | 'bloc' | 'objectif' | 'semaine' | 'seance' | 'exercice' | 'superset' | 'type' | 'series' | 'reps'
   | 'charge' | 'pct1rm' | 'rpe' | 'backoff' | 'tempo' | 'repos' | 'consignes' | 'specialite' | 'groupe'
+  | 'temps' | 'distance' | 'calories' | 'watts'
 
 /** Écriture simplifiée pour comparer : minuscules, sans accents ni ponctuation */
 export function normalize(text: string): string {
@@ -63,6 +66,10 @@ const HEADER_ALIASES: Record<Column, string[]> = {
   consignes: ['consignes', 'consigne', 'notes', 'commentaire'],
   specialite: ['specialite', 'type d entrainement'],
   groupe: ['groupe musculaire', 'groupe', 'muscle', 'muscle principal'],
+  temps: ['temps', 'duree', 'time'],
+  distance: ['distance', 'distance m', 'metres', 'm'],
+  calories: ['calories', 'cal', 'kcal'],
+  watts: ['watts', 'w', 'puissance'],
 }
 
 /** En-tête sans ses parenthèses : « Charge (kg) » → « charge » */
@@ -300,7 +307,10 @@ interface DraftWorkout {
   drafts: Draft[]
 }
 
-const SET_COLUMNS: Column[] = ['series', 'reps', 'charge', 'pct1rm', 'rpe', 'backoff', 'type', 'tempo']
+/** Objectifs cardio d'un intervalle */
+const CARDIO_COLUMNS: Column[] = ['temps', 'distance', 'calories', 'watts']
+
+const SET_COLUMNS: Column[] = ['series', 'reps', 'charge', 'pct1rm', 'rpe', 'backoff', 'type', 'tempo', ...CARDIO_COLUMNS]
 
 /**
  * Lit les colonnes de séries d'une ligne. `required` : séries et reps obligatoires
@@ -332,13 +342,17 @@ function readSetLine(row: Row, cardio: boolean, required: boolean, fail: (m: str
     const n = Number(seriesCell)
     if (!Number.isInteger(n) || n < 1 || n > 20) fail(`Séries « ${seriesCell} » invalide : un nombre de 1 à 20.`)
     else count = n
-  } else if (required && kind === 'normal') {
+  } else if (required && kind === 'normal' && !cardio) {
+    // Cardio : un seul intervalle par défaut (ex. 20 min de course)
     fail('Nombre de séries manquant.')
   }
 
+  if (cardio) return readCardioLine(row, kind, count, fail)
+  if (CARDIO_COLUMNS.some((c) => row.get(c))) fail('Temps, Distance, Calories et Watts sont réservés aux exercices Cardio (colonne Spécialité).')
+
   const repsCell = row.get('reps')
   let reps: { min: number; max: number | null } = { min: 1, max: null }
-  if (!repsCell) fail(cardio ? 'Durée manquante (colonne Reps, en minutes).' : 'Répétitions manquantes (ex. 8 ou 8-10).')
+  if (!repsCell) fail('Répétitions manquantes (ex. 8 ou 8-10).')
   else {
     const r = parseReps(repsCell)
     if (r) reps = r
@@ -383,9 +397,33 @@ function readSetLine(row: Row, cardio: boolean, required: boolean, fail: (m: str
   return {
     row: row.number, kind, count,
     set: {
-      rep_min: reps.min, rep_max: cardio ? null : reps.max, target_rpe: rpe, target_weight_kg: load, tempo,
+      rep_min: reps.min, rep_max: reps.max, target_rpe: rpe, target_weight_kg: load, tempo,
       backoff_pct: kind === 'backoff' ? pct : null, pct_1rm: pct1rm,
     },
+  }
+}
+
+/**
+ * Intervalles cardio : objectifs en Temps, Distance (m), Calories et Watts (au moins un).
+ * Les anciens modèles donnent des minutes dans la colonne Reps.
+ */
+function readCardioLine(row: Row, kind: SetKind, count: number, fail: (m: string) => void): SetLine {
+  if (kind === 'top' || kind === 'backoff') fail(`Type de série « ${SET_KIND_LABELS[kind]} » : en cardio, seulement Série ou Échauffement.`)
+  let time = row.get('temps')
+  const repsCell = row.get('reps')
+  if (!time && repsCell && !CARDIO_COLUMNS.some((c) => row.get(c))) {
+    // Ancien modèle : minutes dans la colonne Reps
+    if (/^\d+(?:[.,]\d+)?$/.test(repsCell.trim())) time = `${repsCell.trim()} min`
+    else fail(`Reps « ${repsCell} » : en cardio, indique les minutes dans Temps (ex. 20 min ou 1:30).`)
+  }
+  const t = parseCardioFields({ time, distance: row.get('distance'), calories: row.get('calories'), watts: row.get('watts') })
+  if (typeof t === 'string') {
+    fail(`Cardio : ${t} (colonnes Temps, Distance (m), Calories, Watts).`)
+    return { row: row.number, kind: 'normal', count, set: { rep_min: 1, rep_max: null, target_rpe: null, target_weight_kg: null, tempo: null } }
+  }
+  return {
+    row: row.number, kind: kind === 'warmup' ? 'warmup' : 'normal', count,
+    set: { rep_min: cardioMinutes(t), rep_max: null, target_rpe: null, target_weight_kg: null, tempo: null, backoff_pct: null, pct_1rm: null, ...t },
   }
 }
 
@@ -437,7 +475,7 @@ interface ParseOptions {
  * Onglet « Programme » (blocs et semaines facultatifs) ou « Séances fixes » (options.fixed).
  * `exercises` : bibliothèque, pour retrouver les exercices par leur nom.
  */
-export function parseProgramSheet(rows: string[][], exercises: Pick<Exercise, 'id' | 'name'>[], options: ParseOptions = {}): ImportPlan {
+export function parseProgramSheet(rows: string[][], exercises: (Pick<Exercise, 'id' | 'name'> & Partial<Pick<Exercise, 'muscle_group'>>)[], options: ParseOptions = {}): ImportPlan {
   const { sheet, fixed = false } = options
   const errors: ImportIssue[] = []
   const plan: ImportPlan = { blocks: [], workouts: [], newExercises: [], forcePlans: [], errors }
@@ -532,7 +570,9 @@ export function parseProgramSheet(rows: string[][], exercises: Pick<Exercise, 'i
       }
 
       const specialtyCell = row.get('specialite')
-      let specialty: Specialty = 'bodybuilding'
+      // Sans spécialité : Cardio pour un exercice du groupe Cardio, Bodybuilding sinon
+      const muscle = found?.muscle_group ?? created.get(normalize(exerciseCell))?.muscle_group
+      let specialty: Specialty = muscle === 'cardio' ? 'cardio' : 'bodybuilding'
       if (specialtyCell) {
         const sp = SPECIALTY_ALIASES[normalize(specialtyCell)]
         if (!sp) fail(`Spécialité « ${specialtyCell} » inconnue : ${Object.values(SPECIALTY_LABELS).join(', ')}.`)
@@ -653,7 +693,8 @@ function finishExercise(d: Draft, errors: ImportIssue[], sheet: string | undefin
   }
   const simple = d.sets.length === 1 && d.sets[0].kind === 'normal'
   const first = d.sets[0].set
-  if (simple && first.pct_1rm == null) {
+  // Cardio : les objectifs n'existent que dans le plan, toujours enregistré
+  if (simple && first.pct_1rm == null && e.specialty !== 'cardio') {
     Object.assign(e, {
       target_sets: d.sets[0].count, rep_min: first.rep_min, rep_max: first.rep_max,
       target_weight_kg: first.target_weight_kg, target_rpe: first.target_rpe, tempo: first.tempo ?? null, set_plan: null,

@@ -27,6 +27,7 @@ import { formatRpe, percentOf1RM, RPE_VALUES, rirFor } from '../lib/rpe'
 import { backoffReference, backoffUpdates, backoffWeight, SET_KIND_LABELS } from '../lib/setPlan'
 import { planDropSet, setLabels } from '../lib/dropSet'
 import { compactTempo, describeTempo, parseTempo } from '../lib/tempo'
+import { CARDIO_SHORT, copySessionCardio, describeCardio, fieldText, formatMetric, metricsOf, parseMetric, sessionMetrics, sessionTarget, type CardioMetric } from '../lib/cardio'
 
 export default function ActiveSessionPage() {
   const { profile } = useAuth()
@@ -188,6 +189,7 @@ function SessionRunner({ session }: { session: Session }) {
       set_kind: kind,
       ...(pct !== null ? { backoff_pct: pct } : {}),
       superset_group: last.superset_group,
+      ...(last.specialty === 'cardio' ? copySessionCardio(last) : {}),
     })
     if (error) setError(error.message)
     await sets.refetch()
@@ -286,8 +288,10 @@ function SessionRunner({ session }: { session: Session }) {
     setPicking(false)
     const position = groups.length ? groups[groups.length - 1][0] + 1 : 0
     // On reprend les séries de la dernière fois (charges et répétitions), modifiables
-    const before = (await lastSessionSets(session.athlete_id, [exercise.id])).get(exercise.id)?.sets
-    const model = before?.length ? before : [{ reps: 10, weight_kg: 0 }]
+    // Exercice cardio : un intervalle sans objectif, le réalisé se saisit en temps, distance…
+    const cardio = exercise.muscle_group === 'cardio'
+    const before = cardio ? undefined : (await lastSessionSets(session.athlete_id, [exercise.id])).get(exercise.id)?.sets
+    const model = before?.length ? before : [{ reps: cardio ? 0 : 10, weight_kg: 0 }]
     const { error } = await supabase.from('session_sets').insert(model.map((s, i) => ({
       session_id: session.id,
       exercise_id: exercise.id,
@@ -295,7 +299,8 @@ function SessionRunner({ session }: { session: Session }) {
       set_number: i + 1,
       reps: s.reps,
       weight_kg: s.weight_kg,
-      rest_sec: 90,
+      rest_sec: cardio ? 60 : 90,
+      ...(cardio ? { specialty: 'cardio' as const } : {}),
     })))
     if (error) setError(error.message)
     await sets.refetch()
@@ -395,7 +400,7 @@ function SessionRunner({ session }: { session: Session }) {
                 <span className="station" aria-hidden="true">{slot ? slotLabel(slot) : String(index + 1).padStart(2, '0')}</span>
                 {exercise?.name ?? 'Exercice'}
               </h2>
-              {collapsed && <span className="muted small fold-summary">{doneHere} / {group.length} {cardio ? 'blocs' : 'séries'}</span>}
+              {collapsed && <span className="muted small fold-summary">{doneHere} / {group.length} {cardio ? 'intervalles' : 'séries'}</span>}
               <CollapseButton label={exercise?.name ?? 'l’exercice'} collapsed={collapsed} controls={bodyId} onToggle={() => folded.toggle(String(position))} />
             </div>
             <div id={bodyId} className="block-body" hidden={collapsed}>
@@ -409,9 +414,9 @@ function SessionRunner({ session }: { session: Session }) {
             )}
             <p className="muted small exercise-meta">
               {eq && <span>{machineLabel(eq)}</span>}
-              <span>{prev?.sets.length
+              {!cardio && <span>{prev?.sets.length
                 ? `Dernière fois${prev.date ? ` (${formatShortDate(prev.date)})` : ''} : ${prev.sets.map((p) => `${formatNumber(p.weight_kg)} × ${p.reps}`).join(' · ')}`
-                : 'Première fois sur cet exercice'}</span>
+                : 'Première fois sur cet exercice'}</span>}
             </p>
             {showNotes && (planned?.notes || exercise?.description) && (
               <div className="coach-notes">
@@ -419,6 +424,15 @@ function SessionRunner({ session }: { session: Session }) {
                 {planned?.notes && <p>{planned.notes}</p>}
                 {exercise?.description && <p className="muted">{exercise.description}</p>}
               </div>
+            )}
+            {cardio && metricsOf(sessionTarget(nextSet)).length > 0 && (
+              <p className="rpe-target cardio-target">
+                <span className="rpe-target-value">{describeCardio(sessionTarget(nextSet))}</span>
+                <span>
+                  Objectif{group.length > 1 ? ` de l’intervalle ${nextSet.set_number}` : ''}
+                  {group[0].rest_sec > 0 && group.length > 1 ? `, repos ${group[0].rest_sec} s entre les intervalles` : ''}
+                </span>
+              </p>
             )}
             {targetRpe !== null && (
               <p className="rpe-target">
@@ -453,13 +467,18 @@ function SessionRunner({ session }: { session: Session }) {
               </div>
             )}
             {!cardio && isBarbellExercise(exercise?.name) && <BarLoad weightKg={Number(nextSet.weight_kg)} />}
+            {cardio ? (
+              <CardioTable group={group} exerciseName={exercise?.name ?? ''}
+                onUpdate={(id, patch) => updateSet(id, patch)}
+                onToggle={toggleDone} onRemove={removeSet} />
+            ) : (
             <table className="sets-table">
               <caption className="visually-hidden">Séries de {exercise?.name}</caption>
               <thead>
                 <tr>
                   <th scope="col">Série</th>
                   <th scope="col">kg</th>
-                  <th scope="col">{cardio ? 'Min' : 'Reps'}</th>
+                  <th scope="col">Reps</th>
                   {/* RPE ressenti : facultatif, proposé sur tous les exercices */}
                   <th scope="col"><abbr title="RPE ressenti (facultatif)">RPE</abbr></th>
                   <th scope="col">Faite</th>
@@ -479,8 +498,9 @@ function SessionRunner({ session }: { session: Session }) {
                 ))}
               </tbody>
             </table>
+            )}
             <div className="set-actions">
-              <button type="button" className="add-set" onClick={() => addSet(group)}>+ Ajouter une série</button>
+              <button type="button" className="add-set" onClick={() => addSet(group)}>{cardio ? '+ Ajouter un intervalle' : '+ Ajouter une série'}</button>
               {!cardio && !nextSet.tempo && editingTempo !== position && (
                 <button type="button" className="add-set" onClick={() => setEditingTempo(position)}
                   aria-label={`Ajouter un tempo, ${exercise?.name ?? 'exercice'}`}>+ Tempo</button>
@@ -681,6 +701,103 @@ function SetRow({ set, exerciseName, cardio, showTarget, label: shown, before, o
         <label className="check">
           <input type="checkbox" checked={done} onChange={() => { setDone(!done); onToggle() }} />
           <span className="visually-hidden">Série faite, {label}</span>
+        </label>
+      </td>
+      <td>
+        <button type="button" className="icon-button" onClick={onRemove} aria-label={`Supprimer ${label}`}>
+          <span aria-hidden="true">✕</span>
+        </button>
+      </td>
+    </tr>
+  )
+}
+
+/** Intervalles cardio : objectif et réalisé (temps, distance, calories, watts), RPE ressenti, case « fait ». */
+function CardioTable({ group, exerciseName, onUpdate, onToggle, onRemove }: {
+  group: SessionSet[]
+  exerciseName: string
+  onUpdate: (id: string, patch: Partial<SessionSet>) => void
+  onToggle: (set: SessionSet) => void
+  onRemove: (set: SessionSet) => void
+}) {
+  const metrics = sessionMetrics(group)
+  return (
+    <table className="sets-table cardio-table">
+      <caption className="visually-hidden">Intervalles de {exerciseName}</caption>
+      <thead>
+        <tr>
+          <th scope="col"><abbr title="Intervalle">Int.</abbr></th>
+          {metrics.map((m) => <th key={m} scope="col">{CARDIO_SHORT[m]}</th>)}
+          <th scope="col"><abbr title="RPE ressenti (facultatif)">RPE</abbr></th>
+          <th scope="col">Fait</th>
+          <th scope="col"><span className="visually-hidden">Supprimer</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {group.map((set) => (
+          <CardioRow key={set.id} set={set} metrics={metrics} exerciseName={exerciseName}
+            onUpdate={(patch) => onUpdate(set.id, patch)} onToggle={() => onToggle(set)} onRemove={() => onRemove(set)} />
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+const METRIC_ARIA: Record<CardioMetric, string> = { duration_sec: 'Temps', distance_m: 'Distance en mètres', calories: 'Calories', watts: 'Watts' }
+
+function CardioRow({ set, metrics, exerciseName, onUpdate, onToggle, onRemove }: {
+  set: SessionSet; metrics: CardioMetric[]; exerciseName: string
+  onUpdate: (patch: Partial<SessionSet>) => void; onToggle: () => void; onRemove: () => void
+}) {
+  const [done, setDone] = useState(set.done)
+  const [syncedDone, setSyncedDone] = useState(set.done)
+  if (set.done !== syncedDone) {
+    setSyncedDone(set.done)
+    setDone(set.done)
+  }
+  const label = `${exerciseName}, intervalle ${set.set_number}`
+  const target = sessionTarget(set)
+  function commit(metric: CardioMetric, input: HTMLInputElement) {
+    const value = parseMetric(metric, input.value)
+    if (value === undefined) {
+      input.setCustomValidity(metric === 'duration_sec' ? 'Saisis un temps, par exemple 1:45 ou 30 s' : 'Saisis un nombre entier')
+      input.reportValidity()
+      return
+    }
+    input.setCustomValidity('')
+    if (value !== (set[metric] ?? null)) onUpdate({ [metric]: value })
+  }
+  return (
+    <tr className={done ? 'done' : undefined}>
+      <th scope="row">
+        <span className="set-num">{set.set_kind === 'warmup' ? <abbr title="Échauffement">Éch.</abbr> : set.set_number}</span>
+      </th>
+      {metrics.map((m) => (
+        <td key={m}>
+          <input key={String(set[m] ?? '')} type="text" inputMode={m === 'duration_sec' ? 'text' : 'numeric'} enterKeyHint="next"
+            aria-label={`${METRIC_ARIA[m]}, ${label}`} defaultValue={fieldText(m, set[m])}
+            placeholder={m === 'duration_sec' ? 'm:ss' : undefined}
+            onInput={(e) => e.currentTarget.setCustomValidity('')}
+            onBlur={(e) => commit(m, e.currentTarget)} />
+          {target[m] !== null && (
+            <span className="set-before" title="Objectif du coach">
+              <span className="visually-hidden">Objectif : </span>{formatMetric(m, target[m])}
+            </span>
+          )}
+        </td>
+      ))}
+      <td>
+        <select className="rpe-select" aria-label={`RPE ressenti, ${label}`}
+          value={set.rpe !== null ? String(Number(set.rpe)) : ''}
+          onChange={(e) => onUpdate({ rpe: e.target.value ? Number(e.target.value) : null })}>
+          <option value="">–</option>
+          {[5, 5.5, ...RPE_VALUES].map((r) => <option key={r} value={String(r)}>{formatRpe(r)}</option>)}
+        </select>
+      </td>
+      <td>
+        <label className="check">
+          <input type="checkbox" checked={done} onChange={() => { setDone(!done); onToggle() }} />
+          <span className="visually-hidden">Intervalle fait, {label}</span>
         </label>
       </td>
       <td>

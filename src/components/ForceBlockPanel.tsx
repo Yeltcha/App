@@ -271,8 +271,8 @@ function WeekForm({ program, cell, base, plan, previous, max, check, onDone }: {
   max: ReferenceMax | undefined
   check: Check; onDone: () => unknown
 }) {
-  const baseRows = () => plannedSets(base).map(toRow)
-  const [rows, setRows] = useState<RowState[]>(() => (plan ?? previous)?.set_plan.map(toRow) ?? baseRows())
+  const baseRows = () => plannedSets(base).map((s) => toRow(s))
+  const [rows, setRows] = useState<RowState[]>(() => (plan ?? previous)?.set_plan.map((s) => toRow(s)) ?? baseRows())
   const [count, setCount] = useState(String(rows.length))
   const [notes, setNotes] = useState((plan ?? previous)?.notes ?? '')
   const [error, setError] = useState<string | null>(null)
@@ -304,7 +304,7 @@ function WeekForm({ program, cell, base, plan, previous, max, check, onDone }: {
             : 'Pas encore de séries pour cette semaine : on part du réglage de base de l’exercice.'}
       </p>
       <div className="row wrap">
-        {previous && <button type="button" onClick={() => load(previous.set_plan.map(toRow), previous.notes)}>Reprendre la semaine précédente</button>}
+        {previous && <button type="button" onClick={() => load(previous.set_plan.map((s) => toRow(s)), previous.notes)}>Reprendre la semaine précédente</button>}
         <button type="button" onClick={() => load(baseRows(), base.notes)}>Reprendre le réglage de base</button>
       </div>
       <div className="field inline">
