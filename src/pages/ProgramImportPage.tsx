@@ -103,7 +103,7 @@ export default function ProgramImportPage() {
 
       <section className="card stack">
         <h2>1. Le modèle</h2>
-        <p className="muted small">Onglet Séances fixes : les séances qui se répètent, une ligne par exercice (et une ligne par série si tu veux les détailler). Onglet Bloc Force : les exercices Force, semaine par semaine. Onglet Aide : le rôle de chaque colonne.</p>
+        <p className="muted small">Onglet Séances fixes : les séances qui se répètent, une ligne par exercice (et une ligne par série si tu veux les détailler). Onglet Bloc Force : les exercices Force, séance par séance. Onglet Aide : le rôle de chaque colonne.</p>
         <div className="row wrap">
           <a className="button" href={TEMPLATE_SHEET_URL} target="_blank" rel="noreferrer">Copier le modèle Google Sheets</a>
           <a className="button" href={TEMPLATE_XLSX} download>Télécharger le modèle Excel</a>
@@ -202,7 +202,7 @@ function Preview({ plan, onReload, reading }: { plan: ImportPlan; onReload?: () 
         {reload}
       </div>
       <p>
-        {plan.blocks.length > 0 && <>{plan.blocks.length} bloc{plan.blocks.length > 1 ? 's' : ''} ({plan.blocks.reduce((n, b) => n + b.weeks, 0)} semaines), </>}
+        {plan.blocks.length > 0 && <>{plan.blocks.length} bloc{plan.blocks.length > 1 ? 's' : ''}{plan.forcePlans.length ? ' Force' : ''} ({plan.blocks.reduce((n, b) => n + b.weeks, 0)} {plan.forcePlans.length ? 'séances de bloc' : 'semaines'}), </>}
         {plan.workouts.length} séance{plan.workouts.length > 1 ? 's' : ''}, {exerciseCount} exercice{exerciseCount > 1 ? 's' : ''}.
       </p>
       {plan.newExercises.length > 0 && (
@@ -239,12 +239,12 @@ function Preview({ plan, onReload, reading }: { plan: ImportPlan; onReload?: () 
   )
 }
 
-/** Bloc Force : semaine par semaine, les séries de chaque exercice Force */
+/** Bloc Force : séance par séance, les séries de chaque exercice Force */
 function ForcePreview({ plan }: { plan: ImportPlan }) {
   const weeks: { title: string; goal: string; items: ImportPlan['forcePlans'] }[] = []
   const sorted = [...plan.forcePlans].sort((a, b) => a.block - b.block || a.week - b.week || a.workout - b.workout || a.exercise - b.exercise)
   for (const f of sorted) {
-    const title = `${plan.blocks[f.block].name} · semaine ${f.week}`
+    const title = `${plan.blocks[f.block].name} · séance ${f.week}`
     const last = weeks.at(-1)
     if (last?.title === title) last.items.push(f)
     else weeks.push({ title, goal: BLOCK_GOAL_LABELS[plan.blocks[f.block].goal], items: [f] })

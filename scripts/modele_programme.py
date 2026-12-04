@@ -24,11 +24,11 @@ FIXED = [
     ("Repos (s)", 9), ("Consignes", 40), ("Groupe musculaire", 18),
 ]
 FORCE = [
-    ("Bloc", 14), ("Objectif", 13), ("Semaine", 9), ("Séance", 16), ("Exercice", 28), ("Type de série", 14),
+    ("Bloc", 14), ("Objectif", 13), ("N° séance", 10), ("Séance", 16), ("Exercice", 28), ("Type de série", 14),
     ("Séries", 8), ("Reps", 8), ("Charge (kg)", 11), ("% 1RM", 8), ("RPE", 6), ("Back-off (%)", 12),
     ("Tempo", 9), ("Consignes", 40),
 ]
-TEXT_COLUMNS = {"Semaine", "Superset", "Reps", "Tempo", "Repos (s)", "Back-off (%)", "% 1RM", "Temps"}
+TEXT_COLUMNS = {"N° séance", "Superset", "Reps", "Tempo", "Repos (s)", "Back-off (%)", "% 1RM", "Temps"}
 
 # Exercices fournis au départ (supabase/migrations/..._default_exercises.sql et ..._cardio.sql)
 MIGRATIONS = ROOT / "supabase" / "migrations"
@@ -43,7 +43,7 @@ GOALS = ["Force", "Puissance", "Affûtage", "Décharge", "Hypertrophie", "Endura
          "Préparation générale", "Technique", "Autre"]
 SPECIALTIES = ["Bodybuilding", "Force", "Cardio"]
 
-KEYS = {"bloc": "Bloc", "obj": "Objectif", "sem": "Semaine", "seance": "Séance", "ex": "Exercice", "spe": "Spécialité",
+KEYS = {"bloc": "Bloc", "obj": "Objectif", "sem": "N° séance", "seance": "Séance", "ex": "Exercice", "spe": "Spécialité",
         "ss": "Superset", "type": "Type de série", "series": "Séries", "reps": "Reps", "kg": "Charge (kg)",
         "pct": "% 1RM", "rpe": "RPE", "bo": "Back-off (%)", "tempo": "Tempo", "repos": "Repos (s)",
         "note": "Consignes", "groupe": "Groupe musculaire",
@@ -83,7 +83,7 @@ FIXED_EXAMPLE = [
 ]
 
 
-def force_week(n, squat_top, squat_pct, bench_top, bench_rpe):
+def force_session(n, squat_top, squat_pct, bench_top, bench_rpe):
     first = dict(bloc="Force 1", obj="Force", sem=str(n)) if n == 1 else dict(sem=str(n))
     return [
         b(**first, seance="Haut", ex="Développé couché barre", type="Échauffement", series=2, reps="5", pct="60"),
@@ -96,11 +96,11 @@ def force_week(n, squat_top, squat_pct, bench_top, bench_rpe):
 
 
 FORCE_EXAMPLE = [
-    *force_week(1, "3", "85", "5", 8),
-    *force_week(2, "3", "87,5", "4", 8.5),
-    *force_week(3, "2", "90", "3", 9),
+    *force_session(1, "3", "85", "5", 8),
+    *force_session(2, "3", "87,5", "4", 8.5),
+    *force_session(3, "2", "90", "3", 9),
     b(bloc="Décharge", obj="Décharge", sem="1", seance="Haut", ex="Développé couché barre", series=3, reps="5", pct="70"),
-    b(seance="Bas", ex="Squat barre", series=3, reps="5", pct="70", note="Semaine légère avant le bloc suivant"),
+    b(seance="Bas", ex="Squat barre", series=3, reps="5", pct="70", note="Séance légère avant le bloc suivant"),
 ]
 
 HELP = [
@@ -126,16 +126,16 @@ HELP = [
     ("Consignes", "Non", "Consignes visibles par l’athlète pendant la séance.", "Dos plat"),
     ("Groupe musculaire", "Si nouvel exercice", "Pour un exercice absent de la bibliothèque : il est créé à l’import avec ce groupe.", "Abducteurs"),
     ("", "", "", ""),
-    ("BLOC FORCE", "", "Les exercices Force des séances fixes, semaine par semaine. Les blocs se suivent dans l’ordre de l’onglet. Une semaine du bloc = un tour complet des séances fixes faites par l’athlète. Après le dernier bloc, l’exercice reprend son réglage des séances fixes (ou sa première semaine de bloc).", ""),
+    ("BLOC FORCE", "", "Les exercices Force des séances fixes, séance par séance. Les blocs se suivent dans l’ordre de l’onglet. Chaque fois que l’athlète fait la séance fixe, ses exercices Force passent au n° de séance suivant. Après le dernier bloc, l’exercice reprend son réglage des séances fixes (ou sa première séance de bloc).", ""),
     ("Bloc", "Oui (1re ligne)", "Nom du bloc. Vide : reprend celui du dessus.", "Force 1"),
     ("Objectif", "Non", "Objectif du bloc, sur sa première ligne.", "Force, Décharge"),
-    ("Semaine", "Oui (1re ligne)", "Semaine dans le bloc (1 à 26). Vide : reprend celle du dessus. Durée du bloc = la plus grande semaine.", "1, 2, 3"),
+    ("N° séance", "Oui (1re ligne)", "Numéro de la séance dans le bloc (1 à 26) : 1 = la 1re fois que l’athlète fait cette séance fixe pendant le bloc, 2 = la 2e… Vide : reprend celui du dessus. Durée du bloc = le plus grand numéro.", "1, 2, 3"),
     ("Séance, Exercice", "Oui", "La séance fixe et l’exercice concernés, écrits comme dans l’onglet Séances fixes. Ligne sans exercice = séries en plus pour l’exercice du dessus.", "Bas, Squat barre"),
     ("Séries… Tempo", "", "Comme dans les séances fixes : chaque ligne détaille une ou plusieurs séries.", ""),
-    ("Consignes", "Non", "Consignes de la semaine, à la place de celles de la séance fixe.", "Semaine lourde"),
+    ("Consignes", "Non", "Consignes de cette séance du bloc, à la place de celles de la séance fixe.", "Séance lourde"),
     ("", "", "", ""),
     ("Importer", "", "Dans Praug, espace coach : Programmes > Importer depuis un tableur. Colle le lien du Google Sheets (partagé « Tous les utilisateurs disposant du lien », en lecture) ou dépose le fichier .xlsx. Tous les onglets sont lus. L’app affiche un aperçu et les erreurs ligne par ligne avant de créer le programme.", ""),
-    ("Formules", "", "Les formules sont permises (par exemple une charge = semaine précédente + 2,5) : l’app lit le résultat affiché.", ""),
+    ("Formules", "", "Les formules sont permises (par exemple une charge = séance précédente + 2,5) : l’app lit le résultat affiché.", ""),
     ("Tes exercices", "", "L’onglet Listes contient les exercices fournis au départ. Dans l’app, « Copier ma bibliothèque » donne ta liste à jour, à coller dans la colonne A de Listes.", ""),
 ]
 
@@ -163,7 +163,7 @@ def table(ws, columns, data, first_col):
                 cell.number_format = "@"
                 if isinstance(cell.value, (int, float)):
                     cell.value = str(cell.value)
-    # Repère visuel : chaque nouvelle séance (ou semaine) commence par une ligne teintée
+    # Repère visuel : chaque nouvelle séance (ou n° de séance) commence par une ligne teintée
     names = [name for name, _ in columns]
     mark = names.index(first_col) + 1
     for rr in range(2, len(data) + 2):

@@ -679,7 +679,7 @@ try {
   await coach.getByLabel('Répétitions min.').fill('8')
   await coach.getByLabel('Charge cible en kg (facultatif)').fill('80')
   await coach.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click()
-  await panel.getByText('4 × 8, 80 kg').waitFor()
+  await panel.getByText('4 × 8 @ RPE 10, 80 kg').waitFor()
   assert(true, 'séance créée dans la grille et exercice réglé dans le panneau')
 
   await coach.locator('.week-grid tbody tr').nth(0).getByRole('button', { name: 'Dupliquer' }).click()
@@ -689,7 +689,7 @@ try {
   await coach.getByText('Semaine 1 copiée sur 2 semaines.').waitFor()
   assert((await coach.locator('.week-grid .plan-card').count()) === 3, 'semaine 1 recopiée sur les semaines 2 et 3')
   await coach.locator('.week-grid tbody tr').nth(2).locator('.plan-card').click()
-  await panel.getByText('4 × 8, 85 kg').waitFor()
+  await panel.getByText('4 × 8 @ RPE 10, 85 kg').waitFor()
   assert(true, 'progression cumulée : +5 kg en semaine 3')
 
   const s2 = coach.locator('.week-grid tbody tr').nth(1)

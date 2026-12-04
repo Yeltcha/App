@@ -75,9 +75,9 @@ try {
   await page.getByLabel('Ou un fichier Excel (.xlsx) ou CSV').setInputFiles('public/modele-programme-praug.xlsx')
   await page.getByRole('heading', { name: 'Aperçu' }).waitFor()
   const summary = await page.getByRole('region', { name: 'Aperçu' }).locator('p').first().textContent()
-  assert(summary.includes('2 blocs (4 semaines), 2 séances, 13 exercices'), `aperçu : ${summary}`)
+  assert(summary.includes('2 blocs Force (4 séances de bloc), 2 séances, 13 exercices'), `aperçu : ${summary}`)
   assert(await page.getByText('Abduction machine (Abducteurs)').isVisible(), 'le nouvel exercice est annoncé')
-  assert(await page.getByRole('heading', { name: 'Bloc Force' }).isVisible(), 'le bloc Force est détaillé semaine par semaine')
+  assert(await page.getByRole('heading', { name: 'Bloc Force' }).isVisible(), 'le bloc Force est détaillé séance par séance')
   await shot(page, 'import-apercu')
   await page.getByLabel('Nom du programme').fill('Prépa printemps')
   await page.getByLabel('Attribuer à').selectOption({ label: ATHLETE.name })
@@ -103,9 +103,9 @@ try {
   const ski = haut[6]
   assert(ski.specialty === 'cardio' && ski.set_plan.length === 6 && ski.set_plan.every((s) => s.distance_m === 250), 'cardio : SkiErg 6 × 250 m')
   const { data: plans } = await admin.from('force_plans').select('*').eq('program_id', id)
-  assert(plans.length === 8, '8 plans Force (2 exercices × 4 semaines)')
+  assert(plans.length === 8, '8 plans Force (2 exercices × 4 séances)')
   const squatW2 = plans.find((p) => p.week === 2 && p.set_plan.length === 6 && p.set_plan[2].pct_1rm === 87.5)
-  assert(squatW2, 'squat semaine 2 : top set à 87,5 % du 1RM')
+  assert(squatW2, 'squat séance 2 : top set à 87,5 % du 1RM')
   const { data: abduction } = await admin.from('exercises').select('muscle_group').eq('name', 'Abduction machine').single()
   assert(abduction.muscle_group === 'abducteurs', 'exercice créé dans la bibliothèque')
 

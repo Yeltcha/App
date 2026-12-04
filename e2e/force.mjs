@@ -54,7 +54,7 @@ const [squatItem] = await one(admin.from('workout_exercises').insert([
 await one(admin.from('workout_exercises').insert({ workout_id: haut.id, exercise_id: bench, position: 0, specialty: 'bodybuilding', target_sets: 3, rep_min: 8, target_rpe: 10 }))
 const block = await one(admin.from('program_blocks').insert({ program_id: program.id, name: 'Force 1', goal: 'force', weeks: 2, sessions_per_week: 2 }).select().single())
 await one(admin.from('force_plans').insert([
-  { program_id: program.id, block_id: block.id, workout_exercise_id: squatItem.id, week: 1, notes: 'Semaine 1 : technique',
+  { program_id: program.id, block_id: block.id, workout_exercise_id: squatItem.id, week: 1, notes: 'Séance 1 : technique',
     set_plan: [
       { kind: 'top', rep_min: 3, rep_max: null, target_rpe: null, target_weight_kg: null, pct_1rm: 85, tempo: '3-1-X-0' },
       { kind: 'backoff', rep_min: 5, rep_max: null, target_rpe: null, target_weight_kg: null, backoff_pct: 10 },
@@ -69,7 +69,7 @@ const old = await one(admin.from('sessions').insert({ athlete_id: ids.athlete, n
 await one(admin.from('session_sets').insert([1, 2, 3].map((n) => ({
   session_id: old.id, exercise_id: legCurl, exercise_position: 0, set_number: n, reps: 13, weight_kg: 40, done: true, completed_at: '2026-11-01T10:30:00Z',
 }))))
-assert(true, 'séances Haut et Bas, squat étiqueté Force avec un plan sur 2 semaines')
+assert(true, 'séances Haut et Bas, squat étiqueté Force avec un plan sur 2 séances')
 
 const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '5173', '--strictPort'], { stdio: 'ignore' })
 for (let i = 0; i < 50; i++) {
@@ -103,30 +103,34 @@ try {
   await page.getByRole('button', { name: 'Se connecter' }).click()
   await page.getByRole('heading', { name: /Bonjour Alex/ }).waitFor()
 
-  step('Semaine 1 du bloc : le plan Force remplace le squat de base')
+  step('Séance 1 du bloc : le plan Force remplace le squat de base')
   const week1 = await startBas(page)
   const squat1 = week1.sets.filter((s) => s.exercise_id === squat)
   assert(squat1.map((s) => s.set_kind).join(',') === 'top,backoff,backoff', 'top set puis 2 back-off')
   assert(squat1.map((s) => Number(s.weight_kg)).join(',') === '120,107.5,107.5', '85 % de 140 kg = 120 kg, back-off à -10 %')
-  assert(squat1[0].reps === 3 && squat1[0].tempo === '3-1-X-0', 'reps et tempo de la semaine')
-  await page.getByText('Semaine 1 : technique').waitFor()
-  assert(true, 'consignes de la semaine affichées')
+  assert(squat1[0].reps === 3 && squat1[0].tempo === '3-1-X-0', 'reps et tempo de la séance')
+  await page.getByText('Séance 1 : technique').waitFor()
+  assert(true, 'consignes de la séance affichées')
   const curl = week1.sets.filter((s) => s.exercise_id === legCurl)
   assert(curl.length === 3 && curl.every((s) => Number(s.weight_kg) === 40 && s.reps === 13), 'bodybuilding : charge et reps de la dernière fois')
   assert(curl.every((s) => Number(s.target_rpe) === 10), 'bodybuilding à RPE 10')
-  await shot(page, 'force-semaine-1')
+  await shot(page, 'force-seance-1')
 
-  step('Un tour des séances fixes plus tard : semaine 2')
+  step('Séance Bas suivante : séance 2 du bloc, même si Haut a été faite deux fois entre-temps')
   const now = Date.now()
   await one(admin.from('sessions').update({ ended_at: new Date(now).toISOString() }).eq('id', week1.session.id))
-  await one(admin.from('sessions').insert({ athlete_id: ids.athlete, workout_id: haut.id, name: 'Haut', started_at: new Date(now + 1000).toISOString(), ended_at: new Date(now + 2000).toISOString() }))
+  await one(admin.from('sessions').insert([1, 2].map((k) => ({
+    athlete_id: ids.athlete, workout_id: haut.id, name: 'Haut', started_at: new Date(now + k * 1000).toISOString(), ended_at: new Date(now + k * 1000 + 500).toISOString(),
+  }))))
   const week2 = await startBas(page)
   const squat2 = week2.sets.filter((s) => s.exercise_id === squat)
-  assert(squat2.length === 1 && Number(squat2[0].weight_kg) === 125 && squat2[0].reps === 2 && Number(squat2[0].target_rpe) === 9, 'semaine 2 : 1 × 2 à 90 % (125 kg), RPE 9')
+  assert(squat2.length === 1 && Number(squat2[0].weight_kg) === 125 && squat2[0].reps === 2 && Number(squat2[0].target_rpe) === 9, 'séance 2 : 1 × 2 à 90 % (125 kg), RPE 9')
+  await page.getByText('Force 1 · séance 2').waitFor()
+  assert(true, 'en-tête de la séance : Force 1 · séance 2')
+  await shot(page, 'force-seance-2')
 
   step('Après le bloc : retour au réglage de base')
-  await one(admin.from('sessions').update({ ended_at: new Date(now + 3000).toISOString() }).eq('id', week2.session.id))
-  await one(admin.from('sessions').insert({ athlete_id: ids.athlete, workout_id: haut.id, name: 'Haut', started_at: new Date(now + 4000).toISOString(), ended_at: new Date(now + 5000).toISOString() }))
+  await one(admin.from('sessions').update({ ended_at: new Date(now + 5000).toISOString() }).eq('id', week2.session.id))
   const after = await startBas(page)
   const squat3 = after.sets.filter((s) => s.exercise_id === squat)
   assert(squat3.length === 3 && squat3.every((s) => s.reps === 5 && Number(s.target_rpe) === 8), 'squat de base : 3 × 5 @ RPE 8')
