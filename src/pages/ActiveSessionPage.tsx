@@ -4,9 +4,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
 import { byId, useEquipment, useExercises, useGymExercises, useGyms } from '../lib/queries'
-import { ACTIVE_SESSION_KEY, lastSessionSets, useActiveSession } from '../lib/sessions'
+import { ACTIVE_SESSION_KEY, currentForceWeek, lastSessionSets, useActiveSession } from '../lib/sessions'
+import { withForcePlans } from '../lib/forceBlock'
 import type { PreviousSet } from '../lib/lastSession'
-import { MUSCLE_LABELS, type Exercise, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
+import { MUSCLE_LABELS, type Exercise, type Session, type SessionExerciseNote, type SessionSet, type Workout, type WorkoutExercise } from '../lib/types'
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatDuration, formatShortDate } from '../lib/dates'
 import { groupByExercise } from '../lib/sessionSets'
@@ -83,14 +84,24 @@ function SessionRunner({ session }: { session: Session }) {
   const plan = useQuery({
     queryKey: ['session-plan', session.workout_id],
     enabled: Boolean(session.workout_id),
-    queryFn: async () =>
-      unwrap(await supabase.from('workout_exercises').select('exercise_id, position, notes, notes_visible')
-        .eq('workout_id', session.workout_id!).order('position')) as Pick<WorkoutExercise, 'exercise_id' | 'position' | 'notes' | 'notes_visible'>[],
+    queryFn: async () => {
+      const [items, workout] = await Promise.all([
+        supabase.from('workout_exercises').select('*').eq('workout_id', session.workout_id!).order('position'),
+        supabase.from('workouts').select('*').eq('id', session.workout_id!).single(),
+      ])
+      const exercises = unwrap(items) as WorkoutExercise[]
+      // Bloc Force : les consignes de la semaine en cours
+      const force = await currentForceWeek(unwrap(workout) as Workout, session.athlete_id, exercises)
+      return {
+        exercises: force ? withForcePlans(exercises, force.plans, force.blockId, force.week) : exercises,
+        force: force ? { block: force.block.name, week: force.week } : null,
+      }
+    },
   })
   // Consignes par exercice (l'ordre peut changer pendant la séance)
   const planByExercise = useMemo(() => {
     const map = new Map<string, Pick<WorkoutExercise, 'notes' | 'notes_visible'>>()
-    for (const p of plan.data ?? []) if (!map.has(p.exercise_id)) map.set(p.exercise_id, p)
+    for (const p of plan.data?.exercises ?? []) if (!map.has(p.exercise_id)) map.set(p.exercise_id, p)
     return map
   }, [plan.data])
 
@@ -327,6 +338,7 @@ function SessionRunner({ session }: { session: Session }) {
         <p className="meta">
           <span>{gym ? gym.name : 'Aucune salle précise'}</span>
           <span>Commencée il y a {formatDuration(Date.parse(session.started_at), now)}</span>
+          {plan.data?.force && <span>{plan.data.force.block} · semaine {plan.data.force.week}</span>}
         </p>
         <div className="session-progress">
           <ProgressRing value={doneCount} max={total} size={52} label={`${doneCount} séries faites sur ${total}`}>

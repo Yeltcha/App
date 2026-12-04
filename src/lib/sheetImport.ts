@@ -8,7 +8,7 @@
 import { BLOCK_GOALS, BLOCK_GOAL_LABELS } from './blocks'
 import { parseDecimal } from './numbers'
 import { RPE_VALUES } from './rpe'
-import { backoffReference, describeSet, isValidBackoffPct, SET_KIND_LABELS, type PlannedSet, type SetKind } from './setPlan'
+import { backoffReference, describeSet, isValidBackoffPct, planSummary, SET_KIND_LABELS, type PlannedSet, type SetKind } from './setPlan'
 import { parseTempo } from './tempo'
 import { MUSCLE_LABELS, SPECIALTY_LABELS, type BlockGoal, type Exercise, type MuscleGroup, type Specialty } from './types'
 
@@ -545,11 +545,7 @@ function finishExercise(d: Draft, errors: ImportIssue[]) {
     at += s.count
   }
   // Les champs communs reprennent la première série de travail (comme l'éditeur)
-  const main = plan.find((p) => p.kind !== 'warmup') ?? plan[0]
-  Object.assign(e, {
-    target_sets: plan.length, rep_min: main.rep_min, rep_max: main.rep_max,
-    target_weight_kg: main.target_weight_kg, target_rpe: main.target_rpe, tempo: main.tempo ?? null, set_plan: plan,
-  })
+  Object.assign(e, { ...planSummary(plan), set_plan: plan })
 }
 
 // ---------------------------------------------------------------------------

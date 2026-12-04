@@ -8,7 +8,7 @@ describe('plannedSets', () => {
   it('sans plan, répète la même série', () => {
     const sets = plannedSets(base)
     expect(sets).toHaveLength(3)
-    expect(sets[2]).toEqual({ kind: 'normal', rep_min: 5, rep_max: null, target_rpe: 8, target_weight_kg: null, tempo: null, backoff_pct: null })
+    expect(sets[2]).toEqual({ kind: 'normal', rep_min: 5, rep_max: null, target_rpe: 8, target_weight_kg: null, tempo: null, backoff_pct: null, pct_1rm: null })
   })
   it('avec un plan, reprend chaque série', () => {
     const sets = plannedSets({ ...base, set_plan: [

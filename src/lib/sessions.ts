@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase, unwrap } from './supabase'
-import type { Session, SessionSet, Workout, WorkoutExercise } from './types'
+import type { Program, ProgramBlock, Session, SessionSet, Workout, WorkoutExercise } from './types'
+import { cycleWeekIndex, usesForceBlocks, weekInBlocks, withForcePlans, type ForcePlan } from './forceBlock'
 import { referenceMaxes } from './oneRepMax'
 import { plannedSets } from './setPlan'
-import { groupLastSession, prefillWeights, type LastSessionRow, type PreviousSession } from './lastSession'
+import { groupLastSession, prefillWeights, previousSetAt, type LastSessionRow, type PreviousSession } from './lastSession'
 import { resolveMachine, type Link } from './machines'
 import { supersetSlots } from './superset'
 import type { Equipment } from './types'
@@ -48,11 +49,14 @@ export async function startSession({ athleteId, gymId, workout }: StartOptions):
   ) as Session
 
   if (workout) {
-    const planned = unwrap(
+    const base = unwrap(
       await supabase.from('workout_exercises').select('*').eq('workout_id', workout.id).order('position'),
     ) as WorkoutExercise[]
+    // Séance fixe d'un programme avec bloc Force : les exercices Force prennent le plan de la semaine
+    const force = await currentForceWeek(workout, athleteId, base)
+    const planned = force ? withForcePlans(base, force.plans, force.blockId, force.week) : base
     const ids = planned.map((p) => p.exercise_id)
-    const needsMax = planned.filter((p) => plannedSets(p).some((s) => s.target_rpe !== null && s.target_weight_kg === null))
+    const needsMax = planned.filter((p) => plannedSets(p).some((s) => (s.target_rpe !== null || s.pct_1rm != null) && s.target_weight_kg === null))
       .map((p) => p.exercise_id)
     // Machines : seulement si l'une est programmée
     const needsMachines = planned.some((p) => p.equipment_id)
@@ -69,14 +73,16 @@ export async function startSession({ athleteId, gymId, workout }: StartOptions):
       const list = plannedSets(p)
       // Charges préremplies, modifiables : voir prefillWeight (dernière fois en bodybuilding, RPE en force),
       // un back-off en % part de la charge de sa top set
-      const weights = prefillWeights(p.specialty, list, last.get(p.exercise_id), maxes.get(p.exercise_id))
+      const previous = last.get(p.exercise_id)
+      const weights = prefillWeights(p.specialty, list, previous, maxes.get(p.exercise_id))
       return list.map((planned, i) => ({
         session_id: session.id,
         exercise_id: p.exercise_id,
         equipment_id: machineFor(p),
         exercise_position: index,
         set_number: i + 1,
-        reps: planned.rep_min,
+        // Bodybuilding : les reps de la dernière fois, pour chercher à battre sa perf
+        reps: p.specialty === 'bodybuilding' && planned.target_weight_kg === null ? previousSetAt(previous, i)?.reps ?? planned.rep_min : planned.rep_min,
         weight_kg: weights[i],
         rest_sec: p.rest_sec,
         specialty: p.specialty,
@@ -91,6 +97,36 @@ export async function startSession({ athleteId, gymId, workout }: StartOptions):
     if (sets.length > 0) unwrap(await supabase.from('session_sets').insert(sets))
   }
   return session
+}
+
+/**
+ * Semaine en cours du bloc Force pour une séance fixe : un tour complet des séances fixes
+ * (hors bonus) terminées depuis la date de début du programme = une semaine.
+ * null : pas de bloc Force (programme sans blocs, ou programmation par blocs semaine par semaine).
+ */
+export async function currentForceWeek(workout: Workout, athleteId: string, exercises: Pick<WorkoutExercise, 'specialty'>[]) {
+  if (workout.block_id !== null || !exercises.some((e) => e.specialty === 'force')) return null
+  const [program, blocks, workouts] = await Promise.all([
+    supabase.from('programs').select('start_date').eq('id', workout.program_id).single(),
+    supabase.from('program_blocks').select('*').eq('program_id', workout.program_id),
+    supabase.from('workouts').select('id, block_id, is_bonus').eq('program_id', workout.program_id),
+  ])
+  const blockList = unwrap(blocks) as ProgramBlock[]
+  const workoutList = unwrap(workouts) as Pick<Workout, 'id' | 'block_id' | 'is_bonus'>[]
+  if (!usesForceBlocks(blockList, workoutList)) return null
+  const fixed = workoutList.filter((w) => !w.is_bonus).map((w) => w.id)
+  const start = (unwrap(program) as Pick<Program, 'start_date'>).start_date
+  let done = supabase.from('sessions').select('id', { count: 'exact', head: true })
+    .eq('athlete_id', athleteId).not('ended_at', 'is', null).in('workout_id', fixed)
+  if (start) done = done.gte('started_at', start)
+  const { count, error } = await done
+  if (error) throw new Error(error.message)
+  const at = weekInBlocks(blockList, cycleWeekIndex(count ?? 0, fixed.length))
+  if (!at) return null
+  const plans = unwrap(
+    await supabase.from('force_plans').select('*').eq('block_id', at.block.id).eq('week', at.week),
+  ) as ForcePlan[]
+  return { blockId: at.block.id, block: at.block, week: at.week, plans }
 }
 
 async function loadMachines(exerciseIds: string[]) {

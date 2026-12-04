@@ -347,6 +347,55 @@ do $$ begin
   end;
 end $$;
 
+-- ----- Bloc Force sur des séances fixes (admin, coach de l'athlète 1) -----
+insert into public.program_blocks (id, program_id, name, goal, weeks, sessions_per_week) values
+  ('70000000-0000-0000-0000-000000000010', '40000000-0000-0000-0000-000000000001', 'Force 1', 'force', 3, 2);
+do $$ declare we uuid; begin
+  select id into we from public.workout_exercises where workout_id = '50000000-0000-0000-0000-000000000001' limit 1;
+  insert into public.force_plans (program_id, block_id, workout_exercise_id, week, set_plan) values
+    ('40000000-0000-0000-0000-000000000001', '70000000-0000-0000-0000-000000000010', we, 1,
+     '[{"kind":"top","rep_min":3,"rep_max":null,"target_rpe":null,"target_weight_kg":null,"pct_1rm":85}]');
+  begin
+    insert into public.force_plans (program_id, block_id, workout_exercise_id, week, set_plan) values
+      ('40000000-0000-0000-0000-000000000001', '70000000-0000-0000-0000-000000000010', we, 1, '[{"kind":"normal","rep_min":5}]');
+    assert false, 'une seule fois chaque semaine par exercice';
+  exception when unique_violation then null;
+  end;
+  begin
+    insert into public.force_plans (program_id, block_id, workout_exercise_id, week, set_plan) values
+      ('40000000-0000-0000-0000-000000000001', '70000000-0000-0000-0000-000000000010', we, 2, '[]');
+    assert false, 'un plan a au moins une série';
+  exception when check_violation then null;
+  end;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+do $$ declare n int; begin
+  assert (select count(*) from public.force_plans) = 1, 'l''athlète voit le plan Force de son programme';
+  update public.force_plans set week = 2;
+  get diagnostics n = row_count;
+  assert n = 0, 'l''athlète ne modifie pas le plan Force';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
+do $$ declare we uuid; begin
+  assert (select count(*) from public.force_plans) = 0, 'un autre coach ne voit pas le plan Force';
+  -- Son propre bloc (programme de l'athlète 2) avec l'exercice d'un autre programme : refusé
+  insert into public.workouts (id, program_id, name, position) values ('50000000-0000-0000-0000-000000000020', '40000000-0000-0000-0000-000000000002', 'Fixe', 0);
+  insert into public.workout_exercises (id, workout_id, exercise_id, position, specialty) values
+    ('51000000-0000-0000-0000-000000000020', '50000000-0000-0000-0000-000000000020', '30000000-0000-0000-0000-000000000001', 0, 'force');
+  insert into public.force_plans (program_id, block_id, workout_exercise_id, week, set_plan) values
+    ('40000000-0000-0000-0000-000000000002', '70000000-0000-0000-0000-000000000003', '51000000-0000-0000-0000-000000000020', 1, '[{"kind":"normal","rep_min":5}]');
+  assert (select count(*) from public.force_plans) = 1, 'le coach programme le bloc Force de son athlète';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  begin
+    insert into public.force_plans (program_id, block_id, workout_exercise_id, week, set_plan) values
+      ('40000000-0000-0000-0000-000000000001', '70000000-0000-0000-0000-000000000010', '51000000-0000-0000-0000-000000000020', 3, '[{"kind":"normal","rep_min":5}]');
+    assert false, 'l''exercice doit être du même programme que le bloc';
+  exception when check_violation then null;
+  end;
+end $$;
+
 reset role;
 select 'Tous les tests RLS sont passés' as resultat;
 rollback;
