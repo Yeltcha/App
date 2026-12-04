@@ -3,7 +3,8 @@ import { Link, useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { useExercises, useProfiles } from '../lib/queries'
 import { fetchGoogleSheet, readSheetFile, saveImportedProgram } from '../lib/programImport'
-import { parseProgramSheet, setsSummary, type ImportPlan } from '../lib/sheetImport'
+import { parseWorkbook, setsSummary, type ImportPlan } from '../lib/sheetImport'
+import type { SheetData } from '../lib/xlsx'
 import { BLOCK_GOAL_LABELS } from '../lib/blocks'
 import { MUSCLE_LABELS } from '../lib/types'
 import { useWideScreen } from '../lib/useMedia'
@@ -24,14 +25,14 @@ export default function ProgramImportPage() {
   const profiles = useProfiles()
   const [link, setLink] = useState(() => localStorage.getItem(LINK_KEY) ?? '')
   const [source, setSource] = useState<Source | null>(null)
-  const [rows, setRows] = useState<string[][] | null>(null)
+  const [sheets, setSheets] = useState<SheetData[] | null>(null)
   const [reading, setReading] = useState(false)
   const [readError, setReadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [copied, setCopied] = useState('')
 
-  const plan = useMemo(() => (rows && exercises.data ? parseProgramSheet(rows, exercises.data) : null), [rows, exercises.data])
+  const plan = useMemo(() => (sheets && exercises.data ? parseWorkbook(sheets, exercises.data) : null), [sheets, exercises.data])
 
   async function read(next: Source) {
     setSource(next)
@@ -39,10 +40,10 @@ export default function ProgramImportPage() {
     setReadError(null)
     setSaveError(null)
     try {
-      setRows(next.kind === 'link' ? await fetchGoogleSheet(next.link) : await readSheetFile(next.file))
+      setSheets(next.kind === 'link' ? await fetchGoogleSheet(next.link) : await readSheetFile(next.file))
       if (next.kind === 'link') localStorage.setItem(LINK_KEY, next.link)
     } catch (e) {
-      setRows(null)
+      setSheets(null)
       setReadError(e instanceof Error ? e.message : String(e))
     } finally {
       setReading(false)
@@ -82,7 +83,8 @@ export default function ProgramImportPage() {
         queryClient.invalidateQueries({ queryKey: ['programs'] }),
         queryClient.invalidateQueries({ queryKey: ['exercises'] }),
       ])
-      navigate(plan.blocks.length && wide ? `/programmes/${id}/blocs` : `/programmes/${id}`)
+      // Grille des semaines pour une programmation par blocs ; séances fixes sinon
+      navigate(plan.workouts.some((w) => w.block !== null) && wide ? `/programmes/${id}/blocs` : `/programmes/${id}`)
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : String(err))
       setSaving(false)
@@ -101,7 +103,7 @@ export default function ProgramImportPage() {
 
       <section className="card stack">
         <h2>1. Le modèle</h2>
-        <p className="muted small">Onglet Programme : une ligne par exercice. Onglet Aide : le rôle de chaque colonne. Onglet Listes : les valeurs des menus déroulants.</p>
+        <p className="muted small">Onglet Séances fixes : les séances qui se répètent, une ligne par exercice (et une ligne par série si tu veux les détailler). Onglet Bloc Force : les exercices Force, semaine par semaine. Onglet Aide : le rôle de chaque colonne.</p>
         <div className="row wrap">
           <a className="button" href={TEMPLATE_SHEET_URL} target="_blank" rel="noreferrer">Copier le modèle Google Sheets</a>
           <a className="button" href={TEMPLATE_XLSX} download>Télécharger le modèle Excel</a>
@@ -117,7 +119,7 @@ export default function ProgramImportPage() {
             <label htmlFor="imp-link">Lien du Google Sheets</label>
             <input id="imp-link" type="url" inputMode="url" placeholder="https://docs.google.com/spreadsheets/d/…" value={link}
               onChange={(e) => setLink(e.target.value)} required />
-            <span className="hint">Copie le lien depuis l’onglet Programme. Le fichier doit être partagé « Tous les utilisateurs disposant du lien », en lecture.</span>
+            <span className="hint">Tous les onglets sont lus. Le fichier doit être partagé « Tous les utilisateurs disposant du lien », en lecture.</span>
           </div>
           <div className="row wrap">
             <button type="submit" className="primary" disabled={reading}>{reading && source?.kind === 'link' ? 'Lecture…' : 'Lire le Google Sheets'}</button>
@@ -129,7 +131,7 @@ export default function ProgramImportPage() {
         </div>
         {reading && <Loading label="Lecture du tableur…" />}
         <ErrorMessage error={readError} />
-        {exercises.isPending && rows && <Loading label="Chargement de la bibliothèque…" />}
+        {exercises.isPending && sheets && <Loading label="Chargement de la bibliothèque…" />}
       </section>
 
       {plan && <Preview plan={plan} onReload={source ? () => void read(source) : undefined} reading={reading} />}
@@ -158,6 +160,12 @@ export default function ProgramImportPage() {
   )
 }
 
+/** « Bloc Force, ligne 4 », « Ligne 4 » ou « Bloc Force » */
+function issuePlace(e: ImportPlan['errors'][number]): string {
+  if (e.sheet && e.row > 0) return `${e.sheet}, ligne ${e.row}`
+  return e.sheet ?? (e.row > 0 ? `Ligne ${e.row}` : '')
+}
+
 function Preview({ plan, onReload, reading }: { plan: ImportPlan; onReload?: () => void; reading: boolean }) {
   const exerciseCount = plan.workouts.reduce((n, w) => n + w.exercises.length, 0)
   const reload = onReload && (
@@ -171,7 +179,7 @@ function Preview({ plan, onReload, reading }: { plan: ImportPlan; onReload?: () 
         <p className="muted small">{plan.errors.length} problème{plan.errors.length > 1 ? 's' : ''}. Corrige le tableur puis relis-le : rien n’est créé tant qu’il reste une erreur.</p>
         <ul className="stack-sm">
           {plan.errors.map((e, i) => (
-            <li key={i}>{e.row > 0 && <strong>Ligne {e.row} : </strong>}{e.message}</li>
+            <li key={i}>{issuePlace(e) && <strong>{issuePlace(e)} : </strong>}{e.message}</li>
           ))}
         </ul>
         {reload && <div className="row">{reload}</div>}
@@ -181,7 +189,7 @@ function Preview({ plan, onReload, reading }: { plan: ImportPlan; onReload?: () 
 
   const groups: { title: string; goal?: string; workouts: ImportPlan['workouts'] }[] = []
   for (const w of plan.workouts) {
-    const title = w.block === null ? 'Cycle de séances' : `${plan.blocks[w.block].name} · semaine ${w.week}`
+    const title = w.block === null ? (plan.forcePlans.length ? 'Séances fixes' : 'Cycle de séances') : `${plan.blocks[w.block].name} · semaine ${w.week}`
     const last = groups.at(-1)
     if (last?.title === title) last.workouts.push(w)
     else groups.push({ title, goal: w.block === null ? undefined : BLOCK_GOAL_LABELS[plan.blocks[w.block].goal], workouts: [w] })
@@ -202,6 +210,7 @@ function Preview({ plan, onReload, reading }: { plan: ImportPlan; onReload?: () 
           Nouveaux exercices ajoutés à la bibliothèque : {plan.newExercises.map((e) => `${e.name} (${MUSCLE_LABELS[e.muscle_group]})`).join(', ')}.
         </p>
       )}
+      {plan.forcePlans.length > 0 && <ForcePreview plan={plan} />}
       {groups.map((g, i) => (
         <details key={i} open={i === 0}>
           <summary><strong>{g.title}</strong>{g.goal && <span className="muted"> · {g.goal}</span>} <span className="muted small">({g.workouts.length} séance{g.workouts.length > 1 ? 's' : ''})</span></summary>
@@ -215,6 +224,7 @@ function Preview({ plan, onReload, reading }: { plan: ImportPlan; onReload?: () 
                       {e.superset_with_previous && <span className="superset-tag">↳ superset </span>}
                       <strong>{e.name}</strong>
                       {e.newExercise && <> <span className="badge">nouveau</span></>}
+                      {e.specialty === 'force' && <> <span className="badge">Force</span></>}
                       <span className="muted small"> · {setsSummary(e)} · repos {e.rest_sec} s</span>
                       {e.notes && <div className="notes small">{e.notes}</div>}
                     </li>
@@ -226,5 +236,40 @@ function Preview({ plan, onReload, reading }: { plan: ImportPlan; onReload?: () 
         </details>
       ))}
     </section>
+  )
+}
+
+/** Bloc Force : semaine par semaine, les séries de chaque exercice Force */
+function ForcePreview({ plan }: { plan: ImportPlan }) {
+  const weeks: { title: string; goal: string; items: ImportPlan['forcePlans'] }[] = []
+  const sorted = [...plan.forcePlans].sort((a, b) => a.block - b.block || a.week - b.week || a.workout - b.workout || a.exercise - b.exercise)
+  for (const f of sorted) {
+    const title = `${plan.blocks[f.block].name} · semaine ${f.week}`
+    const last = weeks.at(-1)
+    if (last?.title === title) last.items.push(f)
+    else weeks.push({ title, goal: BLOCK_GOAL_LABELS[plan.blocks[f.block].goal], items: [f] })
+  }
+  return (
+    <div className="stack-sm">
+      <h3>Bloc Force</h3>
+      {weeks.map((w, i) => (
+        <details key={i} open={i === 0}>
+          <summary><strong>{w.title}</strong><span className="muted"> · {w.goal}</span></summary>
+          <ul className="stack-sm">
+            {w.items.map((f, j) => {
+              const workout = plan.workouts[f.workout]
+              const item = workout.exercises[f.exercise]
+              return (
+                <li key={j}>
+                  <strong>{item.name}</strong> <span className="muted small">({workout.name})</span>
+                  <span className="muted small"> · {setsSummary({ ...item, set_plan: f.set_plan })}</span>
+                  {f.notes && <div className="notes small">{f.notes}</div>}
+                </li>
+              )
+            })}
+          </ul>
+        </details>
+      ))}
+    </div>
   )
 }

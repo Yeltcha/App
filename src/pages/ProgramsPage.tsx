@@ -27,9 +27,9 @@ export default function ProgramsPage() {
   const programs = useQuery({
     queryKey: ['programs', own],
     queryFn: async () => {
-      let q = supabase.from('programs').select('*, program_blocks(weeks)')
+      let q = supabase.from('programs').select('*, program_blocks(weeks), workouts(block_id)')
       if (own) q = q.eq('athlete_id', me!.id).eq('created_by', me!.id)
-      return unwrap(await q.order('updated_at', { ascending: false })) as (Program & { program_blocks: Pick<ProgramBlock, 'weeks'>[] })[]
+      return unwrap(await q.order('updated_at', { ascending: false })) as (Program & { program_blocks: Pick<ProgramBlock, 'weeks'>[]; workouts: { block_id: string | null }[] })[]
     },
   })
 
@@ -60,11 +60,12 @@ export default function ProgramsPage() {
       <ul className="plain-list stack">
         {programs.data?.map((p) => (
           <li key={p.id}>
-            <Link to={programPath(p.id, p.program_blocks.length > 0)} className="card link-card">
+            <Link to={programPath(p.id, p.workouts.some((w) => w.block_id !== null))} className="card link-card">
               <strong>{p.name}</strong>
               {p.program_blocks.length > 0 && (
                 <span className="muted small">
-                  {p.program_blocks.length} bloc{p.program_blocks.length > 1 ? 's' : ''}, {p.program_blocks.reduce((n, b) => n + b.weeks, 0)} semaines
+                  {p.workouts.some((w) => w.block_id !== null) ? '' : 'Séances fixes + '}
+                  {p.program_blocks.length} bloc{p.program_blocks.length > 1 ? 's' : ''}{p.workouts.some((w) => w.block_id !== null) ? '' : ' Force'}, {p.program_blocks.reduce((n, b) => n + b.weeks, 0)} semaines
                 </span>
               )}
               <span className="muted small">

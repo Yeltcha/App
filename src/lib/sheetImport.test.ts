@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  closestExercise, googleSheetCsvUrl, parseCsv, parsePercent, parseProgramSheet, parseReps, parseRest, parseRpe, setsSummary,
-  TEMPLATE_COLUMNS,
+  closestExercise, FIXED_COLUMNS, FORCE_COLUMNS, googleSheetExportUrl, parseCsv, parsePercent, parseProgramSheet, parseReps, parseRest,
+  parseRpe, parseWorkbook, setsSummary, TEMPLATE_COLUMNS,
 } from './sheetImport'
 import { readXlsx } from './xlsx'
 
@@ -61,19 +61,19 @@ describe('CSV', () => {
 })
 
 describe('lien Google Sheets', () => {
-  it('lien de partage, onglet du lien', () => {
-    expect(googleSheetCsvUrl('https://docs.google.com/spreadsheets/d/AbC-12_x/edit?usp=sharing#gid=42'))
-      .toBe('https://docs.google.com/spreadsheets/d/AbC-12_x/export?format=csv&gid=42')
-    expect(googleSheetCsvUrl('https://docs.google.com/spreadsheets/d/AbC/edit'))
-      .toBe('https://docs.google.com/spreadsheets/d/AbC/export?format=csv')
+  it('lien de partage : export Excel de tous les onglets', () => {
+    expect(googleSheetExportUrl('https://docs.google.com/spreadsheets/d/AbC-12_x/edit?usp=sharing#gid=42'))
+      .toBe('https://docs.google.com/spreadsheets/d/AbC-12_x/export?format=xlsx')
+    expect(googleSheetExportUrl('https://docs.google.com/spreadsheets/d/AbC/edit'))
+      .toBe('https://docs.google.com/spreadsheets/d/AbC/export?format=xlsx')
   })
   it('lien publié sur le Web', () => {
-    expect(googleSheetCsvUrl('https://docs.google.com/spreadsheets/d/e/2PACX-1v/pubhtml?gid=7&single=true'))
-      .toBe('https://docs.google.com/spreadsheets/d/e/2PACX-1v/pub?output=csv&gid=7')
+    expect(googleSheetExportUrl('https://docs.google.com/spreadsheets/d/e/2PACX-1v/pubhtml?gid=7&single=true'))
+      .toBe('https://docs.google.com/spreadsheets/d/e/2PACX-1v/pub?output=xlsx')
   })
   it('autre adresse', () => {
-    expect(googleSheetCsvUrl('https://example.com/x.csv')).toBeNull()
-    expect(googleSheetCsvUrl('pas un lien')).toBeNull()
+    expect(googleSheetExportUrl('https://example.com/x.csv')).toBeNull()
+    expect(googleSheetExportUrl('pas un lien')).toBeNull()
   })
 })
 
@@ -200,29 +200,80 @@ describe('programme', () => {
   })
 })
 
-describe('modèle Excel livré', () => {
+describe('modèle Excel livré (séances fixes et bloc Force)', () => {
   const sheets = readXlsx(readFileSync(resolve(process.cwd(), 'public/modele-programme-praug.xlsx')))
 
-  it('a les onglets Programme, Aide et Listes et les colonnes attendues', () => {
-    expect(sheets.map((s) => s.name)).toEqual(['Programme', 'Aide', 'Listes'])
-    expect(sheets[0].rows[0]).toEqual(HEADER)
+  it('a les onglets et les colonnes attendus', () => {
+    expect(sheets.map((s) => s.name)).toEqual(['Séances fixes', 'Bloc Force', 'Aide', 'Listes'])
+    expect(sheets[0].rows[0]).toEqual([...FIXED_COLUMNS])
+    expect(sheets[1].rows[0]).toEqual([...FORCE_COLUMNS])
   })
 
   it('son exemple s’importe sans erreur', () => {
-    const exercises = sheets[2].rows.slice(1).map((r, i) => ({ id: `id${i}`, name: r[0] })).filter((e) => e.name)
-    const plan = parseProgramSheet(sheets[0].rows, exercises)
+    const exercises = sheets[3].rows.slice(1).map((r, i) => ({ id: `id${i}`, name: r[0] })).filter((e) => e.name)
+    const plan = parseWorkbook(sheets, exercises)
     expect(plan.errors).toEqual([])
+    expect(plan.workouts.map((w) => [w.name, w.block, w.exercises.length])).toEqual([['Haut', null, 6], ['Bas', null, 5]])
     expect(plan.blocks).toEqual([
-      { name: 'Hypertrophie', goal: 'hypertrophie', weeks: 2, sessions_per_week: 2 },
-      { name: 'Décharge', goal: 'decharge', weeks: 1, sessions_per_week: 1 },
+      { name: 'Force 1', goal: 'force', weeks: 3, sessions_per_week: 2 },
+      { name: 'Décharge', goal: 'decharge', weeks: 1, sessions_per_week: 2 },
     ])
-    expect(plan.workouts).toHaveLength(5)
-    expect(plan.newExercises).toEqual([{ name: 'Abduction machine', muscle_group: 'abducteurs' }])
-    const bench = plan.workouts[2].exercises[0]
-    expect(bench.set_plan?.map((s) => s.kind)).toEqual(['warmup', 'warmup', 'top', 'backoff', 'backoff', 'backoff'])
-    expect(bench.set_plan?.[2].target_rpe).toBe(8.5)
-    const squatBackoff = plan.workouts[1].exercises[0].set_plan?.[1]
-    expect(squatBackoff).toMatchObject({ kind: 'backoff', backoff_pct: 12.5 })
+    expect(plan.forcePlans).toHaveLength(8)
+    const [haut, bas] = plan.workouts
+    // Bodybuilding : RPE 10 par défaut, détail série par série
+    expect(haut.exercises[1].set_plan?.map((s) => [s.kind, s.rep_min, s.target_weight_kg, s.target_rpe])).toEqual([
+      ['warmup', 12, 40, null], ['normal', 8, null, 10], ['normal', 8, null, 10], ['normal', 8, null, 10],
+    ])
+    expect(bas.exercises[2].set_plan?.map((s) => s.target_rpe)).toEqual([9, 10, 10])
+    // Force sans séries dans les séances fixes : réglage de base = première semaine du bloc
+    expect(bas.exercises[0]).toMatchObject({ specialty: 'force', rest_sec: 240 })
+    expect(bas.exercises[0].set_plan?.map((s) => s.kind)).toEqual(['warmup', 'warmup', 'top', 'backoff', 'backoff', 'backoff'])
+    const week2 = plan.forcePlans.find((f) => f.block === 0 && f.week === 2 && f.workout === 1)!
+    expect(week2.set_plan[2]).toMatchObject({ kind: 'top', rep_min: 3, pct_1rm: 87.5 })
+    expect(week2.set_plan[0]).toMatchObject({ kind: 'warmup', pct_1rm: 60 })
+    const deload = plan.forcePlans.find((f) => f.block === 1 && f.workout === 1)!
+    expect(deload).toMatchObject({ week: 1, notes: 'Semaine légère avant le bloc suivant' })
+    expect(deload.set_plan).toHaveLength(3)
+  })
+})
+
+describe('séances fixes et bloc Force', () => {
+  const FIXED = [...FIXED_COLUMNS]
+  const FORCE = [...FORCE_COLUMNS]
+  const fixed = (v: Partial<Record<(typeof FIXED_COLUMNS)[number], string>>) => FIXED.map((h) => v[h] ?? '')
+  const force = (v: Partial<Record<(typeof FORCE_COLUMNS)[number], string>>) => FORCE.map((h) => v[h] ?? '')
+
+  it('un exercice programmé dans le bloc devient Force ; erreurs situées par onglet', () => {
+    const plan = parseWorkbook([
+      { name: 'Séances fixes', rows: [
+        FIXED,
+        fixed({ Séance: 'A', Exercice: 'Squat barre', Séries: '3', Reps: '5' }),
+        fixed({ Exercice: 'Rowing barre', Spécialité: 'Force' }),
+        fixed({ Exercice: 'Rameur', Spécialité: 'Cardio', Séries: '1', Reps: '10' }),
+      ] },
+      { name: 'Bloc Force', rows: [
+        FORCE,
+        force({ Bloc: 'F', Semaine: '1', Séance: 'A', Exercice: 'Squat barre', Séries: '3', Reps: '3', '% 1RM': '85' }),
+        force({ Séance: 'B', Exercice: 'Squat barre', Séries: '3', Reps: '3' }),
+        force({ Séance: 'A', Exercice: 'Tractions', Séries: '3', Reps: '3' }),
+        force({ Exercice: 'Rameur', Séries: '1', Reps: '3' }),
+        force({ Exercice: 'Squat barre', Séries: '1', Reps: '3', '% 1RM': '150' }),
+      ] },
+    ], library)
+    expect(plan.workouts[0].exercises[0]).toMatchObject({ specialty: 'force', target_sets: 3, set_plan: null })
+    expect(plan.errors.map((e) => `${e.sheet} ${e.row} ${e.message.slice(0, 20)}`)).toEqual([
+      'Séances fixes 3 Rowing barre est un ',
+      'Bloc Force 3 Séance « B » absente',
+      'Bloc Force 4 « Tractions » n’est ',
+      'Bloc Force 5 « Rameur » est un ex',
+      'Bloc Force 6 % du 1RM « 150 » inv',
+    ])
+  })
+
+  it('un classeur sans onglet Séances fixes est lu comme l’ancien modèle', () => {
+    const plan = parseWorkbook([{ name: 'Programme', rows: [HEADER, line({ Séance: 'A', Exercice: 'Squat barre', Séries: '3', Reps: '5' })] }], library)
+    expect(plan.errors).toEqual([])
+    expect(plan.workouts[0].exercises[0]).toMatchObject({ specialty: 'bodybuilding', target_rpe: null })
   })
 })
 
