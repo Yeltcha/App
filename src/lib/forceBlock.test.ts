@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cycleWeekIndex, usesForceBlocks, weekInBlocks, withForcePlans, type ForcePlan } from './forceBlock'
+import { blockWeeks, cycleWeekIndex, forcePlanLines, previousForcePlan, usesForceBlocks, weekInBlocks, withForcePlans, type ForcePlan } from './forceBlock'
 import { describeSet, plannedSetLoad, type PlannedSet } from './setPlan'
 import type { WorkoutExercise } from './types'
 
@@ -66,5 +66,31 @@ describe('% du 1RM', () => {
   })
   it('affichage', () => {
     expect(describeSet(top, 'force', 120).replace(/ /g, ' ')).toBe('3 à 85 % du 1RM, ≈ 120 kg')
+  })
+})
+
+describe('grille du bloc Force', () => {
+  const blocks = [block('b2', 1, 1), block('b1', 0, 3)]
+  const plan = (blockId: string, week: number, exerciseId = 'e1'): ForcePlan => ({
+    id: `${blockId}-${week}`, program_id: 'p', block_id: blockId, workout_exercise_id: exerciseId, week, set_plan: [top], notes: null,
+  })
+
+  it('toutes les semaines à la suite', () => {
+    expect(blockWeeks(blocks).map((w) => `${w.block.id}/${w.week}`)).toEqual(['b1/1', 'b1/2', 'b1/3', 'b2/1'])
+  })
+
+  it('reprend la semaine précédente la plus proche, même dans le bloc d’avant', () => {
+    const plans = [plan('b1', 1), plan('b1', 2, 'e2')]
+    expect(previousForcePlan(blocks, plans, 'e1', 'b1', 3)?.id).toBe('b1-1')
+    expect(previousForcePlan(blocks, plans, 'e1', 'b2', 1)?.id).toBe('b1-1')
+    expect(previousForcePlan(blocks, plans, 'e1', 'b1', 1)).toBeNull()
+    expect(previousForcePlan(blocks, plans, 'e3', 'b2', 1)).toBeNull()
+  })
+
+  it('résume le plan en regroupant les séries identiques', () => {
+    const warmup: PlannedSet = { kind: 'warmup', rep_min: 5, rep_max: null, target_rpe: null, target_weight_kg: 60 }
+    expect(forcePlanLines([warmup, top, backoff, backoff, backoff])).toEqual(['1 × 3 à 85 %', '3 × 5 −10 %'])
+    const work: PlannedSet = { kind: 'normal', rep_min: 5, rep_max: null, target_rpe: 8, target_weight_kg: 102.5 }
+    expect(forcePlanLines([work, work]).map((l) => l.replace(/\u202f/g, ' '))).toEqual(['2 × 5, 102,5 kg @8'])
   })
 })

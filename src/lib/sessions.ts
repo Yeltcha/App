@@ -115,18 +115,24 @@ export async function currentForceWeek(workout: Workout, athleteId: string, exer
   const workoutList = unwrap(workouts) as Pick<Workout, 'id' | 'block_id' | 'is_bonus'>[]
   if (!usesForceBlocks(blockList, workoutList)) return null
   const fixed = workoutList.filter((w) => !w.is_bonus).map((w) => w.id)
-  const start = (unwrap(program) as Pick<Program, 'start_date'>).start_date
-  let done = supabase.from('sessions').select('id', { count: 'exact', head: true })
-    .eq('athlete_id', athleteId).not('ended_at', 'is', null).in('workout_id', fixed)
-  if (start) done = done.gte('started_at', start)
-  const { count, error } = await done
-  if (error) throw new Error(error.message)
-  const at = weekInBlocks(blockList, cycleWeekIndex(count ?? 0, fixed.length))
+  const count = await fixedSessionsDone(athleteId, fixed, (unwrap(program) as Pick<Program, 'start_date'>).start_date)
+  const at = weekInBlocks(blockList, cycleWeekIndex(count, fixed.length))
   if (!at) return null
   const plans = unwrap(
     await supabase.from('force_plans').select('*').eq('block_id', at.block.id).eq('week', at.week),
   ) as ForcePlan[]
   return { blockId: at.block.id, block: at.block, week: at.week, plans }
+}
+
+/** Séances fixes terminées par l'athlète depuis la date de début du programme (toutes si aucune). */
+export async function fixedSessionsDone(athleteId: string, fixedWorkoutIds: string[], startDate: string | null): Promise<number> {
+  if (fixedWorkoutIds.length === 0) return 0
+  let done = supabase.from('sessions').select('id', { count: 'exact', head: true })
+    .eq('athlete_id', athleteId).not('ended_at', 'is', null).in('workout_id', fixedWorkoutIds)
+  if (startDate) done = done.gte('started_at', startDate)
+  const { count, error } = await done
+  if (error) throw new Error(error.message)
+  return count ?? 0
 }
 
 async function loadMachines(exerciseIds: string[]) {
