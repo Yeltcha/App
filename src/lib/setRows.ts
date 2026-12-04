@@ -4,10 +4,11 @@
  */
 import { decimalText, parseDecimal } from './numbers'
 import { parseTempo } from './tempo'
+import { cardioMinutes, cardioTarget, emptyCardioFields, parseCardioFields, toCardioFields, type CardioFields } from './cardio'
 import { backoffReference, isValidBackoffPct, isValidPct1rm, rampRpe, type PlannedSet, type SetKind } from './setPlan'
 
-/** Une série en cours d'édition (champs texte) */
-export interface RowState {
+/** Une série en cours d'édition (champs texte) ; en cardio, les objectifs de l'intervalle */
+export interface RowState extends CardioFields {
   kind: SetKind; repMin: string; repMax: string; rpe: string; weight: string; tempo: string
   /** Back-off : % de réduction par rapport à la top set */
   pct: string
@@ -15,7 +16,9 @@ export interface RowState {
   pct1rm: string
 }
 
-export const toRow = (s: PlannedSet): RowState => ({
+/** Série programmée → champs ; `cardio` : objectifs de l'intervalle (les anciennes minutes deviennent un temps). */
+export const toRow = (s: PlannedSet, cardio = false): RowState => ({
+  ...(cardio ? toCardioFields(cardioTarget(s)) : emptyCardioFields()),
   kind: s.kind, repMin: String(s.rep_min), repMax: s.rep_max == null ? '' : String(s.rep_max),
   rpe: s.target_rpe == null ? '' : String(s.target_rpe), weight: decimalText(s.target_weight_kg), tempo: s.tempo ?? '',
   pct: decimalText(s.backoff_pct), pct1rm: decimalText(s.pct_1rm),
@@ -37,6 +40,7 @@ export const previewSet = (r: RowState): PlannedSet => ({
 
 /** Lit et vérifie une série ; renvoie le message d'erreur si elle est invalide. */
 export function parseRow(r: RowState, index: number, cardio: boolean): PlannedSet | string {
+  if (cardio) return parseCardioRow(r, index)
   const min = Number(r.repMin)
   if (!Number.isInteger(min) || min < 1 || min > 100) return `Série ${index + 1} : nombre de ${cardio ? 'minutes' : 'répétitions'} invalide.`
   const maxReps = !cardio && r.repMax ? Number(r.repMax) : null
@@ -54,6 +58,16 @@ export function parseRow(r: RowState, index: number, cardio: boolean): PlannedSe
   return {
     kind: r.kind, rep_min: min, rep_max: maxReps, target_rpe: !cardio && r.rpe ? Number(r.rpe) : null,
     target_weight_kg: weight, tempo, backoff_pct: pct, pct_1rm: pct1rm,
+  }
+}
+
+/** Intervalle cardio : objectifs seulement (ni charge, ni RPE, ni tempo). */
+function parseCardioRow(r: RowState, index: number): PlannedSet | string {
+  const t = parseCardioFields(r)
+  if (typeof t === 'string') return `Intervalle ${index + 1} : ${t}.`
+  return {
+    kind: r.kind === 'warmup' ? 'warmup' : 'normal', rep_min: cardioMinutes(t), rep_max: null, target_rpe: null,
+    target_weight_kg: null, tempo: null, backoff_pct: null, pct_1rm: null, ...t,
   }
 }
 

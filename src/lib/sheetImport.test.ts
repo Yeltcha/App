@@ -16,6 +16,11 @@ const library = [
 ].map((name, i) => ({ id: `ex${i}`, name }))
 
 const HEADER = [...TEMPLATE_COLUMNS]
+const cardioLibrary = [
+  ...library.map((e) => (e.name === 'Rameur' ? { ...e, muscle_group: 'cardio' as const } : e)),
+  { id: 'ski', name: 'SkiErg', muscle_group: 'cardio' as const },
+  { id: 'velo', name: 'Vélo', muscle_group: 'cardio' as const },
+]
 /** Ligne du tableau à partir de colonnes nommées */
 const line = (values: Partial<Record<(typeof TEMPLATE_COLUMNS)[number], string>>) => HEADER.map((h) => values[h] ?? '')
 
@@ -166,6 +171,42 @@ describe('programme', () => {
     ])
   })
 
+  it('cardio : temps, distance, calories et watts par intervalle', () => {
+    const plan = parseProgramSheet([
+      HEADER,
+      line({ Séance: 'Cardio', Exercice: 'SkiErg', Séries: '8', 'Distance (m)': '500', Temps: '1:45', 'Repos (s)': '90' }),
+      line({ Exercice: 'Vélo', Spécialité: 'Cardio', 'Type de série': 'Échauffement', Temps: '5 min' }),
+      line({ Séries: '10', Temps: '30 s', Watts: '300' }),
+      line({ Exercice: 'Rameur', Calories: '20' }),
+    ], cardioLibrary)
+    expect(plan.errors).toEqual([])
+    const [ski, velo, rameur] = plan.workouts[0].exercises
+    expect(ski).toMatchObject({ specialty: 'cardio', target_sets: 8, rest_sec: 90 })
+    expect(ski.set_plan?.[0]).toMatchObject({ distance_m: 500, duration_sec: 105, calories: null, watts: null, target_rpe: null })
+    expect(setsSummary(ski)).toBe('8 × 500 m en 1:45')
+    expect(setsSummary(velo)).toBe('1 × 5 min (échauffement) · 10 × 30 s à 300 W')
+    expect(rameur).toMatchObject({ specialty: 'cardio', target_sets: 1 })
+    expect(setsSummary(rameur)).toBe('1 × 20 cal')
+  })
+
+  it('cardio : erreurs', () => {
+    const plan = parseProgramSheet([
+      HEADER,
+      line({ Séance: 'A', Exercice: 'Squat barre', Séries: '3', Reps: '5', Temps: '1:00' }),
+      line({ Exercice: 'SkiErg', Séries: '3' }),
+      line({ Exercice: 'SkiErg', Watts: '250' }),
+      line({ Exercice: 'SkiErg', Temps: 'vite' }),
+      line({ Exercice: 'SkiErg', 'Type de série': 'Top set', Temps: '1:00' }),
+    ], cardioLibrary)
+    expect(plan.errors.map((e) => `${e.row} ${e.message}`)).toEqual([
+      '2 Temps, Distance, Calories et Watts sont réservés aux exercices Cardio (colonne Spécialité).',
+      '3 Cardio : indique au moins un objectif (temps, distance, calories ou watts) (colonnes Temps, Distance (m), Calories, Watts).',
+      expect.stringMatching(/^4 Cardio : des watts se tiennent/),
+      expect.stringMatching(/^5 Cardio : temps invalide/),
+      '6 Type de série « Top set » : en cardio, seulement Série ou Échauffement.',
+    ])
+  })
+
   it('cardio : reps en minutes, sans charge ni RPE', () => {
     const plan = parseProgramSheet([
       HEADER,
@@ -213,7 +254,7 @@ describe('modèle Excel livré (séances fixes et bloc Force)', () => {
     const exercises = sheets[3].rows.slice(1).map((r, i) => ({ id: `id${i}`, name: r[0] })).filter((e) => e.name)
     const plan = parseWorkbook(sheets, exercises)
     expect(plan.errors).toEqual([])
-    expect(plan.workouts.map((w) => [w.name, w.block, w.exercises.length])).toEqual([['Haut', null, 6], ['Bas', null, 5]])
+    expect(plan.workouts.map((w) => [w.name, w.block, w.exercises.length])).toEqual([['Haut', null, 7], ['Bas', null, 6]])
     expect(plan.blocks).toEqual([
       { name: 'Force 1', goal: 'force', weeks: 3, sessions_per_week: 2 },
       { name: 'Décharge', goal: 'decharge', weeks: 1, sessions_per_week: 2 },
@@ -234,6 +275,10 @@ describe('modèle Excel livré (séances fixes et bloc Force)', () => {
     const deload = plan.forcePlans.find((f) => f.block === 1 && f.workout === 1)!
     expect(deload).toMatchObject({ week: 1, notes: 'Semaine légère avant le bloc suivant' })
     expect(deload.set_plan).toHaveLength(3)
+    // Cardio : objectifs en distance, temps et watts
+    expect(setsSummary(haut.exercises[6])).toBe('6 × 250 m')
+    expect(setsSummary(bas.exercises[4])).toBe('10 × 30 s à 300 W')
+    expect(bas.exercises[5]).toMatchObject({ specialty: 'cardio', rest_sec: 0, set_plan: [{ duration_sec: 600 }] })
   })
 })
 

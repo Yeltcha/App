@@ -4,6 +4,7 @@ import type { Program, ProgramBlock, Session, SessionSet, Workout, WorkoutExerci
 import { cycleWeekIndex, usesForceBlocks, weekInBlocks, withForcePlans, type ForcePlan } from './forceBlock'
 import { referenceMaxes } from './oneRepMax'
 import { plannedSets } from './setPlan'
+import { cardioTarget, sessionCardioColumns } from './cardio'
 import { groupLastSession, prefillWeights, previousSetAt, type LastSessionRow, type PreviousSession } from './lastSession'
 import { resolveMachine, type Link } from './machines'
 import { supersetSlots } from './superset'
@@ -82,7 +83,9 @@ export async function startSession({ athleteId, gymId, workout }: StartOptions):
         exercise_position: index,
         set_number: i + 1,
         // Bodybuilding : les reps de la dernière fois, pour chercher à battre sa perf
-        reps: p.specialty === 'bodybuilding' && planned.target_weight_kg === null ? previousSetAt(previous, i)?.reps ?? planned.rep_min : planned.rep_min,
+        // Cardio : pas de répétitions, le réalisé se saisit en temps, distance, calories ou watts
+        reps: p.specialty === 'cardio' ? 0
+          : p.specialty === 'bodybuilding' && planned.target_weight_kg === null ? previousSetAt(previous, i)?.reps ?? planned.rep_min : planned.rep_min,
         weight_kg: weights[i],
         rest_sec: p.rest_sec,
         specialty: p.specialty,
@@ -91,6 +94,7 @@ export async function startSession({ athleteId, gymId, workout }: StartOptions):
         set_kind: planned.kind,
         // Seulement s'il y en a un : la séance démarre même si la base n'a pas encore la colonne
         ...(p.specialty !== 'cardio' && planned.backoff_pct != null ? { backoff_pct: planned.backoff_pct } : {}),
+        ...(p.specialty === 'cardio' ? sessionCardioColumns(cardioTarget(planned)) : {}),
         superset_group: slots[index]?.group ?? null,
       }))
     })

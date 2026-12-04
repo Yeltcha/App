@@ -14,6 +14,7 @@ import { parseRow, parseRows, previewSet, resizeRows, rowActions, toRow, usesPct
 import { RpeTable } from './RpeTable'
 import { Dialog } from './Dialog'
 import { reorder } from '../lib/planning'
+import { CARDIO_LABELS, cardioTarget, emptyCardioFields, parseDuration, parseMetric, sameCardio, toCardioFields, type CardioFields } from '../lib/cardio'
 
 /**
  * Contenu d'une séance du programme : salle, bonus, exercices (ordre,
@@ -167,12 +168,14 @@ function PlanRow({ item, index, count, max, slot, forceBlock, onEdit, onMove, on
   const machine = item.equipment_id ? equipment.get(item.equipment_id) : undefined
   const machineText = machine ? machineLabel(machine) : ''
   const sets = plannedSets(item)
-  const varied = item.set_plan !== null
+  const cardio = item.specialty === 'cardio'
+  // Cardio : enregistré intervalle par intervalle, résumé « 8 × 500 m » s'ils sont tous pareils
+  const varied = cardio ? !uniformCardio(sets) : item.set_plan !== null
   const first = sets[0]
   const loads = plannedSetLoads(sets, item.specialty, max)
   const summary = varied
-    ? `${sets.length} ${item.specialty === 'cardio' ? 'blocs' : 'séries'} réglées une par une`
-    : `${item.target_sets} × ${describeSet(first, item.specialty, plannedSetLoad(first, item.specialty, max))}`
+    ? `${sets.length} ${cardio ? 'intervalles réglés un par un' : 'séries réglées une par une'}`
+    : `${sets.length > 1 || !cardio ? `${sets.length} × ` : ''}${describeSet(first, item.specialty, plannedSetLoad(first, item.specialty, max))}`
   return (
     <li className={slot ? 'row between wrap plan-row in-superset' : 'row between wrap plan-row'}>
       <span className="item-text">
@@ -210,6 +213,14 @@ function PlanRow({ item, index, count, max, slot, forceBlock, onEdit, onMove, on
 
 const SPECIALTIES: Specialty[] = ['force', 'bodybuilding', 'cardio']
 
+/** Intervalles cardio tous identiques (même type, mêmes objectifs) */
+function uniformCardio(sets: PlannedSet[]): boolean {
+  const first = sets[0]
+  if (!first) return true
+  const t = cardioTarget(first)
+  return sets.every((s) => s.kind === first.kind && sameCardio(cardioTarget(s), t))
+}
+
 function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   workout: Workout; item: WorkoutExercise | null; nextPosition: number
   /** Le programme est attribué à un athlète */
@@ -225,6 +236,8 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const [choice, setChoice] = useState(item ? `${item.exercise_id}|${item.equipment_id ?? ''}` : '')
   const [exerciseId, equipmentId] = choice ? choice.split('|') : ['', '']
   const [specialty, setSpecialty] = useState<Specialty>(item?.specialty ?? 'bodybuilding')
+  const savedCardio = item?.specialty === 'cardio'
+  const savedSets = item ? plannedSets(item) : []
   const [setCount, setSetCount] = useState(String(item?.target_sets ?? 3))
   const [repMin, setRepMin] = useState(String(item?.rep_min ?? 8))
   const [repMax, setRepMax] = useState(item?.rep_max != null ? String(item.rep_max) : '')
@@ -232,8 +245,11 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const [rpe, setRpe] = useState(item ? (item.target_rpe != null ? String(Number(item.target_rpe)) : '') : '10')
   const [weightText, setWeightText] = useState(decimalText(item?.target_weight_kg))
   const [tempoText, setTempoText] = useState(item?.tempo ?? '')
-  const [perSet, setPerSet] = useState(Boolean(item?.set_plan))
-  const [rows, setRows] = useState<RowState[]>(() => (item?.set_plan ? plannedSets(item).map(toRow) : []))
+  // Objectifs communs des intervalles cardio
+  const [cardioFields, setCardioFields] = useState<CardioFields>(() =>
+    savedCardio && savedSets[0] ? toCardioFields(cardioTarget(savedSets[0])) : emptyCardioFields())
+  const [perSet, setPerSet] = useState(Boolean(item?.set_plan) && !(savedCardio && uniformCardio(savedSets)))
+  const [rows, setRows] = useState<RowState[]>(() => (perSet ? savedSets.map((s) => toRow(s, savedCardio)) : []))
   const [error, setError] = useState<string | null>(null)
   const cardio = specialty === 'cardio'
   const targetRpe = !cardio && rpe ? Number(rpe) : null
@@ -248,7 +264,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const current = item && !choiceKeys.has(choice) ? allExercises.find((x) => x.id === item.exercise_id) : undefined
   const currentMachine = current && item?.equipment_id ? equipment.data?.find((eq) => eq.id === item.equipment_id) : undefined
 
-  const commonRow = (): RowState => ({ kind: 'normal', repMin, repMax, rpe, weight: weightText, tempo: tempoText, pct: '', pct1rm: '' })
+  const commonRow = (): RowState => ({ kind: 'normal', repMin, repMax, rpe, weight: weightText, tempo: tempoText, pct: '', pct1rm: '', ...cardioFields })
 
   const resize = (list: RowState[], count: number) => resizeRows(list, count, commonRow())
 
@@ -256,6 +272,16 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
     setSpecialty(sp)
     // Nouvel exercice : RPE 10 en bodybuilding, rien par défaut ailleurs
     if (!item) setRpe(sp === 'bodybuilding' ? '10' : rpe === '10' ? '' : rpe)
+  }
+
+  /** Nouvel exercice du groupe Cardio (rameur, SkiErg…) : spécialité Cardio d'office */
+  function pickExercise(value: string) {
+    setChoice(value)
+    const picked = allExercises.find((x) => x.id === value.split('|')[0])
+    if (!item && picked) {
+      if (picked.muscle_group === 'cardio' && specialty !== 'cardio') changeSpecialty('cardio')
+      else if (picked.muscle_group !== 'cardio' && specialty === 'cardio') changeSpecialty('bodybuilding')
+    }
   }
 
   function togglePerSet(on: boolean) {
@@ -286,8 +312,10 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       first = plan.find((p) => p.kind !== 'warmup') ?? plan[0]
     } else {
       const parsed = parseRow(commonRow(), 0, cardio)
-      if (typeof parsed === 'string') return setError(parsed.replace(/^Série 1 : (.)/, (_, c: string) => c.toUpperCase()))
+      if (typeof parsed === 'string') return setError(parsed.replace(/^(Série|Intervalle) 1 : (.)/, (_, _n: string, c: string) => c.toUpperCase()))
       first = parsed
+      // Cardio : les objectifs n'existent que dans le plan, on l'enregistre toujours
+      if (cardio) plan = Array.from({ length: Number(setCount) }, () => parsed)
     }
     const values = {
       workout_id: workout.id,
@@ -317,7 +345,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
     <form onSubmit={onSubmit} className="stack">
       <div className="field">
         <label htmlFor="pf-ex">Exercice</label>
-        <select id="pf-ex" name="exercise" required value={choice} onChange={(e) => setChoice(e.target.value)} autoFocus>
+        <select id="pf-ex" name="exercise" required value={choice} onChange={(e) => pickExercise(e.target.value)} autoFocus>
           <option value="" disabled>Choisir…</option>
           {current && (
             <option value={choice}>{[current.name, currentMachine?.name, currentMachine?.brand].filter(Boolean).join(' · ')} (actuel)</option>
@@ -352,16 +380,16 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       </fieldset>
       <div className="grid-2">
         <div className="field">
-          <label htmlFor="pf-sets">{cardio ? 'Blocs' : 'Séries'}</label>
+          <label htmlFor="pf-sets">{cardio ? 'Intervalles' : 'Séries'}</label>
           <input id="pf-sets" name="sets" type="number" min={1} max={20} value={setCount} onChange={(e) => changeCount(e.target.value)} required />
         </div>
         <div className="field">
-          <label htmlFor="pf-rest">Repos (s)</label>
+          <label htmlFor="pf-rest">{cardio ? 'Repos entre intervalles (s)' : 'Repos (s)'}</label>
           <input id="pf-rest" name="rest" type="number" min={0} max={900} step={15} defaultValue={item?.rest_sec ?? 90} required />
         </div>
-        {!perSet && (
+        {!perSet && !cardio && (
           <div className="field">
-            <label htmlFor="pf-min">{cardio ? 'Minutes par bloc' : 'Répétitions min.'}</label>
+            <label htmlFor="pf-min">Répétitions min.</label>
             <input id="pf-min" name="rep_min" type="number" min={1} max={100} value={repMin}
               onChange={(e) => setRepMin(e.target.value)} required />
           </div>
@@ -373,13 +401,14 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
           </div>
         )}
       </div>
+      {!perSet && cardio && <CardioTargetFields value={cardioFields} onChange={setCardioFields} />}
       <label className="check-row">
         <input type="checkbox" checked={perSet} onChange={(e) => togglePerSet(e.target.checked)} />
-        Régler série par série
+        {cardio ? 'Régler intervalle par intervalle' : 'Régler série par série'}
       </label>
       {perSet ? (
         <SetPlanEditor rows={rows} cardio={cardio} specialty={specialty} max={max} assigned={assigned}
-          onPatch={patchRow} onRows={(f) => setRows(f)} />
+          onPatch={patchRow} onRows={(f) => setRows(f)} legend={cardio ? 'Intervalles un par un' : undefined} />
       ) : !cardio && (
         <>
           <div className="field">
@@ -429,6 +458,43 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   )
 }
 
+/** Objectifs communs des intervalles cardio : temps, distance, calories, watts (au moins un). */
+function CardioTargetFields({ value, onChange }: { value: CardioFields; onChange: (v: CardioFields) => void }) {
+  const set = (patch: Partial<CardioFields>) => onChange({ ...value, ...patch })
+  const time = parseDuration(value.time)
+  return (
+    <fieldset className="stack cardio-targets">
+      <legend>Objectifs de chaque intervalle</legend>
+      <div className="grid-2">
+        <div className="field">
+          <label htmlFor="pf-time">{CARDIO_LABELS.duration_sec}</label>
+          <input id="pf-time" value={value.time} placeholder="1:30 ou 20 min" autoComplete="off" spellCheck={false}
+            aria-invalid={time === undefined || undefined} aria-describedby="pf-time-help" onChange={(e) => set({ time: e.target.value })} />
+        </div>
+        <div className="field">
+          <label htmlFor="pf-distance">{CARDIO_LABELS.distance_m}</label>
+          <input id="pf-distance" value={value.distance} inputMode="numeric" placeholder="500"
+            aria-invalid={parseMetric('distance_m', value.distance) === undefined || undefined} onChange={(e) => set({ distance: e.target.value })} />
+        </div>
+        <div className="field">
+          <label htmlFor="pf-calories">{CARDIO_LABELS.calories}</label>
+          <input id="pf-calories" value={value.calories} inputMode="numeric" placeholder="20"
+            aria-invalid={parseMetric('calories', value.calories) === undefined || undefined} onChange={(e) => set({ calories: e.target.value })} />
+        </div>
+        <div className="field">
+          <label htmlFor="pf-watts">{CARDIO_LABELS.watts}</label>
+          <input id="pf-watts" value={value.watts} inputMode="numeric" placeholder="250"
+            aria-invalid={parseMetric('watts', value.watts) === undefined || undefined} onChange={(e) => set({ watts: e.target.value })} />
+        </div>
+      </div>
+      <p id="pf-time-help" className="hint">
+        Au moins un objectif, à combiner si besoin : 500 m, 20 cal, 30 s à 300 W, 2000 m en 8:00.
+        Temps en min:s (1:30), en secondes (30 s) ou en minutes (20).
+      </p>
+    </fieldset>
+  )
+}
+
 /** Tempo facultatif de l'exercice, avec sa lecture en clair. */
 function TempoField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const parsed = parseTempo(value)
@@ -445,6 +511,9 @@ function TempoField({ value, onChange }: { value: string; onChange: (v: string) 
     </div>
   )
 }
+
+/** Types d'intervalle proposés en cardio */
+const CARDIO_KINDS: SetKind[] = ['normal', 'warmup']
 
 /** Éditeur série par série (programme et bloc Force) */
 export function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch, onRows, legend = 'Séries une par une' }: {
@@ -482,19 +551,43 @@ export function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch,
             <li key={i} className={`set-plan-row ${r.kind}`}>
               <div className="set-plan-head">
                 <span className="set-plan-num" aria-hidden="true">{n}</span>
-                <select aria-label={`Type, série ${n}`} value={r.kind} onChange={(e) => onPatch(i, { kind: e.target.value as SetKind })}>
-                  {SET_KINDS.map((k) => <option key={k} value={k}>{SET_KIND_LABELS[k]}</option>)}
+                <select aria-label={`Type, ${cardio ? 'intervalle' : 'série'} ${n}`} value={r.kind} onChange={(e) => onPatch(i, { kind: e.target.value as SetKind })}>
+                  {(cardio ? CARDIO_KINDS : SET_KINDS).map((k) => <option key={k} value={k}>{cardio && k === 'normal' ? 'Intervalle' : SET_KIND_LABELS[k]}</option>)}
                 </select>
                 {load !== null && (auto || !r.weight.trim()) && <span className="set-plan-load" aria-label={`Charge calculée, série ${n}`}>≈ {formatKg(load)}</span>}
               </div>
-              <div className={cardio ? 'set-plan-fields cardio' : 'set-plan-fields'}>
-                <label>
-                  <span>{cardio ? 'Min' : 'Reps'}</span>
-                  <input type="number" min={1} max={100} required value={r.repMin} aria-label={`${cardio ? 'Minutes' : 'Répétitions min.'}, série ${n}`}
-                    onChange={(e) => onPatch(i, { repMin: e.target.value })} />
-                </label>
+              <div className="set-plan-fields">
+                {cardio && (
+                  <>
+                    <label>
+                      <span>Temps</span>
+                      <input value={r.time} placeholder="1:30" autoComplete="off" spellCheck={false} aria-label={`Temps, intervalle ${n}`}
+                        aria-invalid={parseDuration(r.time) === undefined || undefined} onChange={(e) => onPatch(i, { time: e.target.value })} />
+                    </label>
+                    <label>
+                      <span>m</span>
+                      <input value={r.distance} inputMode="numeric" aria-label={`Distance en mètres, intervalle ${n}`}
+                        aria-invalid={parseMetric('distance_m', r.distance) === undefined || undefined} onChange={(e) => onPatch(i, { distance: e.target.value })} />
+                    </label>
+                    <label>
+                      <span>cal</span>
+                      <input value={r.calories} inputMode="numeric" aria-label={`Calories, intervalle ${n}`}
+                        aria-invalid={parseMetric('calories', r.calories) === undefined || undefined} onChange={(e) => onPatch(i, { calories: e.target.value })} />
+                    </label>
+                    <label>
+                      <span>W</span>
+                      <input value={r.watts} inputMode="numeric" aria-label={`Watts, intervalle ${n}`}
+                        aria-invalid={parseMetric('watts', r.watts) === undefined || undefined} onChange={(e) => onPatch(i, { watts: e.target.value })} />
+                    </label>
+                  </>
+                )}
                 {!cardio && (
                   <>
+                    <label>
+                      <span>Reps</span>
+                      <input type="number" min={1} max={100} required value={r.repMin} aria-label={`Répétitions min., série ${n}`}
+                        onChange={(e) => onPatch(i, { repMin: e.target.value })} />
+                    </label>
                     <label>
                       <span>Max</span>
                       <input type="number" min={1} max={100} value={r.repMax} aria-label={`Répétitions max., série ${n}`}
@@ -552,6 +645,9 @@ export function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch,
           )
         })}
       </ol>
+      {cardio && (
+        <p className="hint">Au moins un objectif par intervalle : temps (1:30, 30 s, 20 min), distance en mètres, calories ou watts.</p>
+      )}
       {!cardio && (
         <p className="hint">
           {specialty === 'bodybuilding'

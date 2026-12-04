@@ -2,7 +2,7 @@ import type { PlannedSet, SetKind } from './setPlan'
 
 
 export type EquipmentKind =
-  | 'machine' | 'poulie' | 'barre' | 'halteres' | 'banc' | 'rack' | 'kettlebell' | 'autre'
+  | 'machine' | 'poulie' | 'barre' | 'halteres' | 'banc' | 'rack' | 'kettlebell' | 'ergometre' | 'autre'
 
 export type MuscleGroup =
   | 'pectoraux' | 'dos' | 'trapezes' | 'lombaires' | 'epaules' | 'biceps' | 'triceps' | 'avant_bras'
@@ -46,6 +46,7 @@ export const EQUIPMENT_LABELS: Record<EquipmentKind, string> = {
   banc: 'Banc',
   rack: 'Rack / cage',
   kettlebell: 'Kettlebell',
+  ergometre: 'Ergomètre / cardio',
   autre: 'Autre',
 }
 
@@ -239,6 +240,16 @@ export interface SessionSet {
   backoff_pct: number | null
   /** Superset : même numéro pour les exercices enchaînés ; null = exercice seul */
   superset_group: number | null
+  /** Cardio : objectifs de l'intervalle (null hors cardio ou sans objectif) */
+  target_duration_sec?: number | null
+  target_distance_m?: number | null
+  target_calories?: number | null
+  target_watts?: number | null
+  /** Cardio : réalisé (prérempli avec l'objectif) */
+  duration_sec?: number | null
+  distance_m?: number | null
+  calories?: number | null
+  watts?: number | null
   rest_sec: number
   done: boolean
   completed_at: string | null

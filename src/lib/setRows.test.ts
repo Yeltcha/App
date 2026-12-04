@@ -3,7 +3,8 @@ import { parseRow, parseRows, resizeRows, rowActions, toRow, type RowState } fro
 import type { PlannedSet } from './setPlan'
 
 const row = (patch: Partial<RowState> = {}): RowState => ({
-  kind: 'normal', repMin: '5', repMax: '', rpe: '', weight: '', tempo: '', pct: '', pct1rm: '', ...patch,
+  kind: 'normal', repMin: '5', repMax: '', rpe: '', weight: '', tempo: '', pct: '', pct1rm: '',
+  time: '', distance: '', calories: '', watts: '', ...patch,
 })
 
 describe('séries en cours d’édition', () => {
