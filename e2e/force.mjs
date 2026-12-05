@@ -229,6 +229,34 @@ try {
   assert(Number(s4.squat[0].weight_kg) === 127.5 && s4.squat[0].force_step === 1, 'tour 2, séance 1 : 85 % du nouveau 1RM (150 kg) = 127,5 kg')
   assert(await page.getByRole('group', { name: 'Test 1RM' }).count() === 0, 'pas de carte Test 1RM hors séance de test')
 
+  step('Séance libre : test 1RM lancé à la demande')
+  await finish(s4.session.id)
+  const libre = await one(admin.from('sessions').insert({ athlete_id: ids.athlete, name: 'Séance libre', started_at: new Date(tick()).toISOString() }).select().single())
+  await one(admin.from('session_sets').insert([1, 2].map((n) => ({
+    session_id: libre.id, exercise_id: bench, exercise_position: 0, set_number: n, reps: 3, weight_kg: 90, rest_sec: 180,
+  }))))
+  await page.goto(`${APP}/seance`)
+  await page.getByRole('heading', { name: 'Séance libre', level: 1 }).waitFor()
+  const benchName = 'Développé couché barre'
+  await page.getByRole('button', { name: `Tester le 1RM, ${benchName}` }).click()
+  const freeCard = page.getByRole('group', { name: 'Test 1RM' })
+  await freeCard.waitFor()
+  await freeCard.getByRole('button', { name: `Annuler le test 1RM, ${benchName}` }).click()
+  await freeCard.waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: `Tester le 1RM, ${benchName}` }).click()
+  await freeCard.getByRole('button', { name: new RegExp(`^Tenter une barre plus haute, ${benchName}`) }).click()
+  await page.waitForFunction(() => document.querySelectorAll('input[aria-label^="Charge, Développé couché barre"]').length === 3)
+  const benchCharge = page.getByLabel(new RegExp(`^Charge, ${benchName}, série`)).last()
+  await benchCharge.fill('105')
+  await benchCharge.blur()
+  for (const box of await page.getByRole('checkbox', { name: new RegExp(`Série faite, ${benchName}`) }).all()) await box.check({ force: true })
+  await page.waitForFunction(() => document.querySelector('.test-1rm input[name="kg"]')?.value === '105')
+  await freeCard.getByRole('button', { name: 'Valider ce 1RM' }).click()
+  await freeCard.getByText('1RM validé : 105 kg.').waitFor()
+  const benchMax = await one(admin.from('one_rep_maxes').select('*').eq('session_id', libre.id).single())
+  assert(benchMax.exercise_id === bench && Number(benchMax.weight_kg) === 105 && benchMax.notes === 'Test 1RM en séance', 'séance libre : 1RM du développé couché validé à 105 kg')
+  await shot(page, 'test-1rm-seance-libre')
+
   assert(errors.length === 0, `aucune erreur dans la console${errors.length ? ` : ${errors.join(' | ')}` : ''}`)
   console.log('\nBloc Force dans une séance : tout est vert.')
 } finally {
