@@ -27,20 +27,20 @@ export const TEMPLATE_COLUMNS = [
 
 /** Modèle à séances fixes : onglet « Séances fixes » */
 export const FIXED_COLUMNS = [
-  'Séance', 'Exercice', 'Spécialité', 'Superset', 'Type de série', 'Séries', 'Reps', 'Charge (kg)', '% 1RM', 'RPE',
+  'Séance', 'Exercice', 'Spécialité', 'Bloc Force', 'Superset', 'Type de série', 'Séries', 'Reps', 'Charge (kg)', '% 1RM', 'RPE',
   'Back-off (%)', 'Tempo', 'Temps', 'Distance (m)', 'Calories', 'Watts', 'Repos (s)', 'Consignes', 'Groupe musculaire',
 ] as const
 
-/** Modèle à séances fixes : onglet « Bloc Force » */
+/** Modèle à séances fixes : onglet « Bloc Force » (un bloc = un exercice et ses séances) */
 export const FORCE_COLUMNS = [
-  'Bloc', 'Objectif', 'N° séance', 'Séance', 'Exercice', 'Type de série', 'Séries', 'Reps', 'Charge (kg)', '% 1RM', 'RPE',
+  'Bloc', 'Exercice', 'Boucle', 'Repos (s)', 'N° séance', 'Test 1RM', 'Type de série', 'Séries', 'Reps', 'Charge (kg)', '% 1RM', 'RPE',
   'Back-off (%)', 'Tempo', 'Consignes',
 ] as const
 
 type Column =
   | 'bloc' | 'objectif' | 'semaine' | 'seance' | 'exercice' | 'superset' | 'type' | 'series' | 'reps'
   | 'charge' | 'pct1rm' | 'rpe' | 'backoff' | 'tempo' | 'repos' | 'consignes' | 'specialite' | 'groupe'
-  | 'temps' | 'distance' | 'calories' | 'watts'
+  | 'temps' | 'distance' | 'calories' | 'watts' | 'blocforce' | 'boucle' | 'test1rm'
 
 /** Écriture simplifiée pour comparer : minuscules, sans accents ni ponctuation */
 export function normalize(text: string): string {
@@ -72,6 +72,10 @@ const HEADER_ALIASES: Record<Column, string[]> = {
   distance: ['distance', 'distance m', 'metres', 'm'],
   calories: ['calories', 'cal', 'kcal'],
   watts: ['watts', 'w', 'puissance'],
+  // Séances fixes : bloc Force suivi par l'exercice ; onglet Bloc Force : boucle et séance de test
+  blocforce: ['bloc force', 'bloc de force'],
+  boucle: ['boucle', 'boucler', 'en boucle', 'le bloc boucle'],
+  test1rm: ['test 1rm', 'test', 'test du 1rm', 'seance test'],
 }
 
 /** En-tête sans ses parenthèses : « Charge (kg) » → « charge » */
@@ -114,6 +118,10 @@ export interface ImportedExercise {
   tempo: string | null
   /** Exercice Force sans séries dans les séances fixes (en attente du bloc Force) */
   noSets?: boolean
+  /** Séances fixes : nom du bloc Force écrit dans la colonne « Bloc Force » */
+  blockName?: string
+  /** Index du bloc Force suivi dans `forceBlocks` */
+  forceBlock?: number
 }
 
 export interface ImportedWorkout {
@@ -139,6 +147,20 @@ export interface ImportedForcePlan {
   notes: string | null
 }
 
+/** Bloc Force réutilisable lu dans l'onglet Bloc Force : un exercice et ses séances */
+export interface ImportedForceBlock {
+  name: string
+  /** Exercice de la bibliothèque ; null s'il est créé à l'import (voir newExercise) */
+  exercise_id: string | null
+  exercise: string
+  newExercise: string | null
+  loops: boolean
+  rest_sec: number
+  steps: { set_plan: PlannedSet[]; notes: string | null; test_1rm: boolean }[]
+  /** Ligne du tableur où commence le bloc */
+  row: number
+}
+
 export interface ImportedBlock {
   name: string
   goal: BlockGoal
@@ -151,8 +173,10 @@ export interface ImportPlan {
   workouts: ImportedWorkout[]
   /** Exercices absents de la bibliothèque, créés à l'import */
   newExercises: { name: string; muscle_group: MuscleGroup }[]
-  /** Bloc Force sur séances fixes */
+  /** Ancien modèle Bloc Force (par séance fixe et exercice) */
   forcePlans: ImportedForcePlan[]
+  /** Blocs Force réutilisables (onglet Bloc Force) */
+  forceBlocks: ImportedForceBlock[]
   errors: ImportIssue[]
 }
 
@@ -275,14 +299,14 @@ interface Row {
 }
 
 /** Repère la ligne d'en-tête (celle qui contient « Exercice ») parmi les 10 premières. */
-function findHeader(rows: string[][]): { index: number; columns: Map<Column, number> } | null {
+function findHeader(rows: string[][], required: Column[] = ['exercice', 'seance']): { index: number; columns: Map<Column, number> } | null {
   for (let i = 0; i < Math.min(rows.length, 10); i++) {
     const columns = new Map<Column, number>()
     rows[i].forEach((cell, j) => {
       const col = columnOf(cell)
       if (col && !columns.has(col)) columns.set(col, j)
     })
-    if (columns.has('exercice') && columns.has('seance')) return { index: i, columns }
+    if (required.every((c) => columns.has(c))) return { index: i, columns }
   }
   return null
 }
@@ -480,7 +504,7 @@ interface ParseOptions {
 export function parseProgramSheet(rows: string[][], exercises: (Pick<Exercise, 'id' | 'name'> & Partial<Pick<Exercise, 'muscle_group'>>)[], options: ParseOptions = {}): ImportPlan {
   const { sheet, fixed = false } = options
   const errors: ImportIssue[] = []
-  const plan: ImportPlan = { blocks: [], workouts: [], newExercises: [], forcePlans: [], errors }
+  const plan: ImportPlan = { blocks: [], workouts: [], newExercises: [], forcePlans: [], forceBlocks: [], errors }
   const header = findHeader(rows)
   if (!header) {
     errors.push({ sheet, row: 0, message: `En-tête introuvable : la feuille doit avoir une ligne avec au moins les colonnes « Séance » et « Exercice » (modèle Praug). Vérifie que tu as ouvert l’onglet « ${fixed ? 'Séances fixes' : 'Programme'} ».` })
@@ -580,6 +604,12 @@ export function parseProgramSheet(rows: string[][], exercises: (Pick<Exercise, '
         if (!sp) fail(`Spécialité « ${specialtyCell} » inconnue : ${Object.values(SPECIALTY_LABELS).join(', ')}.`)
         else specialty = sp
       }
+      // Séances fixes : un exercice qui suit un bloc Force est un exercice Force
+      let blockName = fixed ? row.get('blocforce') : ''
+      if (blockName && specialty === 'cardio') {
+        fail(`« ${name} » est un exercice cardio : il ne peut pas suivre un bloc Force.`)
+        blockName = ''
+      } else if (blockName) specialty = 'force'
 
       const restCell = row.get('repos')
       let rest = specialty === 'force' ? 180 : 90
@@ -611,6 +641,7 @@ export function parseProgramSheet(rows: string[][], exercises: (Pick<Exercise, '
           exercise_id: exerciseId, name, newExercise, specialty,
           target_sets: 1, rep_min: 1, rep_max: null, target_weight_kg: null, target_rpe: null, set_plan: null,
           rest_sec: rest, notes: row.get('consignes') || null, superset_with_previous: superset, tempo: null,
+          ...(blockName ? { blockName } : {}),
         },
       }
       workout.drafts.push(current)
@@ -675,12 +706,12 @@ function readBlock(plan: ImportPlan, blockIndex: Map<string, number>, goalSet: S
   return block
 }
 
-function readWeek(row: Row, fail: (m: string) => void, label = 'Semaine'): number | null {
+function readWeek(row: Row, fail: (m: string) => void, label = 'Semaine', max = 26): number | null {
   const weekCell = row.get('semaine')
   if (!weekCell) return null
   const n = Number(weekCell.replace(/^(semaine|sem|séance|seance|n°|no|s)\s*/i, ''))
-  if (!Number.isInteger(n) || n < 1 || n > 26) {
-    fail(`${label} « ${weekCell} » invalide : un nombre de 1 à 26.`)
+  if (!Number.isInteger(n) || n < 1 || n > max) {
+    fail(`${label} « ${weekCell} » invalide : un nombre de 1 à ${max}.`)
     return null
   }
   return n
@@ -811,6 +842,155 @@ export function parseForceSheet(rows: string[][], plan: ImportPlan, exercises: P
   }
 }
 
+const YES = ['oui', 'x', '1', 'true', 'vrai', 'yes', 'o']
+const NO = ['non', '0', 'false', 'faux', 'no', 'n']
+
+/** Oui / Non d'une cellule ; undefined : vide ou illisible (erreur signalée) */
+function readYesNo(cell: string, label: string, fail: (m: string) => void): boolean | undefined {
+  if (!cell) return undefined
+  const key = normalize(cell)
+  if (YES.includes(key)) return true
+  if (NO.includes(key)) return false
+  fail(`${label} « ${cell} » invalide : Oui ou Non.`)
+  return undefined
+}
+
+/**
+ * Onglet « Bloc Force » : des blocs Force réutilisables. Chaque bloc porte sur un exercice,
+ * ses séances sont numérotées (N° séance 1, 2, 3…) ; Boucle = Oui pour repartir de la séance 1
+ * après la dernière ; Test 1RM = Oui sur la séance de test.
+ */
+export function parseForceBlocksSheet(rows: string[][], plan: ImportPlan, exercises: Pick<Exercise, 'id' | 'name'>[], sheet = 'Bloc Force') {
+  const { errors } = plan
+  const header = findHeader(rows, ['bloc', 'exercice'])
+  if (!header) {
+    errors.push({ sheet, row: 0, message: 'En-tête introuvable : l’onglet doit avoir les colonnes « Bloc », « Exercice » et « N° séance ».' })
+    return
+  }
+  const library = new Map(exercises.map((e) => [normalize(e.name), e]))
+  const created = new Map(plan.newExercises.map((e) => [normalize(e.name), e.name]))
+  interface Step { lines: SetLine[]; notes: string[]; test: boolean; row: number }
+  interface Draft { block: ImportedForceBlock; steps: Map<number, Step>; valid: boolean }
+  const drafts = new Map<string, Draft>()
+  let current: Draft | null = null
+  let step: Step | null = null
+
+  for (const row of rowsOf(rows, header)) {
+    const fail = (message: string) => errors.push({ sheet, row: row.number, message })
+    const blocCell = row.get('bloc')
+    if (blocCell && normalize(blocCell) !== normalize(current?.block.name ?? '')) {
+      current = drafts.get(normalize(blocCell)) ?? null
+      step = null
+      if (!current) {
+        const name = blocCell.slice(0, 80)
+        current = { valid: true, steps: new Map(), block: { name, exercise_id: null, exercise: '', newExercise: null, loops: false, rest_sec: 180, steps: [], row: row.number } }
+        drafts.set(normalize(blocCell), current)
+      }
+    }
+    if (!current) {
+      fail('Bloc manquant : donne un nom au bloc (ex. « Squat 7 séances »).')
+      continue
+    }
+    const block = current.block
+
+    const exerciseCell = row.get('exercice')
+    if (exerciseCell) {
+      const found = library.get(normalize(exerciseCell))
+      const name = found?.name ?? created.get(normalize(exerciseCell))
+      if (!name) {
+        const near = closestExercise(exerciseCell, exercises)
+        fail(`Exercice « ${exerciseCell} » absent de la bibliothèque.${near ? ` Voulais-tu dire « ${near} » ?` : ''}`)
+        current.valid = false
+      } else if (!block.exercise) {
+        Object.assign(block, { exercise: name, exercise_id: found?.id ?? null, newExercise: found ? null : name })
+      } else if (normalize(block.exercise) !== normalize(name)) {
+        fail(`Le bloc « ${block.name} » porte déjà sur ${block.exercise} : un bloc Force suit un seul exercice.`)
+      }
+    }
+    const loops = readYesNo(row.get('boucle'), 'Boucle', fail)
+    if (loops !== undefined) block.loops = loops
+    const restCell = row.get('repos')
+    if (restCell) {
+      const r = parseRest(restCell)
+      if (r === undefined || r > 900) fail(`Repos « ${restCell} » invalide : en secondes (180), ou 3 min ; 15 minutes au plus.`)
+      else block.rest_sec = r
+    }
+
+    const n = readWeek(row, fail, 'N° séance', 60)
+    if (n !== null) {
+      step = current.steps.get(n) ?? null
+      if (!step) {
+        step = { lines: [], notes: [], test: false, row: row.number }
+        current.steps.set(n, step)
+      }
+    } else if (!step && SET_COLUMNS.some((c) => row.get(c))) {
+      // Première ligne du bloc sans numéro : séance 1
+      step = { lines: [], notes: [], test: false, row: row.number }
+      current.steps.set(1, step)
+    }
+    if (!step) continue
+    if (readYesNo(row.get('test1rm'), 'Test 1RM', fail)) step.test = true
+    if (row.get('consignes')) step.notes.push(row.get('consignes'))
+    if (SET_COLUMNS.some((c) => row.get(c))) step.lines.push(readSetLine(row, false, step.lines.length === 0, fail))
+  }
+
+  for (const { block, steps, valid } of drafts.values()) {
+    if (!block.exercise) {
+      if (valid) errors.push({ sheet, row: block.row, message: `Bloc « ${block.name} » : indique son exercice (colonne Exercice).` })
+      continue
+    }
+    const numbers = [...steps.keys()].sort((a, b) => a - b)
+    const missing = numbers.length ? Array.from({ length: numbers.at(-1)! }, (_, i) => i + 1).filter((k) => !steps.has(k)) : []
+    if (numbers.length === 0) {
+      errors.push({ sheet, row: block.row, message: `Bloc « ${block.name} » : aucune séance.` })
+      continue
+    }
+    if (missing.length) {
+      errors.push({ sheet, row: block.row, message: `Bloc « ${block.name} » : séance n° ${missing.join(', ')} manquante (les séances se suivent : 1, 2, 3…).` })
+      continue
+    }
+    let ok = true
+    for (const k of numbers) {
+      const st = steps.get(k)!
+      if (st.lines.length === 0) {
+        errors.push({ sheet, row: st.row, message: `${block.name}, séance n° ${k} : aucune série.` })
+        ok = false
+        continue
+      }
+      const sets = expandSets(st.lines, `${block.name}, séance n° ${k}`, errors, sheet)
+      if (!sets) ok = false
+      else block.steps.push({ set_plan: sets, notes: st.notes.join('\n') || null, test_1rm: st.test })
+    }
+    if (ok && valid) plan.forceBlocks.push(block)
+  }
+}
+
+/** Séances fixes : relie chaque exercice de la colonne « Bloc Force » à son bloc. */
+function linkForceBlocks(plan: ImportPlan, sheet: string) {
+  const byName = new Map(plan.forceBlocks.map((b, i) => [normalize(b.name), i]))
+  plan.workouts.forEach((w) => w.exercises.forEach((e, j) => {
+    const name = e.blockName
+    if (!name) return
+    const row = w.rows?.[j] ?? 0
+    const index = byName.get(normalize(name))
+    delete e.blockName
+    if (index === undefined) {
+      delete e.noSets
+      plan.errors.push({ sheet, row, message: `Bloc Force « ${name} » absent de l’onglet Bloc Force (ou en erreur).` })
+      return
+    }
+    const block = plan.forceBlocks[index]
+    if (normalize(block.exercise) !== normalize(e.name)) {
+      delete e.noSets
+      plan.errors.push({ sheet, row, message: `Le bloc « ${block.name} » porte sur ${block.exercise}, pas sur ${e.name}.` })
+      return
+    }
+    // Réglage de base = première séance du bloc ; repos du bloc
+    Object.assign(e, { ...planSummary(block.steps[0].set_plan), set_plan: block.steps[0].set_plan, rest_sec: block.rest_sec, forceBlock: index })
+    delete e.noSets
+  }))
+}
+
 /**
  * Lit un classeur : modèle à séances fixes (onglets « Séances fixes » et « Bloc Force »),
  * sinon l'onglet « Programme » (ou le premier onglet).
@@ -820,12 +1000,16 @@ export function parseWorkbook(sheets: { name: string; rows: string[][] }[], exer
   const fixedSheet = find('seances fixes')
   if (!fixedSheet) {
     const sheet = find('programme') ?? sheets[0]
-    if (!sheet) return { blocks: [], workouts: [], newExercises: [], forcePlans: [], errors: [{ row: 0, message: 'Le classeur ne contient aucune feuille.' }] }
+    if (!sheet) return { blocks: [], workouts: [], newExercises: [], forcePlans: [], forceBlocks: [], errors: [{ row: 0, message: 'Le classeur ne contient aucune feuille.' }] }
     return parseProgramSheet(sheet.rows, exercises)
   }
   const plan = parseProgramSheet(fixedSheet.rows, exercises, { sheet: fixedSheet.name, fixed: true })
   const forceSheet = find('bloc force')
-  if (forceSheet && plan.workouts.length > 0) parseForceSheet(forceSheet.rows, plan, exercises, forceSheet.name)
+  // Ancien modèle : l'onglet Bloc Force nomme la séance fixe de chaque exercice (colonne Séance)
+  const legacy = forceSheet && findHeader(forceSheet.rows) !== null
+  if (forceSheet && legacy && plan.workouts.length > 0) parseForceSheet(forceSheet.rows, plan, exercises, forceSheet.name)
+  if (forceSheet && !legacy) parseForceBlocksSheet(forceSheet.rows, plan, exercises, forceSheet.name)
+  linkForceBlocks(plan, fixedSheet.name)
 
   // Exercice Force sans séries dans les séances fixes : son réglage de base = sa première séance de bloc
   plan.workouts.forEach((w, i) => w.exercises.forEach((e, j) => {
@@ -835,7 +1019,7 @@ export function parseWorkbook(sheets: { name: string; rows: string[][] }[], exer
     if (first) {
       Object.assign(e, { ...planSummary(first.set_plan), set_plan: first.set_plan })
       delete e.noSets
-    } else plan.errors.push({ sheet: fixedSheet.name, row: w.rows?.[j] ?? 0, message: `${e.name} est un exercice Force sans séries : détaille ses séries ici, ou programme-le dans l’onglet Bloc Force.` })
+    } else plan.errors.push({ sheet: fixedSheet.name, row: w.rows?.[j] ?? 0, message: `${e.name} est un exercice Force sans séries : détaille ses séries ici, ou indique son bloc dans la colonne Bloc Force.` })
   }))
   plan.errors.sort((a, b) => (a.sheet === b.sheet ? 0 : a.sheet === fixedSheet.name ? -1 : 1) || a.row - b.row)
   return plan

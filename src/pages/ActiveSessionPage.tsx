@@ -5,11 +5,11 @@ import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
 import { byId, useEquipment, useExercises, useGymExercises, useGyms } from '../lib/queries'
 import { ACTIVE_SESSION_KEY, lastSessionSets, useActiveSession } from '../lib/sessions'
-import { loadBlockSteps } from '../lib/forceBlocks'
+import { bestSuccessfulBar, isTestStep, loadBlockSteps, nextAttemptWeight, readSteps, type ForceBlock } from '../lib/forceBlocks'
 import type { PreviousSet } from '../lib/lastSession'
-import { MUSCLE_LABELS, type Exercise, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
+import { MUSCLE_LABELS, type Exercise, type OneRepMax, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
-import { formatDuration, formatShortDate } from '../lib/dates'
+import { formatDuration, formatShortDate, todayISO } from '../lib/dates'
 import { groupByExercise } from '../lib/sessionSets'
 import { machineLabel, matchesExercise } from '../lib/machines'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
@@ -129,6 +129,52 @@ function SessionRunner({ session }: { session: Session }) {
   })
 
   const groups = useMemo(() => groupByExercise(sets.data ?? []), [sets.data])
+
+  // Séances Test 1RM : blocs Force des séries de la séance, et 1RM déjà validés ici
+  const blockIds = useMemo(
+    () => [...new Set((sets.data ?? []).map((s) => s.force_block_id).filter((id): id is string => Boolean(id)))],
+    [sets.data],
+  )
+  const setBlocks = useQuery({
+    queryKey: ['session-force-blocks', blockIds],
+    enabled: blockIds.length > 0,
+    queryFn: async () => new Map((unwrap(await supabase.from('force_blocks').select('*').in('id', blockIds)) as ForceBlock[])
+      .map((b) => [b.id, { ...b, steps: readSteps(b.steps) }])),
+  })
+  const testedKey = ['session-1rm', session.id]
+  const tested = useQuery({
+    queryKey: testedKey,
+    enabled: blockIds.length > 0,
+    queryFn: async () => new Map((unwrap(await supabase.from('one_rep_maxes').select('*')
+      .eq('session_id', session.id)) as OneRepMax[]).map((m) => [m.exercise_id, m])),
+  })
+
+  // Séance Test 1RM : une tentative de plus, une seule répétition, plus lourde que la meilleure barre réussie
+  async function addAttempt(group: SessionSet[]) {
+    const last = group.at(-1)!
+    const { error } = await supabase.from('session_sets').insert({
+      session_id: session.id, exercise_id: last.exercise_id, equipment_id: last.equipment_id,
+      exercise_position: last.exercise_position, set_number: last.set_number + 1,
+      reps: 1, weight_kg: nextAttemptWeight(group), rest_sec: last.rest_sec, specialty: last.specialty,
+      target_rpe: null, tempo: null, set_kind: 'top', superset_group: last.superset_group,
+      force_block_id: last.force_block_id, force_step: last.force_step,
+    })
+    if (error) setError(error.message)
+    await sets.refetch()
+  }
+
+  async function validateMax(exerciseId: string, block: ForceBlock, weight: number) {
+    setError(null)
+    const existing = tested.data?.get(exerciseId)
+    const { error } = existing
+      ? await supabase.from('one_rep_maxes').update({ weight_kg: weight, tested_on: todayISO() }).eq('id', existing.id)
+      : await supabase.from('one_rep_maxes').insert({
+        athlete_id: session.athlete_id, exercise_id: exerciseId, weight_kg: weight, tested_on: todayISO(),
+        session_id: session.id, notes: `Test 1RM, bloc ${block.name}`,
+      })
+    if (error) return setError(error.message)
+    await queryClient.invalidateQueries({ queryKey: testedKey })
+  }
   const supersets = useMemo(
     () => sessionSupersets(groups.map(([position, group]) => ({ position, group: group[0].superset_group }))),
     [groups],
@@ -391,6 +437,8 @@ function SessionRunner({ session }: { session: Session }) {
         const backoffPct = !cardio && nextSet.set_kind === 'backoff' && !nextSet.done && nextSet.backoff_pct !== null ? Number(nextSet.backoff_pct) : null
         const backoffRefIndex = backoffPct !== null ? backoffReference(group.map((s) => s.set_kind), group.indexOf(nextSet)) : null
         const backoffRef = backoffRefIndex !== null ? group[backoffRefIndex] : undefined
+        const testBlock = group[0].force_block_id ? setBlocks.data?.get(group[0].force_block_id) : undefined
+        const isTest = !cardio && isTestStep(testBlock, group[0].force_step)
         const supersetClass = slot ? ` in-superset${slot.order === 1 ? ' superset-first' : ''}${slot.order === slot.size ? ' superset-last' : ''}` : ''
         return (
           <section key={position} className={`card exercise-block${supersetClass}${collapsed ? ' collapsed' : ''}`} aria-labelledby={headingId}>
@@ -505,6 +553,13 @@ function SessionRunner({ session }: { session: Session }) {
                   aria-label={`Ajouter un tempo, ${exercise?.name ?? 'exercice'}`}>+ Tempo</button>
               )}
             </div>
+            {isTest && testBlock && (
+              <OneRepMaxTest key={`test-${position}:${tested.data?.get(group[0].exercise_id)?.weight_kg ?? ''}`}
+                exerciseName={exercise?.name ?? 'l’exercice'} position={position}
+                best={bestSuccessfulBar(group)} validated={tested.data?.get(group[0].exercise_id)}
+                nextAttempt={nextAttemptWeight(group)} onAttempt={() => addAttempt(group)}
+                onValidate={(kg) => validateMax(group[0].exercise_id, testBlock, kg)} />
+            )}
             <ExerciseNote key={`${position}:${notes.data?.get(position) ?? ''}`} exerciseName={exercise?.name ?? 'l’exercice'} position={position}
               note={notes.data?.get(position) ?? ''} onSave={(text) => saveNote(position, text)} />
             </div>
@@ -901,6 +956,83 @@ function ExerciseNote({ exerciseName, position, note, onSave }: { exerciseName: 
           onSave(e.currentTarget.value)
           if (!e.currentTarget.value.trim()) setOpen(false)
         }} />
+    </div>
+  )
+}
+
+/**
+ * Séance Test 1RM d'un bloc Force : l'athlète valide sa meilleure barre réussie.
+ * Elle devient son 1RM testé ; les charges en % du bloc en tiennent compte dès le tour suivant.
+ */
+function OneRepMaxTest({ exerciseName, position, best, validated, nextAttempt, onAttempt, onValidate }: {
+  exerciseName: string
+  position: number
+  best: number | null
+  validated: OneRepMax | undefined
+  /** Charge proposée pour la tentative suivante */
+  nextAttempt: number
+  onAttempt: () => Promise<void>
+  onValidate: (kg: number) => Promise<void>
+}) {
+  const [editing, setEditing] = useState(false)
+  const [value, setValue] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const id = `test-1rm-${position}`
+  // Barre réussie plus lourde que le 1RM déjà validé : on propose de le remplacer
+  const beaten = validated !== undefined && best !== null && best > Number(validated.weight_kg)
+  const text = value ?? (validated && !beaten ? decimalText(Number(validated.weight_kg)) : best !== null ? decimalText(best) : '')
+  const attempt = (
+    <button type="button" className="add-set" disabled={adding}
+      onClick={async () => { setAdding(true); await onAttempt(); setAdding(false) }}
+      aria-label={`Tenter une barre plus haute, ${exerciseName} (${formatKg(nextAttempt)})`}>
+      + Tenter une barre plus haute ({formatKg(nextAttempt)})
+    </button>
+  )
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const input = e.currentTarget.elements.namedItem('kg') as HTMLInputElement
+    const kg = parseDecimal(text)
+    if (kg === null || kg <= 0 || kg > 1000) {
+      input.setCustomValidity('Saisis la charge réussie, par exemple 142,5')
+      input.reportValidity()
+      return
+    }
+    setSaving(true)
+    await onValidate(kg)
+    setSaving(false)
+    setEditing(false)
+  }
+
+  return (
+    <div className="coach-notes test-1rm" role="group" aria-labelledby={`${id}-label`}>
+      <span className="coach-notes-label" id={`${id}-label`}>Test 1RM</span>
+      <p>Tant que ça passe, tente plus lourd : coche chaque barre réussie, puis valide la meilleure.</p>
+      {attempt}
+      {validated && !editing && !beaten ? (
+        <p className="test-1rm-done">
+          <span role="status">1RM validé : {formatKg(Number(validated.weight_kg))}.</span>{' '}
+          Les charges en % du bloc en tiennent compte dès la prochaine séance.{' '}
+          <button type="button" className="link" onClick={() => setEditing(true)} aria-label={`Modifier le 1RM validé, ${exerciseName}`}>Modifier</button>
+        </p>
+      ) : (
+        <form className="inline-form" onSubmit={submit}>
+          <p className="span-all">
+            {beaten ? `Nouvelle meilleure barre : ${formatKg(best!)}, au-dessus du 1RM validé (${formatKg(Number(validated!.weight_kg))}). Valide-la pour le remplacer.`
+              : 'Valide ta meilleure barre réussie : elle devient ton 1RM testé et sert au calcul des charges du bloc.'}
+          </p>
+          <div className="field">
+            <label htmlFor={id}>Meilleure barre réussie (kg)</label>
+            <input id={id} name="kg" inputMode="decimal" autoComplete="off" value={text}
+              aria-label={`Meilleure barre réussie (kg), ${exerciseName}`}
+              placeholder={best === null ? 'Coche tes séries réussies' : undefined}
+              onChange={(e) => { e.currentTarget.setCustomValidity(''); setValue(e.currentTarget.value) }} />
+          </div>
+          <button type="submit" className="primary" disabled={saving}>Valider ce 1RM</button>
+          {editing && <button type="button" onClick={() => { setValue(null); setEditing(false) }}>Annuler</button>}
+        </form>
+      )}
     </div>
   )
 }

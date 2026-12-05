@@ -255,26 +255,29 @@ describe('modèle Excel livré (séances fixes et bloc Force)', () => {
     const plan = parseWorkbook(sheets, exercises)
     expect(plan.errors).toEqual([])
     expect(plan.workouts.map((w) => [w.name, w.block, w.exercises.length])).toEqual([['Haut', null, 7], ['Bas', null, 6]])
-    expect(plan.blocks).toEqual([
-      { name: 'Force 1', goal: 'force', weeks: 3, sessions_per_week: 2 },
-      { name: 'Décharge', goal: 'decharge', weeks: 1, sessions_per_week: 2 },
+    expect(plan.blocks).toEqual([])
+    expect(plan.forcePlans).toEqual([])
+    expect(plan.forceBlocks.map((b) => [b.name, b.exercise, b.loops, b.rest_sec, b.steps.length])).toEqual([
+      ['Squat 4 séances', 'Squat barre', true, 240, 4],
+      ['Développé couché RPE', 'Développé couché barre', false, 180, 3],
     ])
-    expect(plan.forcePlans).toHaveLength(8)
     const [haut, bas] = plan.workouts
     // Bodybuilding : RPE 10 par défaut, détail série par série
     expect(haut.exercises[1].set_plan?.map((s) => [s.kind, s.rep_min, s.target_weight_kg, s.target_rpe])).toEqual([
       ['warmup', 12, 40, null], ['normal', 8, null, 10], ['normal', 8, null, 10], ['normal', 8, null, 10],
     ])
     expect(bas.exercises[2].set_plan?.map((s) => s.target_rpe)).toEqual([9, 10, 10])
-    // Force sans séries dans les séances fixes : réglage de base = première séance du bloc
-    expect(bas.exercises[0]).toMatchObject({ specialty: 'force', rest_sec: 240 })
+    // Exercices Force : ils suivent leur bloc, réglage de base = séance 1 du bloc
+    expect(haut.exercises[0]).toMatchObject({ specialty: 'force', forceBlock: 1, rest_sec: 180 })
+    expect(bas.exercises[0]).toMatchObject({ specialty: 'force', forceBlock: 0, rest_sec: 240 })
     expect(bas.exercises[0].set_plan?.map((s) => s.kind)).toEqual(['warmup', 'warmup', 'top', 'backoff', 'backoff', 'backoff'])
-    const week2 = plan.forcePlans.find((f) => f.block === 0 && f.week === 2 && f.workout === 1)!
-    expect(week2.set_plan[2]).toMatchObject({ kind: 'top', rep_min: 3, pct_1rm: 87.5 })
-    expect(week2.set_plan[0]).toMatchObject({ kind: 'warmup', pct_1rm: 60 })
-    const deload = plan.forcePlans.find((f) => f.block === 1 && f.workout === 1)!
-    expect(deload).toMatchObject({ week: 1, notes: 'Séance légère avant le bloc suivant' })
-    expect(deload.set_plan).toHaveLength(3)
+    const squat = plan.forceBlocks[0]
+    expect(squat.steps[1].set_plan[2]).toMatchObject({ kind: 'top', rep_min: 3, pct_1rm: 87.5 })
+    expect(squat.steps[1].set_plan[0]).toMatchObject({ kind: 'warmup', pct_1rm: 60 })
+    expect(squat.steps.map((st) => st.test_1rm)).toEqual([false, false, false, true])
+    expect(squat.steps[3]).toMatchObject({ notes: 'Valide ta meilleure barre réussie en fin de séance' })
+    expect(squat.steps[3].set_plan.map((st) => st.pct_1rm)).toEqual([70, 85, 92.5, 100])
+    expect(plan.forceBlocks[1].steps[2].set_plan[2]).toMatchObject({ kind: 'top', rep_min: 3, target_rpe: 9 })
     // Cardio : objectifs en distance, temps et watts
     expect(setsSummary(haut.exercises[6])).toBe('6 × 250 m')
     expect(setsSummary(bas.exercises[4])).toBe('10 × 30 s à 300 W')
@@ -285,10 +288,78 @@ describe('modèle Excel livré (séances fixes et bloc Force)', () => {
 describe('séances fixes et bloc Force', () => {
   const FIXED = [...FIXED_COLUMNS]
   const FORCE = [...FORCE_COLUMNS]
+  // Ancien onglet Bloc Force : par séance fixe et exercice
+  const LEGACY = ['Bloc', 'Objectif', 'N° séance', 'Séance', 'Exercice', 'Type de série', 'Séries', 'Reps', 'Charge (kg)', '% 1RM', 'RPE', 'Back-off (%)', 'Tempo', 'Consignes'] as const
   const fixed = (v: Partial<Record<(typeof FIXED_COLUMNS)[number], string>>) => FIXED.map((h) => v[h] ?? '')
   const force = (v: Partial<Record<(typeof FORCE_COLUMNS)[number], string>>) => FORCE.map((h) => v[h] ?? '')
+  const legacy = (v: Partial<Record<(typeof LEGACY)[number], string>>) => LEGACY.map((h) => v[h] ?? '')
 
-  it('un exercice programmé dans le bloc devient Force ; erreurs situées par onglet', () => {
+  it('blocs Force réutilisables : exercice, boucle, test 1RM, reliés aux séances fixes', () => {
+    const plan = parseWorkbook([
+      { name: 'Séances fixes', rows: [
+        FIXED,
+        fixed({ Séance: 'A', Exercice: 'Squat barre', 'Bloc Force': 'Squat 3' }),
+        fixed({ Exercice: 'Rowing barre', Séries: '3', Reps: '8' }),
+        fixed({ Séance: 'B', Exercice: 'Squat barre', 'Bloc Force': 'squat 3', Séries: '5', Reps: '5' }),
+      ] },
+      { name: 'Bloc Force', rows: [
+        FORCE,
+        force({ Bloc: 'Squat 3', Exercice: 'Squat barre', Boucle: 'Oui', 'Repos (s)': '4 min', 'N° séance': '1', 'Type de série': 'Top set', Séries: '1', Reps: '3', '% 1RM': '85', Consignes: 'Technique' }),
+        force({ Séries: '3', Reps: '5', 'Back-off (%)': '10' }),
+        force({ 'N° séance': '2', Séries: '3', Reps: '3', '% 1RM': '90' }),
+        force({ 'N° séance': '3', 'Test 1RM': 'Oui', 'Type de série': 'Échauffement', Séries: '1', Reps: '1', '% 1RM': '90' }),
+        force({ 'Type de série': 'Top set', Séries: '1', Reps: '1', '% 1RM': '100' }),
+        force({ Bloc: 'Banc', Exercice: 'Développé couché barre', 'N° séance': '1', Séries: '3', Reps: '5', RPE: '8' }),
+      ] },
+    ], library)
+    expect(plan.errors).toEqual([])
+    expect(plan.forcePlans).toEqual([])
+    expect(plan.forceBlocks.map((b) => [b.name, b.exercise, b.loops, b.rest_sec, b.steps.length, b.steps.map((s) => s.test_1rm).join()])).toEqual([
+      ['Squat 3', 'Squat barre', true, 240, 3, 'false,false,true'],
+      ['Banc', 'Développé couché barre', false, 180, 1, 'false'],
+    ])
+    expect(plan.forceBlocks[0].steps[0]).toMatchObject({ notes: 'Technique' })
+    expect(plan.forceBlocks[0].steps[0].set_plan.map((s) => s.kind)).toEqual(['top', 'backoff', 'backoff', 'backoff'])
+    const [a, b] = plan.workouts
+    // Les deux séances suivent le même bloc ; réglage de base = séance 1, repos du bloc
+    expect(a.exercises[0]).toMatchObject({ specialty: 'force', forceBlock: 0, rest_sec: 240, set_plan: plan.forceBlocks[0].steps[0].set_plan })
+    expect(a.exercises[0].noSets).toBeUndefined()
+    expect(b.exercises[0]).toMatchObject({ specialty: 'force', forceBlock: 0 })
+    expect(a.exercises[1].forceBlock).toBeUndefined()
+  })
+
+  it('blocs Force : erreurs situées par onglet', () => {
+    const plan = parseWorkbook([
+      { name: 'Séances fixes', rows: [
+        FIXED,
+        fixed({ Séance: 'A', Exercice: 'Squat barre', 'Bloc Force': 'Inconnu' }),
+        fixed({ Exercice: 'Rowing barre', 'Bloc Force': 'Squat' }),
+        fixed({ Exercice: 'Rameur', Spécialité: 'Cardio', 'Bloc Force': 'Squat', Séries: '1', Temps: '10 min' }),
+      ] },
+      { name: 'Bloc Force', rows: [
+        FORCE,
+        force({ Bloc: 'Squat', Exercice: 'Squat barre', Boucle: 'Peut-être', 'N° séance': '1', Séries: '3', Reps: '5' }),
+        force({ Exercice: 'Rowing barre', Séries: '1', Reps: '5' }),
+        force({ 'N° séance': '3', Séries: '3', Reps: '3' }),
+        force({ Bloc: 'Vide', Exercice: 'Squat barre' }),
+        force({ Bloc: 'Sans exercice', 'N° séance': '1', Séries: '3', Reps: '5' }),
+      ] },
+    ], library)
+    const expected: [string, number, RegExp][] = [
+      ['Séances fixes', 2, /Bloc Force .+Inconnu.+ absent/],
+      ['Séances fixes', 3, /Bloc Force .+Squat.+ absent/],
+      ['Séances fixes', 4, /Rameur.+ est un exercice cardio/],
+      ['Bloc Force', 2, /Boucle .+Peut-être.+ invalide/],
+      ['Bloc Force', 2, /séance n° 2 manquante/],
+      ['Bloc Force', 3, /porte déjà sur Squat barre/],
+      ['Bloc Force', 5, /Vide.+ : aucune séance/],
+      ['Bloc Force', 6, /Sans exercice.+ : indique son exercice/],
+    ]
+    expect(plan.errors.map((e) => `${e.sheet} ${e.row}`)).toEqual(expected.map(([sheet, row]) => `${sheet} ${row}`))
+    plan.errors.forEach((e, i) => expect(e.message).toMatch(expected[i][2]))
+  })
+
+  it('ancien onglet Bloc Force : un exercice programmé dans le bloc devient Force ; erreurs situées par onglet', () => {
     const plan = parseWorkbook([
       { name: 'Séances fixes', rows: [
         FIXED,
@@ -297,12 +368,12 @@ describe('séances fixes et bloc Force', () => {
         fixed({ Exercice: 'Rameur', Spécialité: 'Cardio', Séries: '1', Reps: '10' }),
       ] },
       { name: 'Bloc Force', rows: [
-        FORCE,
-        force({ Bloc: 'F', 'N° séance': '1', Séance: 'A', Exercice: 'Squat barre', Séries: '3', Reps: '3', '% 1RM': '85' }),
-        force({ Séance: 'B', Exercice: 'Squat barre', Séries: '3', Reps: '3' }),
-        force({ Séance: 'A', Exercice: 'Tractions', Séries: '3', Reps: '3' }),
-        force({ Exercice: 'Rameur', Séries: '1', Reps: '3' }),
-        force({ Exercice: 'Squat barre', Séries: '1', Reps: '3', '% 1RM': '150' }),
+        [...LEGACY],
+        legacy({ Bloc: 'F', 'N° séance': '1', Séance: 'A', Exercice: 'Squat barre', Séries: '3', Reps: '3', '% 1RM': '85' }),
+        legacy({ Séance: 'B', Exercice: 'Squat barre', Séries: '3', Reps: '3' }),
+        legacy({ Séance: 'A', Exercice: 'Tractions', Séries: '3', Reps: '3' }),
+        legacy({ Exercice: 'Rameur', Séries: '1', Reps: '3' }),
+        legacy({ Exercice: 'Squat barre', Séries: '1', Reps: '3', '% 1RM': '150' }),
       ] },
     ], library)
     expect(plan.workouts[0].exercises[0]).toMatchObject({ specialty: 'force', target_sets: 3, set_plan: null })

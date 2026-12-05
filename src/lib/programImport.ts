@@ -56,9 +56,21 @@ export async function saveImportedProgram(plan: ImportPlan, name: string, athlet
   if (program.error) return fail(program.error.message)
   programId = (program.data as { id: string }).id
 
-  // Onglet Bloc Force : chaque exercice Force programmé devient un bloc Force réutilisable
+  // Onglet Bloc Force : des blocs Force réutilisables, créés dans la bibliothèque
+  const importedBlockIds: string[] = []
+  for (const b of plan.forceBlocks) {
+    const { data, error } = await supabase.from('force_blocks').insert({
+      name: b.name, exercise_id: b.exercise_id ?? newIds.get(normalize(b.newExercise ?? '')),
+      loops: b.loops, rest_sec: b.rest_sec, steps: b.steps,
+    }).select('id').single()
+    if (error) return fail(`Bloc Force « ${b.name} » : ${error.message}`)
+    createdBlocks.push((data as { id: string }).id)
+    importedBlockIds.push((data as { id: string }).id)
+  }
+
+  // Ancien onglet Bloc Force : chaque exercice Force programmé devient un bloc Force réutilisable
   // (ses séances dans l'ordre des blocs du tableur), au lieu de blocs du programme
-  const forceMode = plan.forcePlans.length > 0
+  const forceMode = plan.forcePlans.length > 0 || plan.forceBlocks.length > 0
   const blockIds: string[] = []
   for (const [position, b] of (forceMode ? [] : plan.blocks).entries()) {
     const { data, error } = await supabase.from('program_blocks').insert({ ...b, program_id: programId, position }).select('id').single()
@@ -94,8 +106,8 @@ export async function saveImportedProgram(plan: ImportPlan, name: string, athlet
   }
 
   const rows = plan.workouts.flatMap((w, i) => w.exercises.map((e, position) => {
-    const { name: _name, newExercise, exercise_id, noSets: _noSets, ...values } = e
-    const forceBlock = forceBlockIds.get(`${i}|${position}`)
+    const { name: _name, newExercise, exercise_id, noSets: _noSets, blockName: _blockName, forceBlock: blockIndex, ...values } = e
+    const forceBlock = blockIndex !== undefined ? importedBlockIds[blockIndex] : forceBlockIds.get(`${i}|${position}`)
     return {
       ...values,
       ...(forceBlock ? { force_block_id: forceBlock } : {}),

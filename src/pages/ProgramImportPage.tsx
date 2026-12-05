@@ -103,7 +103,7 @@ export default function ProgramImportPage() {
 
       <section className="card stack">
         <h2>1. Le modèle</h2>
-        <p className="muted small">Onglet Séances fixes : les séances qui se répètent, une ligne par exercice (et une ligne par série si tu veux les détailler). Onglet Bloc Force : les exercices Force, séance par séance. Onglet Aide : le rôle de chaque colonne.</p>
+        <p className="muted small">Onglet Séances fixes : les séances qui se répètent, une ligne par exercice (et une ligne par série si tu veux les détailler). Onglet Bloc Force : des blocs Force réutilisables (un exercice, ses séances, boucle et test 1RM), reliés aux séances fixes par la colonne Bloc Force. Onglet Aide : le rôle de chaque colonne.</p>
         <div className="row wrap">
           <a className="button" href={TEMPLATE_SHEET_URL} target="_blank" rel="noreferrer">Copier le modèle Google Sheets</a>
           <a className="button" href={TEMPLATE_XLSX} download>Télécharger le modèle Excel</a>
@@ -189,7 +189,7 @@ function Preview({ plan, onReload, reading }: { plan: ImportPlan; onReload?: () 
 
   const groups: { title: string; goal?: string; workouts: ImportPlan['workouts'] }[] = []
   for (const w of plan.workouts) {
-    const title = w.block === null ? (plan.forcePlans.length ? 'Séances fixes' : 'Cycle de séances') : `${plan.blocks[w.block].name} · semaine ${w.week}`
+    const title = w.block === null ? (plan.forcePlans.length || plan.forceBlocks.length ? 'Séances fixes' : 'Cycle de séances') : `${plan.blocks[w.block].name} · semaine ${w.week}`
     const last = groups.at(-1)
     if (last?.title === title) last.workouts.push(w)
     else groups.push({ title, goal: w.block === null ? undefined : BLOCK_GOAL_LABELS[plan.blocks[w.block].goal], workouts: [w] })
@@ -203,6 +203,7 @@ function Preview({ plan, onReload, reading }: { plan: ImportPlan; onReload?: () 
       </div>
       <p>
         {plan.blocks.length > 0 && <>{plan.blocks.length} bloc{plan.blocks.length > 1 ? 's' : ''}{plan.forcePlans.length ? ' Force' : ''} ({plan.blocks.reduce((n, b) => n + b.weeks, 0)} {plan.forcePlans.length ? 'séances de bloc' : 'semaines'}), </>}
+        {plan.forceBlocks.length > 0 && <>{plan.forceBlocks.length} bloc{plan.forceBlocks.length > 1 ? 's' : ''} Force ({plan.forceBlocks.reduce((n, b) => n + b.steps.length, 0)} séances de bloc), </>}
         {plan.workouts.length} séance{plan.workouts.length > 1 ? 's' : ''}, {exerciseCount} exercice{exerciseCount > 1 ? 's' : ''}.
       </p>
       {plan.newExercises.length > 0 && (
@@ -211,6 +212,7 @@ function Preview({ plan, onReload, reading }: { plan: ImportPlan; onReload?: () 
         </p>
       )}
       {plan.forcePlans.length > 0 && <ForcePreview plan={plan} />}
+      {plan.forceBlocks.length > 0 && <ForceBlocksPreview plan={plan} />}
       {groups.map((g, i) => (
         <details key={i} open={i === 0}>
           <summary><strong>{g.title}</strong>{g.goal && <span className="muted"> · {g.goal}</span>} <span className="muted small">({g.workouts.length} séance{g.workouts.length > 1 ? 's' : ''})</span></summary>
@@ -225,7 +227,7 @@ function Preview({ plan, onReload, reading }: { plan: ImportPlan; onReload?: () 
                       <strong>{e.name}</strong>
                       {e.newExercise && <> <span className="badge">nouveau</span></>}
                       {e.specialty === 'force' && <> <span className="badge">Force</span></>}
-                      <span className="muted small"> · {setsSummary(e)} · repos {e.rest_sec} s</span>
+                      <span className="muted small"> · {e.forceBlock !== undefined ? `suit le bloc ${plan.forceBlocks[e.forceBlock].name}` : setsSummary(e)} · repos {e.rest_sec} s</span>
                       {e.notes && <div className="notes small">{e.notes}</div>}
                     </li>
                   ))}
@@ -270,6 +272,37 @@ function ForcePreview({ plan }: { plan: ImportPlan }) {
           </ul>
         </details>
       ))}
+    </div>
+  )
+}
+
+/** Blocs Force réutilisables : exercice, boucle, et les séries de chaque séance du bloc */
+function ForceBlocksPreview({ plan }: { plan: ImportPlan }) {
+  return (
+    <div className="stack-sm">
+      <h3>Blocs Force</h3>
+      <p className="muted small">Créés dans la bibliothèque Blocs Force, réutilisables pour d’autres athlètes.</p>
+      {plan.forceBlocks.map((b, i) => {
+        const used = plan.workouts.filter((w) => w.exercises.some((e) => e.forceBlock === i)).map((w) => w.name)
+        return (
+          <details key={i} open={i === 0}>
+            <summary>
+              <strong>{b.name}</strong>
+              <span className="muted"> · {b.exercise} · {b.steps.length} séance{b.steps.length > 1 ? 's' : ''}, {b.loops ? 'boucle' : 's’arrête à la fin'}, repos {b.rest_sec} s</span>
+              <span className="muted small"> ({used.length ? `séance${used.length > 1 ? 's' : ''} ${used.join(', ')}` : 'utilisé dans aucune séance'})</span>
+            </summary>
+            <ol className="stack-sm">
+              {b.steps.map((st, j) => (
+                <li key={j}>
+                  <strong>Séance {j + 1}</strong>{st.test_1rm && <> <span className="badge">Test 1RM</span></>}
+                  <span className="muted small"> · {setsSummary({ specialty: 'force', set_plan: st.set_plan, target_sets: 1, rep_min: 1, rep_max: null, target_rpe: null, target_weight_kg: null, tempo: null })}</span>
+                  {st.notes && <div className="notes small">{st.notes}</div>}
+                </li>
+              ))}
+            </ol>
+          </details>
+        )
+      })}
     </div>
   )
 }

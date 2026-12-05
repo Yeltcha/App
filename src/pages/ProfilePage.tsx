@@ -34,7 +34,8 @@ export default function ProfilePage() {
       const [p, weights, maxes, goals, progress] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', athleteId!).single(),
         supabase.from('body_weights').select('*').eq('athlete_id', athleteId!).order('measured_on'),
-        supabase.from('one_rep_maxes').select('*').eq('athlete_id', athleteId!).order('tested_on', { ascending: false }),
+        supabase.from('one_rep_maxes').select('*').eq('athlete_id', athleteId!)
+          .order('tested_on', { ascending: false }).order('created_at', { ascending: false }),
         supabase.from('goals').select('*').eq('athlete_id', athleteId!).order('created_at'),
         supabase.from('exercise_progress').select('exercise_id, estimated_1rm_kg').eq('athlete_id', athleteId!).not('estimated_1rm_kg', 'is', null),
       ])

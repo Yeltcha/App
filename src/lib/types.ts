@@ -306,6 +306,9 @@ export interface OneRepMax {
   weight_kg: number
   tested_on: string
   notes: string | null
+  created_at?: string
+  /** Séance où le 1RM a été validé (séance Test 1RM d'un bloc Force) */
+  session_id?: string | null
 }
 
 export interface Goal {
