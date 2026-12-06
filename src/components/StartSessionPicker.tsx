@@ -61,7 +61,8 @@ export function StartSessionPicker({ athleteId, initial }: StartSessionPickerPro
         </div>
         <div className="field">
           <label htmlFor="gym">Dans quelle salle es-tu ?</label>
-          <select key={choice?.id ?? 'libre'} id="gym" name="gym" defaultValue={choice?.gym_id ?? readLastGym()} aria-describedby="gym-help">
+          {/* Recréé une fois les salles chargées : sinon la salle par défaut n'existe pas encore dans la liste */}
+          <select key={`${choice?.id ?? 'libre'}:${gyms.data ? 'pret' : 'chargement'}`} id="gym" name="gym" defaultValue={choice?.gym_id ?? readLastGym()} aria-describedby="gym-help">
             <option value="">Aucune salle précise</option>
             {gyms.data?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
           </select>

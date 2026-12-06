@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isBarbellExercise, loadBar } from './plates'
+import { isBarbellExercise, loadBar, showsBarLoad } from './plates'
 
 describe('loadBar', () => {
   it('charge 100 kg avec 25 + 15 de chaque côté', () => {
@@ -21,5 +21,17 @@ describe('isBarbellExercise', () => {
     expect(isBarbellExercise('Soulevé de terre')).toBe(true)
     expect(isBarbellExercise('Développé incliné haltères')).toBe(false)
     expect(isBarbellExercise('Presse à cuisses')).toBe(false)
+  })
+})
+
+describe('showsBarLoad', () => {
+  it('ne montre les disques que pour la force à la barre libre', () => {
+    expect(showsBarLoad({ specialty: 'force', exerciseName: 'Squat barre' })).toBe(true)
+    expect(showsBarLoad({ specialty: 'force', exerciseName: 'Squat barre', equipmentKind: 'rack' })).toBe(true)
+    expect(showsBarLoad({ specialty: 'bodybuilding', exerciseName: 'Squat barre' })).toBe(false)
+    expect(showsBarLoad({ specialty: null, exerciseName: 'Squat barre' })).toBe(false)
+    expect(showsBarLoad({ specialty: 'force', exerciseName: 'Presse à cuisses' })).toBe(false)
+    expect(showsBarLoad({ specialty: 'force', exerciseName: 'Développé militaire barre', equipmentKind: 'machine' })).toBe(false)
+    expect(showsBarLoad({ specialty: 'force', exerciseName: 'Squat barre guidée' })).toBe(false)
   })
 })

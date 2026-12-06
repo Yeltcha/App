@@ -15,6 +15,7 @@
     "test:e2e:force": "node e2e/force.mjs",
     "test:e2e:blocs-force": "node e2e/blocs-force.mjs",
     "test:e2e:cardio": "node e2e/cardio.mjs",
+    "test:e2e:seance-libre": "node e2e/seance-libre.mjs",
     "typecheck": "tsc -b",
     "db:start": "supabase start",
     "db:reset": "supabase db reset"

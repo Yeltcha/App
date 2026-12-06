@@ -238,11 +238,13 @@ try {
   await page.goto(`${APP}/seance`)
   await page.getByRole('heading', { name: 'Séance libre', level: 1 }).waitFor()
   const benchName = 'Développé couché barre'
+  await page.getByRole('button', { name: `Options, ${benchName}` }).click()
   await page.getByRole('button', { name: `Tester le 1RM, ${benchName}` }).click()
   const freeCard = page.getByRole('group', { name: 'Test 1RM' })
   await freeCard.waitFor()
   await freeCard.getByRole('button', { name: `Annuler le test 1RM, ${benchName}` }).click()
   await freeCard.waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: `Options, ${benchName}` }).click()
   await page.getByRole('button', { name: `Tester le 1RM, ${benchName}` }).click()
   await freeCard.getByRole('button', { name: new RegExp(`^Tenter une barre plus haute, ${benchName}`) }).click()
   await page.waitForFunction(() => document.querySelectorAll('input[aria-label^="Charge, Développé couché barre"]').length === 3)

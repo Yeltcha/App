@@ -1439,3 +1439,69 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
 .test-1rm { white-space: normal; gap: 0.5rem; }
 .test-1rm p { margin: 0; }
 .test-1rm .add-set { justify-self: start; }
+
+/* Séance : catalogue des machines de la salle */
+.session-catalog { display: grid; gap: 0.75rem; padding: 1.1rem 1rem 1rem; }
+.session-catalog h2 { font-size: var(--step-1); margin: 0; }
+.session-catalog .picker-list { max-block-size: none; }
+.catalog-groups { display: grid; gap: 1rem; }
+.catalog-brand { display: grid; gap: 0.4rem; }
+.catalog-brand-title {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--cuivre-clair);
+}
+.catalog-list { display: grid; gap: 0.5rem; }
+.catalog-item {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-ligne);
+  background: rgb(255 255 255 / 0.03);
+}
+.catalog-name { font-weight: 600; }
+.catalog-exercises { display: grid; gap: 0.3rem; }
+.catalog-exercises button { inline-size: 100%; justify-content: space-between; border-radius: var(--r-champ); text-align: start; }
+.free-exercises summary { cursor: pointer; color: var(--texte-2); font-weight: 500; min-block-size: 2.75rem; display: flex; align-items: center; }
+.free-exercises > ul { margin-block-start: 0.35rem; }
+
+/* Séance : menu « Options » d'un exercice */
+.options-button { gap: 0.25rem; color: var(--texte-2); }
+.options-button svg { inline-size: 1.1rem; block-size: 1.1rem; }
+.options-menu {
+  margin: auto;
+  padding: 0.35rem;
+  min-inline-size: 12rem;
+  border: 1px solid var(--bord);
+  border-radius: var(--r-ligne);
+  background: var(--surface-raised);
+  color: var(--texte);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+}
+.options-menu:popover-open { display: grid; gap: 0.15rem; }
+.options-menu::backdrop { background: rgb(0 0 0 / 0.2); }
+.options-menu button {
+  justify-content: flex-start;
+  inline-size: 100%;
+  border: 0;
+  border-radius: var(--r-champ);
+  background: transparent;
+  box-shadow: none;
+  text-align: start;
+}
+.options-menu button:hover:not(:disabled) { background: var(--verre-haut); }
+.options-menu button.danger-item { color: var(--danger); }
+/* Le menu s'ouvre sous son bouton là où l'ancrage CSS existe, sinon au centre de l'écran */
+@supports (position-area: block-end) {
+  .options-menu {
+    inset: auto;
+    margin: 0.35rem 0;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline;
+  }
+  .options-menu::backdrop { background: transparent; }
+}
