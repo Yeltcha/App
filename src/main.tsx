@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BrowserRouter } from 'react-router'
 import { ensureTemporal } from './lib/dates'
 import { startPwaUpdates } from './lib/pwaUpdate'
-import '@fontsource-variable/outfit/wght.css'
+import '@fontsource-variable/sora/wght.css'
 import './index.css'
 
 startPwaUpdates()
