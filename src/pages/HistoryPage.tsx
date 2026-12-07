@@ -10,7 +10,7 @@ import { SessionFoldCard } from '../components/SessionRow'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { Icon } from '../components/Icon'
 import { formatLongDate, localDateOf, todayISO } from '../lib/dates'
-import { formatMonth, formatMonthName, monthOf, monthWeeks, shiftMonth } from '../lib/calendar'
+import { formatMonth, monthOf, monthWeeks, shiftMonth } from '../lib/calendar'
 import { SESSION_KIND_LABELS, sessionKinds, sessionNames } from '../lib/sessionKinds'
 
 const WEEKDAYS = [
@@ -18,11 +18,14 @@ const WEEKDAYS = [
   { short: 'J', long: 'jeudi' }, { short: 'V', long: 'vendredi' }, { short: 'S', long: 'samedi' }, { short: 'D', long: 'dimanche' },
 ]
 
+/** Séances affichées d'un coup dans la liste des dernières séances */
+const PAGE = 6
+
 const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
 
 /**
  * Historique en calendrier : un mois à la fois, les jours d'entraînement allumés.
- * On choisit un jour pour voir ses séances (sans jour choisi : toutes celles du mois),
+ * On choisit un jour pour voir ses séances (sans jour choisi : les dernières séances, 6 par 6),
  * et on filtre sur le nom d'une séance. Mois, jour et séance restent dans l'adresse (retour arrière).
  */
 export default function HistoryPage() {
@@ -64,7 +67,11 @@ export default function HistoryPage() {
   const firstMonth = all.length ? monthOf(all.at(-1)!.day) : thisMonth
   const monthSessions = filtered.filter((s) => monthOf(s.day) === month)
   const selected = day && monthOf(day) === month ? day : null
-  const shown = selected ? byDay.get(selected) ?? [] : monthSessions
+  // Sans jour choisi : les dernières séances (6, puis 6 de plus à chaque appui sur +)
+  const countParam = Number(params.get('nb'))
+  const count = Number.isInteger(countParam) && countParam > PAGE ? countParam : PAGE
+  const shown = selected ? byDay.get(selected) ?? [] : filtered.slice(0, count)
+  const more = !selected && filtered.length > count
 
   const update = (changes: Record<string, string | null>) => {
     const next = new URLSearchParams(params)
@@ -75,7 +82,7 @@ export default function HistoryPage() {
     setParams(next, { replace: true })
   }
   // Changer de filtre repart du mois de la dernière séance de ce nom
-  const chooseName = (value: string | null) => update({ seance: value, mois: null, jour: null })
+  const chooseName = (value: string | null) => update({ seance: value, mois: null, jour: null, nb: null })
   const goToMonth = (value: string) => update({ mois: value, jour: null })
   const chooseDay = (value: string) => update({ mois: monthOf(value), jour: value === selected ? null : value })
 
@@ -90,23 +97,6 @@ export default function HistoryPage() {
 
       {all.length > 0 && (
         <>
-          {names.length > 1 && (
-            <div className={`field history-filter${name !== null ? ' active' : ''}`}>
-              <label htmlFor="history-name">Séance</label>
-              <div className="filter-select">
-                {/* La valeur d'une option est l'index du nom : un nom peut être vide ou contenir n'importe quel caractère */}
-                <select id="history-name" value={name === null ? '' : String(names.findIndex((n) => n.name === name))}
-                  onChange={(e) => chooseName(e.target.value === '' ? null : names[Number(e.target.value)]?.name ?? null)}>
-                  <option value="">Toutes les séances ({all.length})</option>
-                  {names.map((n, i) => (
-                    <option key={n.name} value={String(i)}>{n.name} ({n.count})</option>
-                  ))}
-                </select>
-                <Icon name="chevron" />
-              </div>
-            </div>
-          )}
-
           <section className="card history-calendar" aria-labelledby="month-title">
             <div className="calendar-head">
               <button type="button" className="icon-button calendar-nav prev" aria-label="Mois précédent"
@@ -164,17 +154,26 @@ export default function HistoryPage() {
           </section>
 
           <section className="stack" aria-labelledby="day-title">
-            <div className="section-head history-day-head">
-              <h2 id="day-title">{selected ? formatLongDate(selected) : `Séances de ${formatMonthName(month)}`}</h2>
-              {selected && <button type="button" className="link" onClick={() => update({ jour: null })}>Tout le mois</button>}
+            <div className="history-list-head">
+              <h2 id="day-title">{selected ? formatLongDate(selected) : 'Dernières séances'}</h2>
+              {names.length > 1 && (
+                <div className={`filter-select${name !== null ? ' active' : ''}`}>
+                  <label htmlFor="history-name" className="visually-hidden">Filtrer par séance</label>
+                  {/* La valeur d'une option est l'index du nom : un nom peut être vide ou contenir n'importe quel caractère */}
+                  <select id="history-name" value={name === null ? '' : String(names.findIndex((n) => n.name === name))}
+                    onChange={(e) => chooseName(e.target.value === '' ? null : names[Number(e.target.value)]?.name ?? null)}>
+                    <option value="">Toutes ({all.length})</option>
+                    {names.map((n, i) => (
+                      <option key={n.name} value={String(i)}>{n.name} ({n.count})</option>
+                    ))}
+                  </select>
+                  <Icon name="chevron" />
+                </div>
+              )}
             </div>
+            {selected && <button type="button" className="link history-back" onClick={() => update({ jour: null })}>Revenir aux dernières séances</button>}
             {shown.length === 0 ? (
-              <Empty>
-                {selected ? 'Aucune séance ce jour-là.' : `Aucune séance${name !== null ? ` « ${name} »` : ''} en ${formatMonthName(month)}.`}
-                {!selected && filtered[0] && monthOf(filtered[0].day) !== month && (
-                  <> <button type="button" className="link" onClick={() => chooseDay(filtered[0].day)}>Voir la dernière, le {formatLongDate(filtered[0].day)}</button></>
-                )}
-              </Empty>
+              <Empty>Aucune séance ce jour-là.</Empty>
             ) : (
               <ul className="plain-list session-list" aria-labelledby="day-title">
                 {shown.map((s) => (
@@ -185,6 +184,17 @@ export default function HistoryPage() {
                   </li>
                 ))}
               </ul>
+            )}
+            {!selected && (
+              <div className="history-more">
+                {more && (
+                  <button type="button" className="more-button" aria-label={`Afficher ${Math.min(PAGE, filtered.length - count)} séances de plus`}
+                    title="Afficher plus de séances" onClick={() => update({ nb: String(count + PAGE) })}>
+                    <span aria-hidden="true">+</span>
+                  </button>
+                )}
+                <p className="muted small">{shown.length} sur {plural(filtered.length, 'séance')}</p>
+              </div>
             )}
           </section>
         </>
