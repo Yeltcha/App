@@ -27,8 +27,5 @@ export function useCollapsed(key: string, kind: StorageKind = 'local') {
       if (!next.delete(id)) next.add(id)
       save(next)
     },
-    /** Replie tout (ids donnés) ou déplie tout (liste vide) */
-    setAll: (ids: string[]) => save(new Set(ids)),
-    count: collapsed.size,
   }
 }

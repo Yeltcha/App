@@ -439,11 +439,6 @@ function SessionRunner({ session }: { session: Session }) {
       {groups.length > 0 && (
         <div className="fold-all">
           <button type="button" className="link" onClick={() => setReordering(true)}>Organiser les exercices</button>
-          {groups.length > 1 && (
-            <button type="button" className="link" onClick={() => folded.setAll(folded.count ? [] : groups.map(([p]) => String(p)))}>
-              {folded.count ? 'Tout déplier' : 'Tout replier'}
-            </button>
-          )}
         </div>
       )}
 

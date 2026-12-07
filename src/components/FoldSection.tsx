@@ -37,12 +37,3 @@ export function FoldSection({ id, title, summary, open, onToggle, children, leve
     </section>
   )
 }
-
-/** Lien « Tout déplier / Tout replier » au-dessus des sections. */
-export function FoldAllButton({ allOpen, onClick }: { allOpen: boolean; onClick: (open: boolean) => void }) {
-  return (
-    <div className="fold-all fold-all-sections">
-      <button type="button" className="link" onClick={() => onClick(!allOpen)}>{allOpen ? 'Tout replier' : 'Tout déplier'}</button>
-    </div>
-  )
-}

@@ -11,7 +11,7 @@ import { formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatLongDate, formatShortDateYear, todayISO } from '../lib/dates'
 import { LineChartCard } from '../components/LineChartCard'
 import { ErrorMessage, Loading } from '../components/Feedback'
-import { FoldAllButton, FoldSection } from '../components/FoldSection'
+import { FoldSection } from '../components/FoldSection'
 import { useFoldSections } from '../lib/foldSections'
 import { DeleteButton } from '../components/Icon'
 
@@ -30,7 +30,7 @@ export default function ProfilePage() {
   // Formulaire d'ajout affiché sous « 1RM et objectifs »
   const [adding, setAdding] = useState<'max' | 'goal'>('max')
   // Sections dépliables, repliées au départ : le résumé de chacune suffit pour lire la page
-  const folds = useFoldSections('muscu:profil-sections', { infos: false, poids: false, max: false })
+  const folds = useFoldSections('muscu:profil-sections-v2', { infos: true, poids: false, max: false })
 
   const data = useQuery({
     queryKey: ['athlete-profile', athleteId],
@@ -165,8 +165,6 @@ export default function ProfilePage() {
       {wanted && <AthletePicker athletes={view.athletes} value={athleteId} onChange={view.choose} />}
       <ErrorMessage error={error} />
       <p role="status" className="success">{saved}</p>
-
-      <FoldAllButton allOpen={folds.allOpen()} onClick={(open) => folds.setAll(open)} />
 
       <FoldSection id="infos" title="Informations" open={folds.isOpen('infos')} onToggle={(o) => folds.setOpen('infos', o)}
         summary={coachName ? `Coach : ${coachName}` : `Profils : ${profileSummary(profile)}`}>
