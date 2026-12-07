@@ -60,7 +60,9 @@ rouge 25 kg `#E23A2E`, bleu 20 kg `#2F6BF0`, jaune 15 kg `#F4C21B`, vert 10 kg `
 5. **Le calendrier en points** : 13 semaines, un point par jour, allumé en aube les jours d'entraînement.
 6. **La barre chargée** : schéma des disques à mettre de chaque côté pour les mouvements à la barre.
 7. **Boutons en pilules** : verre pour le secondaire, aube lumineuse pour l'action principale, noir sur l'aurore. Les actions tertiaires restent du texte souligné corail.
-8. Pas de chaînes « A · B · C ». Mouvement seulement en réponse à un geste, et coupé si l'utilisateur réduit les animations.
+8. **Les sections dépliables** (Profil, Stats) : carte de verre dont tout le titre est un bouton, avec un résumé d'une ligne en dessous (lisible replié) et un chevron dans un anneau, plein en aube quand la section est ouverte. Choix gardé dans le navigateur, lien « Tout déplier / Tout replier ».
+9. **Le calendrier de l'historique** : un mois à la fois, jours d'entraînement en disques à lueur d'aube avec un point par séance (trois au plus), jour choisi en disque d'aube plein. Filtre par type en gélules (motif segmenté).
+10. Pas de chaînes « A · B · C ». Mouvement seulement en réponse à un geste, et coupé si l'utilisateur réduit les animations.
 
 ## Historique des passes
 

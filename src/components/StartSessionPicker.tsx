@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { ACTIVE_SESSION_KEY, startSession } from '../lib/sessions'
+import { ACTIVE_SESSION_KEY, FREE_SESSION_NAME, startSession } from '../lib/sessions'
 import { useGyms } from '../lib/queries'
 import { blockProgress, useMyProgram, useNextWorkout, type ProgramWithWorkouts } from '../lib/program'
 import type { Workout } from '../lib/types'
@@ -36,12 +36,14 @@ export function StartSessionPicker({ athleteId, initial }: StartSessionPickerPro
 
   async function onStart(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    const gymId = String(new FormData(e.currentTarget).get('gym') || '') || null
+    const form = new FormData(e.currentTarget)
+    const gymId = String(form.get('gym') || '') || null
+    const name = String(form.get('session_name') ?? '')
     setPending(true)
     setError(null)
     try {
       try { if (gymId) localStorage.setItem(LAST_GYM_KEY, gymId) } catch { /* stockage indisponible */ }
-      await startSession({ athleteId, gymId, workout: choice })
+      await startSession({ athleteId, gymId, workout: choice, name })
       await queryClient.invalidateQueries({ queryKey: ACTIVE_SESSION_KEY })
       navigate('/seance')
     } catch (err) {
@@ -59,6 +61,13 @@ export function StartSessionPicker({ athleteId, initial }: StartSessionPickerPro
           <strong>{choice ? choice.name : 'Tu choisis tes exercices au fil de l’eau'}</strong>
           <button type="button" className="link" onClick={() => setChoice(undefined)}>Changer de séance</button>
         </div>
+        {choice === null && (
+          <div className="field">
+            <label htmlFor="session_name">Nom de la séance</label>
+            <input id="session_name" name="session_name" placeholder={FREE_SESSION_NAME} maxLength={80} autoComplete="off" aria-describedby="session-name-help" />
+            <span id="session-name-help" className="hint">Facultatif, par exemple « Dos et biceps ». Tu pourras le changer pendant la séance.</span>
+          </div>
+        )}
         <div className="field">
           <label htmlFor="gym">Dans quelle salle es-tu ?</label>
           {/* Recréé une fois les salles chargées : sinon la salle par défaut n'existe pas encore dans la liste */}

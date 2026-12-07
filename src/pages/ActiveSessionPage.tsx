@@ -14,6 +14,7 @@ import { groupByExercise } from '../lib/sessionSets'
 import { entryTag, machineLabel, searchKey, searchLibrary, sessionLibrary, type LibraryEntry } from '../lib/machines'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { StartSessionPicker } from '../components/StartSessionPicker'
+import { WorkoutNameForm } from '../components/WorkoutPlan'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { RestTimer } from '../components/RestTimer'
 import { BarLoad } from '../components/BarLoad'
@@ -59,6 +60,8 @@ function SessionRunner({ session }: { session: Session }) {
   const [picking, setPicking] = useState(false)
   const [finishing, setFinishing] = useState(false)
   const [abandoning, setAbandoning] = useState(false)
+  // Séance libre : renommer la séance en cours
+  const [renaming, setRenaming] = useState(false)
   const [restEndsAt, setRestEndsAtState] = useState<number | null>(readRestEnd)
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -373,6 +376,14 @@ function SessionRunner({ session }: { session: Session }) {
     navigate(`/historique/${session.id}`)
   }
 
+  async function rename(name: string) {
+    setError(null)
+    const { error } = await supabase.from('sessions').update({ name }).eq('id', session.id)
+    if (error) return setError(error.message)
+    setRenaming(false)
+    await queryClient.invalidateQueries({ queryKey: ACTIVE_SESSION_KEY })
+  }
+
   async function abandon() {
     setAbandoning(false)
     const { error } = await supabase.from('sessions').delete().eq('id', session.id)
@@ -388,7 +399,17 @@ function SessionRunner({ session }: { session: Session }) {
   return (
     <div className="stack-lg session-runner">
       <header className="page-head">
-        <h1>{session.name}</h1>
+        {renaming ? (
+          <WorkoutNameForm workout={session} onCancel={() => setRenaming(false)} onSave={rename} />
+        ) : (
+          <div className="session-title">
+            <h1>{session.name}</h1>
+            {!session.workout_id && (
+              <button type="button" className="icon-button" aria-label="Renommer la séance" title="Renommer la séance"
+                onClick={() => setRenaming(true)}><span aria-hidden="true">✎</span></button>
+            )}
+          </div>
+        )}
         <p className="meta">
           <span>{gym ? gym.name : 'Aucune salle précise'}</span>
           <span>Commencée il y a {formatDuration(Date.parse(session.started_at), now)}</span>
