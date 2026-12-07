@@ -9,6 +9,8 @@ import {
 } from '../lib/types'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
+import { FoldSection } from '../components/FoldSection'
+import { Icon } from '../components/Icon'
 
 type Tab = 'exercices' | 'salles'
 
@@ -275,16 +277,29 @@ function GymsSection() {
   const [error, setError] = useState<unknown>(null)
   const [deleting, setDeleting] = useState<Deleting | null>(null)
   const [linking, setLinking] = useState<Equipment | null>(null)
+  // Salles et machines repliées par défaut : on ne voit que leur nom
+  const [openGyms, setOpenGyms] = useState<ReadonlySet<string>>(new Set())
+  const [openMachines, setOpenMachines] = useState<ReadonlySet<string>>(new Set())
+  const toggle = (set: (fn: (s: ReadonlySet<string>) => ReadonlySet<string>) => void, id: string, open: boolean) =>
+    set((current) => {
+      const next = new Set(current)
+      if (open) next.add(id)
+      else next.delete(id)
+      return next
+    })
   const exerciseById = byId(exercises.data)
 
   async function addGym(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = e.currentTarget
     const f = new FormData(form)
-    const { error } = await supabase.from('gyms').insert({ name: String(f.get('gym_name')).trim(), address: String(f.get('gym_address')).trim() || null })
+    const { data, error } = await supabase.from('gyms')
+      .insert({ name: String(f.get('gym_name')).trim(), address: String(f.get('gym_address')).trim() || null }).select().single()
     if (error) return setError(error.message)
     setError(null)
     form.reset()
+    // La salle qu'on vient de créer s'ouvre, pour y ajouter ses marques et machines
+    toggle(setOpenGyms, (data as Gym).id, true)
     await queryClient.invalidateQueries({ queryKey: ['gyms'] })
   }
 
@@ -350,12 +365,10 @@ function GymsSection() {
           { key: 'none', label: 'Sans marque', items: machines.filter((eq) => !eq.brand_id) },
         ].filter((g) => g.items.length > 0)
         return (
-          <article key={gym.id} className="card stack" aria-labelledby={`gym-${gym.id}`}>
+          <FoldSection key={gym.id} id={`gym-${gym.id}`} title={gym.name}
+            open={openGyms.has(gym.id)} onToggle={(open) => toggle(setOpenGyms, gym.id, open)}>
             <div className="row between wrap">
-              <div>
-                <h2 id={`gym-${gym.id}`}>{gym.name}</h2>
-                {gym.address && <p className="muted small">{gym.address}</p>}
-              </div>
+              {gym.address ? <p className="muted small">{gym.address}</p> : <span />}
               <button type="button" className="danger-link" onClick={() => setDeleting({ kind: 'gym', item: gym })}>Supprimer la salle</button>
             </div>
 
@@ -394,17 +407,28 @@ function GymsSection() {
                         .map((l) => exerciseById.get(l.exercise_id)?.name).filter(Boolean)
                         .sort((a, b) => a!.localeCompare(b!, 'fr'))
                       return (
-                        <li key={eq.id} className="row between wrap machine-row">
-                          <span className="item-text">
-                            <span>{eq.name} <span className="badge">{EQUIPMENT_LABELS[eq.kind]}</span></span>
-                            <span className="muted small">{linked.length ? linked.join(', ') : 'Aucun exercice associé'}</span>
-                          </span>
-                          <span className="row">
-                            <button type="button" onClick={() => setLinking(eq)} aria-label={`Exercices de ${eq.name}`}>Exercices</button>
-                            <button type="button" className="icon-button" aria-label={`Supprimer ${eq.name}`} onClick={() => setDeleting({ kind: 'equipment', item: eq })}>
-                              <span aria-hidden="true">✕</span>
-                            </button>
-                          </span>
+                        <li key={eq.id} className={openMachines.has(eq.id) ? 'machine-fold open' : 'machine-fold'}>
+                          <button type="button" className="machine-toggle" aria-expanded={openMachines.has(eq.id)} aria-controls={`machine-${eq.id}`}
+                            onClick={() => toggle(setOpenMachines, eq.id, !openMachines.has(eq.id))}>
+                            <span className="machine-toggle-name">{eq.name}</span>
+                            <span className="fold-section-chevron" aria-hidden="true"><Icon name="chevron" /></span>
+                          </button>
+                          <div id={`machine-${eq.id}`} className="row between wrap machine-body" hidden={!openMachines.has(eq.id)}>
+                            {openMachines.has(eq.id) && (
+                              <>
+                                <span className="item-text">
+                                  <span><span className="badge">{EQUIPMENT_LABELS[eq.kind]}</span></span>
+                                  <span className="muted small">{linked.length ? linked.join(', ') : 'Aucun exercice associé'}</span>
+                                </span>
+                                <span className="row">
+                                  <button type="button" onClick={() => setLinking(eq)} aria-label={`Exercices de ${eq.name}`}>Exercices</button>
+                                  <button type="button" className="icon-button" aria-label={`Supprimer ${eq.name}`} onClick={() => setDeleting({ kind: 'equipment', item: eq })}>
+                                    <span aria-hidden="true">✕</span>
+                                  </button>
+                                </span>
+                              </>
+                            )}
+                          </div>
                         </li>
                       )
                     })}
@@ -443,7 +467,7 @@ function GymsSection() {
                 </div>
               </form>
             </section>
-          </article>
+          </FoldSection>
         )
       })}
 
