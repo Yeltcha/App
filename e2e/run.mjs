@@ -75,7 +75,9 @@ try {
   await coach.getByLabel('Nom', { exact: true }).fill('Salle Garage')
   await coach.getByRole('button', { name: 'Ajouter la salle' }).click()
   await coach.getByRole('heading', { name: 'Salle Garage' }).waitFor()
-  const centre = coach.getByRole('article').filter({ has: coach.getByRole('heading', { name: 'Salle Centre' }) })
+  // Chaque salle est un dépliant ; celle qu'on vient de créer est ouverte
+  const centre = coach.getByRole('region', { name: 'Salle Centre', exact: true })
+  assert(await coach.getByRole('button', { name: 'Salle Centre', exact: true }).getAttribute('aria-expanded') === 'true', 'une salle tout juste créée est dépliée')
   const centreBrands = centre.getByRole('region', { name: 'Marques de Salle Centre' })
   for (const brand of ['Technogym', 'GYM80']) {
     await centre.getByLabel('Nouvelle marque').fill(brand)
@@ -88,7 +90,7 @@ try {
   assert(true, 'une marque ne peut pas être ajoutée deux fois à la même salle')
   const brandOptions = await centre.getByLabel('Marque', { exact: true }).locator('option').allTextContents()
   assert(brandOptions.join('|') === 'GYM80|Technogym|Sans marque', 'le choix de marque propose les marques de la salle')
-  const garage = coach.getByRole('article').filter({ has: coach.getByRole('heading', { name: 'Salle Garage' }) })
+  const garage = coach.getByRole('region', { name: 'Salle Garage', exact: true })
   const garageOptions = await garage.getByLabel('Marque', { exact: true }).locator('option').allTextContents()
   assert(garageOptions.join('|') === 'Sans marque', 'une autre salle ne voit pas ces marques')
   const centreMachines = centre.getByRole('region', { name: 'Machines de Salle Centre' })
@@ -103,6 +105,9 @@ try {
     await centre.getByRole('button', { name: 'Ajouter la machine' }).click()
     await centreMachines.getByRole('listitem').filter({ hasText: machine }).waitFor()
   }
+  // Chaque machine est un dépliant : fermée, on ne voit que son nom
+  assert(!(await centre.getByRole('button', { name: 'Exercices de Viking press' }).count()), 'une machine repliée ne montre que son nom')
+  await centreMachines.getByRole('button', { name: 'Viking press', exact: true }).click()
   // Exercices réalisables sur la Viking press
   await centre.getByRole('button', { name: 'Exercices de Viking press' }).click()
   await coach.getByRole('dialog').getByRole('checkbox', { name: /Développé militaire barre/ }).check()
@@ -111,6 +116,9 @@ try {
   await centreMachines.getByRole('listitem').filter({ hasText: 'Viking press' }).getByText('Développé militaire barre').waitFor()
   assert(true, 'machines rangées par marque avec leurs exercices')
   await shot(coach, '02-salles-machines')
+  for (const name of ['Salle Centre', 'Salle Garage']) await coach.getByRole('button', { name, exact: true }).click()
+  assert(!(await coach.getByLabel('Nouvelle marque').count()), 'salles repliées : seul leur nom reste visible')
+  await shot(coach, '02c-salles-repliees')
   await coach.getByRole('button', { name: 'Exercices', exact: true }).click()
   await coach.getByRole('searchbox').fill('pec deck')
   const pecMachines = coach.getByRole('list', { name: 'Machines associées' })
