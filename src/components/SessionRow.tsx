@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import type { SessionSummary } from '../lib/types'
-import { formatDuration, formatLongDate, localDateOf } from '../lib/dates'
+import { formatDuration, formatLongDate, formatMinutes, formatNumericDate, localDateOf } from '../lib/dates'
 import { formatKg } from '../lib/numbers'
 import { Icon } from './Icon'
 
@@ -57,17 +57,13 @@ export function SessionFoldCard({ summary: s, gymName, kinds = [], open, onToggl
       <button type="button" className="session-fold-head" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
         <span className="name">{s.name}</span>
         <span className="facts">
-          <span className="fact">
-            <b>{formatDuration(Date.parse(s.started_at), Date.parse(s.ended_at))}</b>
-            <span>durée</span>
-          </span>
-          <span className="fact">
-            <b>{s.sets_done}</b>
-            <span>séries</span>
+          <span className="session-fold-figures">
+            <span className="session-fold-sets"><b>{s.sets_done}</b> série{s.sets_done > 1 ? 's' : ''}</span>
+            <span className="session-fold-minutes">{formatMinutes(Date.parse(s.started_at), Date.parse(s.ended_at))}</span>
           </span>
           <span className="session-fold-chevron" aria-hidden="true"><Icon name="chevron" /></span>
         </span>
-        <span className="date">{formatLongDate(localDateOf(s.started_at))}</span>
+        <time className="date" dateTime={localDateOf(s.started_at)}>{formatNumericDate(localDateOf(s.started_at))}</time>
       </button>
       <div id={bodyId} className="session-fold-body" hidden={!open}>
         {kinds.length > 0 && (

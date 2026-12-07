@@ -27,6 +27,12 @@ export function formatShortDate(iso: string): string {
   return Temporal.PlainDate.from(iso).toLocaleString('fr-FR', SHORT_DATE)
 }
 
+/** « 07/12/2026 » (JJ/MM/AAAA) */
+export function formatNumericDate(iso: string): string {
+  const d = Temporal.PlainDate.from(iso)
+  return `${String(d.day).padStart(2, '0')}/${String(d.month).padStart(2, '0')}/${d.year}`
+}
+
 /** « 20 nov. 2026 » */
 export function formatShortDateYear(iso: string): string {
   return Temporal.PlainDate.from(iso).toLocaleString('fr-FR', SHORT_DATE_YEAR)
@@ -51,6 +57,12 @@ export function formatDuration(startMs: number, endMs: number): string {
     .round({ smallestUnit: 'minutes', roundingMode: 'halfExpand' })
   if (duration.hours === 0 && duration.minutes === 0) return '< 1 min'
   return formatHoursMinutes(duration.hours, duration.minutes)
+}
+
+/** Durée en minutes entre deux horodatages (ms), ex. « 90 min » ; « < 1 min » sous la minute. */
+export function formatMinutes(startMs: number, endMs: number): string {
+  const minutes = Math.round((endMs - startMs) / 60_000)
+  return minutes < 1 ? '< 1 min' : `${minutes} min`
 }
 
 /** Date locale (AAAA-MM-JJ) d'un horodatage ISO renvoyé par la base. */
