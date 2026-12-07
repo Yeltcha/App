@@ -17,6 +17,7 @@ import { RpeTable } from './RpeTable'
 import { Dialog } from './Dialog'
 import { reorder } from '../lib/planning'
 import { CARDIO_LABELS, cardioTarget, emptyCardioFields, parseDuration, parseMetric, sameCardio, toCardioFields, type CardioFields } from '../lib/cardio'
+import { DeleteButton } from './Icon'
 
 /**
  * Contenu d'une séance du programme : salle, bonus, exercices (ordre,
@@ -194,7 +195,7 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
           <button type="button" className="icon-button" aria-label={`Monter ${name}`} disabled={index === 0} onClick={() => onMove(-1)}>↑</button>
           <button type="button" className="icon-button" aria-label={`Descendre ${name}`} disabled={index === count - 1} onClick={() => onMove(1)}>↓</button>
           <button type="button" onClick={onEdit}>Modifier</button>
-          <button type="button" className="icon-button" aria-label={`Retirer ${name}`} onClick={onDelete}>✕</button>
+          <DeleteButton small label={`Retirer ${name}`} onClick={onDelete} />
         </span>
       </li>
     )
@@ -238,7 +239,7 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
         <button type="button" className="icon-button" aria-label={`Monter ${name}`} disabled={index === 0} onClick={() => onMove(-1)}>↑</button>
         <button type="button" className="icon-button" aria-label={`Descendre ${name}`} disabled={index === count - 1} onClick={() => onMove(1)}>↓</button>
         <button type="button" onClick={onEdit}>Modifier</button>
-        <button type="button" className="icon-button" aria-label={`Retirer ${name}`} onClick={onDelete}>✕</button>
+        <DeleteButton small label={`Retirer ${name}`} onClick={onDelete} />
       </span>
     </li>
   )
@@ -628,8 +629,7 @@ function PrepEditor({ rows, onRows, specialty, max, work }: {
                     <option value="ramp">{SET_KIND_LABELS.ramp}</option>
                   </select>
                   {byPct && loads[i] !== null && <span className="set-plan-load" aria-label={`Charge calculée, ${label}`}>≈ {formatKg(loads[i]!)}</span>}
-                  <button type="button" className="icon-button" aria-label={`Retirer ${label}`}
-                    onClick={() => onRows(rows.filter((_, j) => j !== i))}>✕</button>
+                  <DeleteButton small label={`Retirer ${label}`} onClick={() => onRows(rows.filter((_, j) => j !== i))} />
                 </div>
                 <div className="set-plan-fields">
                   <label>

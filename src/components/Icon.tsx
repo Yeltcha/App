@@ -44,3 +44,15 @@ export function CollapseButton({ label, collapsed, controls, onToggle }: {
     </button>
   )
 }
+
+/** Bouton Supprimer : rond en dégradé rouge-orange avec une croix blanche ; le libellé est lu et s'affiche au survol. */
+export function DeleteButton({ label, onClick, disabled, small }: {
+  label: string; onClick: () => void; disabled?: boolean; small?: boolean
+}) {
+  return (
+    <button type="button" className={small ? 'delete-button small' : 'delete-button'} aria-label={label} title={label}
+      disabled={disabled} onClick={onClick}>
+      <Icon name="close" />
+    </button>
+  )
+}

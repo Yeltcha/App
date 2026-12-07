@@ -42,12 +42,6 @@
   --degrade: linear-gradient(125deg, var(--aube-1) 0%, var(--aube-2) 48%, var(--aube-3) 100%);
   /* Disque de barre (rond, rainure, trou central) : forme de masque pour les repères lumineux (marque, date, jours entraînés) */
   --disque-forme: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill-rule='evenodd' d='M12 0.5a11.5 11.5 0 1 0 0 23a11.5 11.5 0 1 0 0 -23zM12 2.7a9.3 9.3 0 1 0 0 18.6a9.3 9.3 0 1 0 0 -18.6zM12 3.9a8.1 8.1 0 1 0 0 16.2a8.1 8.1 0 1 0 0 -16.2zM12 8.8a3.2 3.2 0 1 0 0 6.4a3.2 3.2 0 1 0 0 -6.4z'/%3E%3C/svg%3E");
-  /* Barre olympique (bouts : manchon, disques, collier ; la barre au milieu) : remplace le soulignement des liens */
-  --barre-g: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 8'%3E%3Crect x='0' y='3' width='2' height='2' rx='.5'/%3E%3Crect x='2' y='0' width='2' height='8' rx='.7'/%3E%3Crect x='4.5' y='1' width='1.6' height='6' rx='.6'/%3E%3Crect x='6.4' y='2.5' width='1.2' height='3' rx='.4'/%3E%3Crect x='7.5' y='3.25' width='1.5' height='1.5'/%3E%3C/svg%3E");
-  --barre-d: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 8'%3E%3Cg transform='translate(9 0) scale(-1 1)'%3E%3Crect x='0' y='3' width='2' height='2' rx='.5'/%3E%3Crect x='2' y='0' width='2' height='8' rx='.7'/%3E%3Crect x='4.5' y='1' width='1.6' height='6' rx='.6'/%3E%3Crect x='6.4' y='2.5' width='1.2' height='3' rx='.4'/%3E%3Crect x='7.5' y='3.25' width='1.5' height='1.5'/%3E%3C/g%3E%3C/svg%3E");
-  --barre-g-accent: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 8' fill='%23ff6a4d'%3E%3Crect x='0' y='3' width='2' height='2' rx='.5'/%3E%3Crect x='2' y='0' width='2' height='8' rx='.7'/%3E%3Crect x='4.5' y='1' width='1.6' height='6' rx='.6'/%3E%3Crect x='6.4' y='2.5' width='1.2' height='3' rx='.4'/%3E%3Crect x='7.5' y='3.25' width='1.5' height='1.5'/%3E%3C/svg%3E");
-  --barre-d-accent: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 8' fill='%23ff6a4d'%3E%3Cg transform='translate(9 0) scale(-1 1)'%3E%3Crect x='0' y='3' width='2' height='2' rx='.5'/%3E%3Crect x='2' y='0' width='2' height='8' rx='.7'/%3E%3Crect x='4.5' y='1' width='1.6' height='6' rx='.6'/%3E%3Crect x='6.4' y='2.5' width='1.2' height='3' rx='.4'/%3E%3Crect x='7.5' y='3.25' width='1.5' height='1.5'/%3E%3C/g%3E%3C/svg%3E");
-  --barre-masque: var(--barre-g) left center / auto 100% no-repeat, var(--barre-d) right center / auto 100% no-repeat, linear-gradient(#000 0 0) center / calc(100% - 16px) 1.5px no-repeat;
   --degrade-nuit: linear-gradient(125deg, var(--aube-3) 0%, var(--violet) 55%, var(--bleu) 100%);
 
   /* Disques calibrés : uniquement dans le schéma de barre chargée */
@@ -162,6 +156,7 @@ h1, h2, h3 {
 h1 { font-size: var(--step-3); }
 h2 { font-size: 1.35rem; }
 h3 { font-size: var(--step-1); }
+h4 { margin: 0; font-size: var(--step-0); font-weight: 600; letter-spacing: -0.01em; }
 p, li { text-wrap: pretty; }
 p { margin: 0; max-inline-size: 70ch; }
 
@@ -171,18 +166,6 @@ a {
   text-decoration-thickness: 1.5px;
   text-underline-offset: 0.22em;
 }
-/* Liens dans le texte : une petite barre olympique sous chaque ligne, à la place du soulignement */
-a:not([class]) {
-  text-decoration: none;
-  padding-block-end: 0.5em;
-  background:
-    var(--barre-g-accent) left bottom / auto 7px no-repeat,
-    var(--barre-d-accent) right bottom / auto 7px no-repeat,
-    linear-gradient(var(--accent), var(--accent)) center bottom 2.75px / calc(100% - 14px) 1.5px no-repeat;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
-@media (forced-colors: active) { a:not([class]) { text-decoration: underline; background: none; } }
 :where(a, code) { overflow-wrap: anywhere; }
 img, svg, video { max-inline-size: 100%; block-size: auto; }
 
@@ -303,8 +286,6 @@ button.primary:hover:not(:disabled), .button.primary:hover { background: var(--d
 
 button.danger { background: var(--danger); border-color: transparent; color: var(--sur-accent); }
 button.link, button.danger-link {
-  flex-direction: column;
-  gap: 0.2em;
   min-inline-size: 0;
   padding-inline: 0;
   border: 0;
@@ -312,24 +293,12 @@ button.link, button.danger-link {
   box-shadow: none;
   color: var(--texte);
   font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.22em;
 }
-/* Sous le libellé, une petite barre olympique à la place du soulignement */
-button.link::after, button.danger-link::after, details > summary::after {
-  content: '';
-  flex: none;
-  align-self: stretch;
-  min-inline-size: 2.25rem;
-  block-size: 7px;
-  background: var(--accent);
-  -webkit-mask: var(--barre-masque);
-  mask: var(--barre-masque);
-}
-button.danger-link { color: var(--danger); }
-button.danger-link::after { background: currentColor; }
-@media (forced-colors: active) {
-  button.link, button.danger-link, details > summary { text-decoration: underline; }
-  button.link::after, button.danger-link::after, details > summary::after { display: none; }
-}
+button.danger-link { color: var(--danger); text-decoration-color: currentColor; }
 button.link:hover, button.danger-link:hover { background: none; }
 
 /* Bouton rond, comme les pastilles d'icônes */
@@ -343,6 +312,25 @@ button.link:hover, button.danger-link:hover { background: none; }
   color: var(--texte-2);
 }
 .icon-button:hover:not(:disabled) { color: var(--texte); background: var(--verre-haut); }
+
+/* Bouton Supprimer : rond en dégradé rouge-orange, croix blanche */
+.delete-button {
+  flex: none;
+  inline-size: 2.5rem; block-size: 2.5rem;
+  min-inline-size: 0; min-block-size: 0;
+  padding: 0;
+  border: 0; border-radius: 50%;
+  background: linear-gradient(140deg, #ff9a3d 0%, #ff5a3c 48%, #e8264b 100%);
+  box-shadow: 0 4px 14px rgb(255 74 60 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.3);
+  color: #fff;
+}
+.delete-button svg { inline-size: 16px; block-size: 16px; stroke-width: 2.75; }
+.delete-button.small { inline-size: 1.9rem; block-size: 1.9rem; }
+.delete-button.small svg { inline-size: 13px; block-size: 13px; }
+.delete-button:hover:not(:disabled) { background: linear-gradient(140deg, #ffab55 0%, #ff6a4d 48%, #f03a5a 100%); filter: brightness(1.05); }
+.delete-button:disabled { opacity: 0.35; box-shadow: none; }
+@media (pointer: coarse) { .delete-button.small { inline-size: 2.25rem; block-size: 2.25rem; } }
+@media (forced-colors: active) { .delete-button { border: 1px solid ButtonText; } }
 
 button[aria-pressed='true'] { background: rgb(255 106 77 / 0.16); border-color: rgb(255 106 77 / 0.6); }
 
@@ -567,16 +555,11 @@ article.card { border-radius: var(--r-ligne); }
 .badge { display: inline-block; padding: 0.05rem 0.6rem; border-radius: 999px; background: var(--verre-fort); font-size: 0.8rem; font-weight: 500; }
 .notes { white-space: pre-line; font-style: italic; }
 
-/* Libellé de dépliant : en bloc ajusté au texte, la barre olympique dessous (voir button.link) */
 details > summary {
-  cursor: pointer; min-block-size: var(--target-size);
-  display: block; list-style: none;
-  inline-size: fit-content; max-inline-size: 100%;
-  padding-block: 0.45rem 0.3rem;
+  cursor: pointer; min-block-size: var(--target-size); display: flex; align-items: center; gap: 0.4rem;
   font-weight: 500; color: var(--texte);
+  text-decoration: underline; text-decoration-color: var(--accent); text-decoration-thickness: 1.5px; text-underline-offset: 0.22em;
 }
-details > summary::-webkit-details-marker { display: none; }
-details > summary::after { display: block; margin-block-start: 0.25em; }
 
 .link-card { display: grid; gap: 0.15rem; color: var(--texte); text-decoration: none; }
 .link-card:hover { border-color: rgb(255 106 77 / 0.45); }
@@ -741,8 +724,7 @@ a.tile:hover { border-color: rgb(255 255 255 / 0.25); }
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.12);
 }
 .today .primary:hover:not(:disabled), .today .button.primary:hover { background: #000; filter: none; }
-.today button.link { justify-self: center; color: var(--sur-accent); font-weight: 600; }
-.today button.link::after { background: currentColor; }
+.today button.link { justify-self: center; color: var(--sur-accent); text-decoration-color: currentColor; font-weight: 600; }
 .today.live button.link { color: #0a0a1e; }
 .today > .muted { color: var(--texte); opacity: 0.8; }
 
@@ -857,6 +839,7 @@ dialog::backdrop {
 .sets-table tr.done th { color: var(--accent-clair); }
 .sets-table tr.done input[type='text'] { background: transparent; }
 .sets-table .icon-button { min-inline-size: 2.25rem; }
+.sets-table .delete-button { margin-block-start: 0.4rem; }
 
 /* Case « série faite » : pastille ronde qui se remplit de cuivre */
 .check { display: inline-flex; align-items: center; justify-content: center; min-inline-size: 3rem; min-block-size: 3rem; cursor: pointer; }
@@ -977,6 +960,7 @@ dialog::backdrop {
   border: 1px solid var(--bord); color: var(--texte-2);
 }
 .fold-section-chevron svg { inline-size: 18px; block-size: 18px; transform: rotate(-90deg); transition: transform 0.2s ease; }
+/* Seule la tête de la section ouverte, pas les dépliants qu'elle contient */
 .fold-section.open > .fold-section-head .fold-section-chevron { border-color: transparent; background: var(--degrade); color: var(--sur-accent); }
 .fold-section.open > .fold-section-head .fold-section-chevron svg { transform: none; }
 .fold-section-body { padding: 0 1.2rem 1.3rem; gap: 0.85rem; }
@@ -1206,7 +1190,7 @@ progress { inline-size: 100%; accent-color: var(--accent); }
 }
 .rpe-load-kg { font-size: var(--step-3); font-weight: 700; color: var(--texte); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 
-.rpe-details summary { cursor: pointer; color: var(--accent-clair); font-weight: 500; min-block-size: 2.75rem; }
+.rpe-details summary { cursor: pointer; color: var(--accent-clair); font-weight: 500; min-block-size: 2.75rem; display: flex; align-items: center; }
 .rpe-table-wrap { overflow-x: auto; border-radius: var(--r-ligne); border: 1px solid var(--bord); background: var(--champ); }
 .rpe-table-wrap:focus-visible { outline: 2px solid var(--accent-clair); outline-offset: 2px; }
 .rpe-table { border-collapse: collapse; inline-size: 100%; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
@@ -1302,11 +1286,13 @@ progress { inline-size: 100%; accent-color: var(--accent); }
 }
 .brand-chips .icon-button { min-block-size: 1.9rem; min-inline-size: 1.9rem; padding: 0; }
 .machine-group { padding-inline-start: 0.75rem; border-inline-start: 2px solid var(--bord); }
-.machine-row { padding-block: 0.2rem; }
-/* Machines d'une salle : chaque machine est un petit dépliant (nom seul quand il est fermé) */
-.machine-fold { border: 1px solid var(--line); border-radius: var(--r-ligne); background: rgb(255 255 255 / 0.03); }
-.machine-fold.open { border-color: var(--bord); background: rgb(255 255 255 / 0.05); }
-.machine-toggle {
+.machine-row { padding-block: 0.45rem; border-block-end: 1px solid var(--line); }
+.machine-row:last-child { border-block-end: 0; }
+/* Petit dépliant dans une carte (machines d'une salle, machines d'une fiche exercice) */
+.sub-fold { border: 1px solid var(--line); border-radius: var(--r-ligne); background: rgb(255 255 255 / 0.03); }
+.sub-fold.open { border-color: var(--bord); background: rgb(255 255 255 / 0.05); }
+.sub-fold-head { margin: 0; font-size: inherit; letter-spacing: normal; }
+.sub-fold-toggle {
   inline-size: 100%;
   justify-content: space-between;
   gap: 0.75rem;
@@ -1315,12 +1301,15 @@ progress { inline-size: 100%; accent-color: var(--accent); }
   background: none; box-shadow: none;
   text-align: start; font-weight: 600;
 }
-.machine-toggle:hover:not(:disabled) { background: rgb(255 255 255 / 0.04); }
-.machine-toggle-name { flex: 1; min-inline-size: 0; }
-.machine-toggle .fold-section-chevron { inline-size: 2rem; block-size: 2rem; }
-.machine-fold.open .fold-section-chevron { border-color: transparent; background: var(--degrade); color: var(--sur-accent); }
-.machine-fold.open .fold-section-chevron svg { transform: none; }
-.machine-body { padding: 0.15rem 0.5rem 0.6rem 0.9rem; }
+.sub-fold-toggle:hover:not(:disabled) { background: rgb(255 255 255 / 0.04); }
+.sub-fold-name { flex: 1; min-inline-size: 0; display: flex; align-items: baseline; gap: 0.5rem; }
+.sub-fold-name .muted { font-weight: 500; }
+.sub-fold-toggle .fold-section-chevron { inline-size: 2rem; block-size: 2rem; }
+.sub-fold.open > .sub-fold-head .fold-section-chevron, .sub-fold.open > .sub-fold-toggle .fold-section-chevron { border-color: transparent; background: var(--degrade); color: var(--sur-accent); }
+.sub-fold.open > .sub-fold-head .fold-section-chevron svg, .sub-fold.open > .sub-fold-toggle .fold-section-chevron svg { transform: none; }
+.sub-fold-body { padding: 0.25rem 0.9rem 0.9rem; }
+.machine-picks { border: 0; padding: 0; margin: 0; display: grid; gap: 0.1rem; }
+.machine-picks legend { padding: 0; margin-block-end: 0.2rem; }
 .add-machine { padding-block-start: 0.5rem; border-block-start: 1px solid var(--bord); }
 .machine-exercises { border: 0; padding: 0; margin: 0; max-block-size: 55vh; overflow-y: auto; }
 

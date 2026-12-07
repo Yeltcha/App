@@ -2,7 +2,9 @@ import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { byId, useEquipment, useExerciseEquipment, useExercises, useGymBrands, useGyms } from '../lib/queries'
-import { exerciseMuscles, groupByMuscle, machinesFor, matchesExercise, musclesLabel } from '../lib/machines'
+import {
+  exerciseMuscles, groupByMuscle, machineMatchesRule, machinesFor, matchesExercise, musclesLabel, type MachineRule,
+} from '../lib/machines'
 import {
   EQUIPMENT_LABELS, MUSCLE_LABELS, MUSCLE_ZONES,
   type Equipment, type EquipmentKind, type Exercise, type Gym, type GymBrand, type MuscleGroup,
@@ -10,9 +12,7 @@ import {
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { FoldSection } from '../components/FoldSection'
-import { Icon } from '../components/Icon'
-
-type Tab = 'exercices' | 'salles'
+import { DeleteButton, Icon } from '../components/Icon'
 
 function friendlyError(message: string) {
   if (message.includes('violates foreign key')) return 'Impossible : cet élément est utilisé dans des séances ou des programmes.'
@@ -20,16 +20,13 @@ function friendlyError(message: string) {
   return message
 }
 
+/** Salles et machines (repliées : leur nom seul), puis les exercices, sur une seule page. */
 export default function LibraryPage() {
-  const [tab, setTab] = useState<Tab>('exercices')
   return (
-    <div className="stack-lg">
+    <div className="stack-lg library">
       <h1>Bibliothèque</h1>
-      <div className="segmented" role="group" aria-label="Section">
-        <button type="button" aria-pressed={tab === 'exercices'} onClick={() => setTab('exercices')}>Exercices</button>
-        <button type="button" aria-pressed={tab === 'salles'} onClick={() => setTab('salles')}>Salles et machines</button>
-      </div>
-      {tab === 'exercices' ? <ExercisesSection /> : <GymsSection />}
+      <GymsSection />
+      <ExercisesSection />
     </div>
   )
 }
@@ -76,14 +73,15 @@ function ExercisesSection() {
         </span>
         <span className="row">
           <button type="button" onClick={() => setEditing(ex)}>Modifier</button>
-          <button type="button" className="danger-link" onClick={() => setDeleting(ex)}>Supprimer</button>
+          <DeleteButton small label={`Supprimer l’exercice ${ex.name}`} onClick={() => setDeleting(ex)} />
         </span>
       </li>
     )
   }
 
   return (
-    <section className="stack" aria-label="Exercices">
+    <section className="stack" aria-labelledby="lib-exercices">
+      <h2 id="lib-exercices">Exercices</h2>
       <div className="row wrap between">
         <search className="grow">
           <label htmlFor="lib-search" className="visually-hidden">Rechercher un exercice</label>
@@ -160,16 +158,63 @@ function MachineList({ machines, gymName }: { machines: Equipment[]; gymName: (i
   )
 }
 
+/** Colonnes de la fiche absentes tant que la migration n'est pas passée : on enregistre alors sans elles. */
+const RULE_COLUMNS = /gym_ids|equipment_brands|equipment_kinds/
+
 function ExerciseForm({ exercise, onDone }: { exercise: Exercise | null; onDone: () => void }) {
   const queryClient = useQueryClient()
+  const gyms = useGyms().data ?? []
+  const gymBrands = useGymBrands().data ?? []
+  const equipment = useEquipment().data ?? []
+  const links = useExerciseEquipment().data ?? []
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [main, setMain] = useState<MuscleGroup>(exercise?.muscle_group ?? 'pectoraux')
   const [secondary, setSecondary] = useState<MuscleGroup[]>(exercise ? exerciseMuscles(exercise).slice(1) : [])
+  const [requires, setRequires] = useState(exercise?.requires_equipment ?? false)
+  const [rule, setRule] = useState<Required<MachineRule>>({
+    gym_ids: exercise?.gym_ids ?? [],
+    equipment_brands: exercise?.equipment_brands ?? [],
+    equipment_kinds: exercise?.equipment_kinds ?? [],
+  })
+  const linked = new Set(exercise ? links.filter((l) => l.exercise_id === exercise.id).map((l) => l.equipment_id) : [])
+  // Machines cochées : null tant qu'on n'y a pas touché (on suit alors les liens enregistrés)
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(null)
+  const checked = picked ?? linked
+  const [showMachines, setShowMachines] = useState(false)
   const others = secondary.filter((m) => m !== main)
+
+  // Salles encore existantes ; marques proposées : celles des salles choisies (toutes sans choix)
+  const gymIds = rule.gym_ids.filter((id) => gyms.some((g) => g.id === id))
+  const inGyms = <T extends { gym_id: string }>(x: T) => gymIds.length === 0 || gymIds.includes(x.gym_id)
+  const brandNames = new Map<string, string>()
+  for (const b of gymBrands.filter(inGyms)) brandNames.set(b.name.toLocaleLowerCase('fr'), b.name)
+  for (const b of rule.equipment_brands) if (!brandNames.has(b.toLocaleLowerCase('fr'))) brandNames.set(b.toLocaleLowerCase('fr'), b)
+  const brandList = [...brandNames.values()].sort((a, b) => a.localeCompare(b, 'fr'))
+  const hasBrand = (name: string) => rule.equipment_brands.some((b) => b.toLocaleLowerCase('fr') === name.toLocaleLowerCase('fr'))
+  const shownMachines = equipment.filter((eq) => inGyms(eq) || checked.has(eq.id))
 
   function toggle(m: MuscleGroup) {
     setSecondary((list) => (list.includes(m) ? list.filter((x) => x !== m) : [...list, m]))
+  }
+
+  /** Change les salles, marques ou types : les machines qui correspondent se cochent, celles qui ne correspondent plus se décochent. */
+  function changeRule(next: Required<MachineRule>) {
+    const before = new Set(equipment.filter((eq) => machineMatchesRule(rule, eq)).map((eq) => eq.id))
+    const after = equipment.filter((eq) => machineMatchesRule(next, eq)).map((eq) => eq.id)
+    const result = new Set([...checked].filter((id) => !before.has(id)))
+    for (const id of after) result.add(id)
+    setRule(next)
+    setPicked(result)
+    if (after.length > 0) setRequires(true)
+  }
+  const flip = <T,>(list: T[], value: T) => (list.includes(value) ? list.filter((x) => x !== value) : [...list, value])
+
+  function toggleMachine(id: string) {
+    const next = new Set(checked)
+    if (next.has(id)) next.delete(id)
+    else next.add(id)
+    setPicked(next)
   }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
@@ -180,17 +225,32 @@ function ExerciseForm({ exercise, onDone }: { exercise: Exercise | null; onDone:
       muscle_group: main,
       // Dans l'ordre des zones du corps, sans le muscle principal
       secondary_muscles: MUSCLE_ZONES.flatMap((z) => z.muscles).filter((m) => others.includes(m)),
-      requires_equipment: f.get('requires_equipment') === 'on',
+      requires_equipment: requires,
       description: String(f.get('description')).trim() || null,
     }
+    const attached = { gym_ids: gymIds, equipment_brands: rule.equipment_brands, equipment_kinds: rule.equipment_kinds }
     setPending(true)
     setError(null)
-    const { error } = exercise
-      ? await supabase.from('exercises').update(values).eq('id', exercise.id)
-      : await supabase.from('exercises').insert(values)
-    if (error) {
+    const save = (row: object) => exercise
+      ? supabase.from('exercises').update(row).eq('id', exercise.id).select().single()
+      : supabase.from('exercises').insert(row).select().single()
+    let result = await save({ ...values, ...attached })
+    if (result.error && RULE_COLUMNS.test(result.error.message)) result = await save(values)
+    if (result.error) {
       setPending(false)
-      return setError(friendlyError(error.message))
+      return setError(friendlyError(result.error.message))
+    }
+    const id = (result.data as Exercise).id
+    const added = [...checked].filter((m) => !linked.has(m))
+    const removed = [...linked].filter((m) => !checked.has(m))
+    const results = await Promise.all([
+      added.length ? supabase.from('exercise_equipment').insert(added.map((equipment_id) => ({ exercise_id: id, equipment_id }))) : null,
+      removed.length ? supabase.from('exercise_equipment').delete().eq('exercise_id', id).in('equipment_id', removed) : null,
+    ])
+    const failed = results.find((r) => r?.error)
+    if (failed?.error) {
+      setPending(false)
+      return setError(failed.error.message)
     }
     await queryClient.invalidateQueries()
     onDone()
@@ -232,13 +292,81 @@ function ExerciseForm({ exercise, onDone }: { exercise: Exercise | null; onDone:
           </div>
         ))}
       </fieldset>
+
+      <fieldset className="muscle-picker stack-sm" aria-describedby="ex-where-hint">
+        <legend>Salles, marques et types de machine <span className="muted">(facultatif)</span></legend>
+        <p className="hint" id="ex-where-hint">
+          Les machines qui correspondent se cochent seules, et celles ajoutées plus tard s’y relient aussi.
+          Sans salle choisie : toutes les salles.
+        </p>
+        {gyms.length > 0 && (
+          <div className="muscle-zone">
+            <span className="muscle-zone-label" id="ex-gyms">Salles</span>
+            <div className="muscle-chips" role="group" aria-labelledby="ex-gyms">
+              {gyms.map((g) => (
+                <button key={g.id} type="button" aria-pressed={gymIds.includes(g.id)}
+                  onClick={() => changeRule({ ...rule, gym_ids: flip(gymIds, g.id) })}>{g.name}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        {brandList.length > 0 && (
+          <div className="muscle-zone">
+            <span className="muscle-zone-label" id="ex-brands">Marques</span>
+            <div className="muscle-chips" role="group" aria-labelledby="ex-brands">
+              {brandList.map((b) => (
+                <button key={b} type="button" aria-pressed={hasBrand(b)}
+                  onClick={() => changeRule({
+                    ...rule,
+                    equipment_brands: hasBrand(b)
+                      ? rule.equipment_brands.filter((x) => x.toLocaleLowerCase('fr') !== b.toLocaleLowerCase('fr'))
+                      : [...rule.equipment_brands, b],
+                  })}>{b}</button>
+              ))}
+            </div>
+          </div>
+        )}
+        <div className="muscle-zone">
+          <span className="muscle-zone-label" id="ex-kinds">Types de machine</span>
+          <div className="muscle-chips" role="group" aria-labelledby="ex-kinds">
+            {(Object.keys(EQUIPMENT_LABELS) as EquipmentKind[]).map((k) => (
+              <button key={k} type="button" aria-pressed={rule.equipment_kinds.includes(k)}
+                onClick={() => changeRule({ ...rule, equipment_kinds: flip(rule.equipment_kinds, k) })}>{EQUIPMENT_LABELS[k]}</button>
+            ))}
+          </div>
+        </div>
+        {shownMachines.length > 0 && (
+          <div className={showMachines ? 'sub-fold open' : 'sub-fold'}>
+            <button type="button" className="sub-fold-toggle" aria-expanded={showMachines} aria-controls="ex-machines"
+              onClick={() => setShowMachines(!showMachines)}>
+              <span className="sub-fold-name">
+                Machines <span className="muted small" aria-live="polite">{checked.size === 0 ? 'aucune cochée' : `${checked.size} cochée${checked.size > 1 ? 's' : ''}`}</span>
+              </span>
+              <span className="fold-section-chevron" aria-hidden="true"><Icon name="chevron" /></span>
+            </button>
+            <div id="ex-machines" className="sub-fold-body stack-sm" hidden={!showMachines}>
+              {showMachines && gyms.filter((g) => shownMachines.some((eq) => eq.gym_id === g.id)).map((g) => (
+                <fieldset key={g.id} className="machine-picks">
+                  <legend className="machine-brand small">{g.name}</legend>
+                  {shownMachines.filter((eq) => eq.gym_id === g.id).map((eq) => (
+                    <label key={eq.id} className="check-row">
+                      <input type="checkbox" checked={checked.has(eq.id)} onChange={() => toggleMachine(eq.id)} />
+                      <span>{eq.name} <span className="muted small">{[eq.brand, EQUIPMENT_LABELS[eq.kind]].filter(Boolean).join(', ')}</span></span>
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+            </div>
+          </div>
+        )}
+      </fieldset>
+
       <label className="check-row">
-        <input type="checkbox" name="requires_equipment" defaultChecked={exercise?.requires_equipment ?? false} />
+        <input type="checkbox" name="requires_equipment" checked={requires} onChange={(e) => setRequires(e.target.checked)} />
         Se fait sur une machine ou une poulie
       </label>
       <p className="hint">
         Un exercice sur machine n’est proposé dans une séance que si la salle de la séance a une machine qui le permet.
-        Les machines s’ajoutent dans « Salles et machines ».
       </p>
       <div className="field">
         <label htmlFor="ex-desc">Consignes (facultatif)</label>
@@ -277,7 +405,7 @@ function GymsSection() {
   const [error, setError] = useState<unknown>(null)
   const [deleting, setDeleting] = useState<Deleting | null>(null)
   const [linking, setLinking] = useState<Equipment | null>(null)
-  // Salles et machines repliées par défaut : on ne voit que leur nom
+  // Salles repliées par défaut : on ne voit que leur nom ; dans une salle, toutes ses machines dans un seul dépliant
   const [openGyms, setOpenGyms] = useState<ReadonlySet<string>>(new Set())
   const [openMachines, setOpenMachines] = useState<ReadonlySet<string>>(new Set())
   const toggle = (set: (fn: (s: ReadonlySet<string>) => ReadonlySet<string>) => void, id: string, open: boolean) =>
@@ -329,9 +457,14 @@ function GymsSection() {
       kind: String(f.get('eq_kind')) as EquipmentKind,
     }).select().single()
     if (error) return setError(error.message)
-    const exerciseId = String(f.get('eq_exercise'))
-    if (exerciseId) {
-      const { error } = await supabase.from('exercise_equipment').insert({ exercise_id: exerciseId, equipment_id: (data as Equipment).id })
+    const machine = data as Equipment
+    // L'exercice choisi, plus ceux dont la fiche vise cette salle, cette marque ou ce type
+    const exerciseIds = new Set((exercises.data ?? []).filter((x) => machineMatchesRule(x, machine)).map((x) => x.id))
+    const chosen = String(f.get('eq_exercise'))
+    if (chosen) exerciseIds.add(chosen)
+    if (exerciseIds.size > 0) {
+      const { error } = await supabase.from('exercise_equipment')
+        .insert([...exerciseIds].map((exercise_id) => ({ exercise_id, equipment_id: machine.id })))
       if (error) return setError(error.message)
     }
     setError(null)
@@ -352,7 +485,8 @@ function GymsSection() {
   }
 
   return (
-    <section className="stack-lg" aria-label="Salles et machines">
+    <section className="stack" aria-labelledby="lib-salles">
+      <h2 id="lib-salles">Salles et machines</h2>
       <p className="hint">Crée une salle, ajoute les marques présentes, puis les machines de chaque marque et les exercices qu’elles permettent.</p>
       <ErrorMessage error={error} />
       {gyms.isPending && <Loading />}
@@ -365,23 +499,21 @@ function GymsSection() {
           { key: 'none', label: 'Sans marque', items: machines.filter((eq) => !eq.brand_id) },
         ].filter((g) => g.items.length > 0)
         return (
-          <FoldSection key={gym.id} id={`gym-${gym.id}`} title={gym.name}
+          <FoldSection key={gym.id} id={`gym-${gym.id}`} title={gym.name} level={3}
             open={openGyms.has(gym.id)} onToggle={(open) => toggle(setOpenGyms, gym.id, open)}>
-            <div className="row between wrap">
+            <div className="row between">
               {gym.address ? <p className="muted small">{gym.address}</p> : <span />}
-              <button type="button" className="danger-link" onClick={() => setDeleting({ kind: 'gym', item: gym })}>Supprimer la salle</button>
+              <DeleteButton label="Supprimer la salle" onClick={() => setDeleting({ kind: 'gym', item: gym })} />
             </div>
 
             <section className="stack-sm" aria-label={`Marques de ${gym.name}`}>
-              <h3>Marques</h3>
+              <h4>Marques</h4>
               {gymBrands.length === 0 ? <p className="muted small">Aucune marque pour cette salle.</p> : (
                 <ul className="plain-list brand-chips">
                   {gymBrands.map((b) => (
                     <li key={b.id}>
                       {b.name}
-                      <button type="button" className="icon-button" aria-label={`Supprimer la marque ${b.name}`} onClick={() => setDeleting({ kind: 'brand', item: b })}>
-                        <span aria-hidden="true">✕</span>
-                      </button>
+                      <DeleteButton small label={`Supprimer la marque ${b.name}`} onClick={() => setDeleting({ kind: 'brand', item: b })} />
                     </li>
                   ))}
                 </ul>
@@ -395,77 +527,76 @@ function GymsSection() {
               </form>
             </section>
 
-            <section className="stack-sm" aria-label={`Machines de ${gym.name}`}>
-              <h3>Machines</h3>
-              {groups.length === 0 && <p className="muted small">Aucune machine pour cette salle.</p>}
-              {groups.map((group) => (
-                <div key={group.key} className="stack-sm machine-group">
-                  <strong className="machine-brand small">{group.label}</strong>
-                  <ul className="plain-list stack-sm">
-                    {group.items.map((eq) => {
-                      const linked = (links.data ?? []).filter((l) => l.equipment_id === eq.id)
-                        .map((l) => exerciseById.get(l.exercise_id)?.name).filter(Boolean)
-                        .sort((a, b) => a!.localeCompare(b!, 'fr'))
-                      return (
-                        <li key={eq.id} className={openMachines.has(eq.id) ? 'machine-fold open' : 'machine-fold'}>
-                          <button type="button" className="machine-toggle" aria-expanded={openMachines.has(eq.id)} aria-controls={`machine-${eq.id}`}
-                            onClick={() => toggle(setOpenMachines, eq.id, !openMachines.has(eq.id))}>
-                            <span className="machine-toggle-name">{eq.name}</span>
-                            <span className="fold-section-chevron" aria-hidden="true"><Icon name="chevron" /></span>
-                          </button>
-                          <div id={`machine-${eq.id}`} className="row between wrap machine-body" hidden={!openMachines.has(eq.id)}>
-                            {openMachines.has(eq.id) && (
-                              <>
-                                <span className="item-text">
-                                  <span><span className="badge">{EQUIPMENT_LABELS[eq.kind]}</span></span>
-                                  <span className="muted small">{linked.length ? linked.join(', ') : 'Aucun exercice associé'}</span>
-                                </span>
-                                <span className="row">
-                                  <button type="button" onClick={() => setLinking(eq)} aria-label={`Exercices de ${eq.name}`}>Exercices</button>
-                                  <button type="button" className="icon-button" aria-label={`Supprimer ${eq.name}`} onClick={() => setDeleting({ kind: 'equipment', item: eq })}>
-                                    <span aria-hidden="true">✕</span>
-                                  </button>
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </div>
-              ))}
-              <form onSubmit={(e) => addEquipment(e, gym.id)} className="stack-sm add-machine" aria-label={`Ajouter une machine à ${gym.name}`}>
-                <div className="row wrap end-items">
-                  <div className="field grow">
-                    <label htmlFor={`eq-name-${gym.id}`}>Machine</label>
-                    <input id={`eq-name-${gym.id}`} name="eq_name" required placeholder="Pec deck" />
-                  </div>
-                  <div className="field">
-                    <label htmlFor={`eq-brand-${gym.id}`}>Marque</label>
-                    <select id={`eq-brand-${gym.id}`} name="eq_brand" defaultValue={gymBrands[0]?.id ?? ''} key={gymBrands.map((b) => b.id).join()}>
-                      {gymBrands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                      <option value="">Sans marque</option>
-                    </select>
-                  </div>
-                  <div className="field">
-                    <label htmlFor={`eq-kind-${gym.id}`}>Type</label>
-                    <select id={`eq-kind-${gym.id}`} name="eq_kind" defaultValue="machine">
-                      {Object.entries(EQUIPMENT_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-                    </select>
-                  </div>
-                </div>
-                <div className="row wrap end-items">
-                  <div className="field grow">
-                    <label htmlFor={`eq-ex-${gym.id}`}>Exercice sur cette machine</label>
-                    <select id={`eq-ex-${gym.id}`} name="eq_exercise" defaultValue="">
-                      <option value="">Plus tard</option>
-                      <ExerciseOptions exercises={exercises.data ?? []} />
-                    </select>
-                  </div>
-                  <button type="submit">Ajouter la machine</button>
-                </div>
-              </form>
+            <section className={openMachines.has(gym.id) ? 'sub-fold open' : 'sub-fold'} aria-labelledby={`machines-${gym.id}-titre`}>
+              <h4 className="sub-fold-head">
+                <button type="button" id={`machines-${gym.id}-titre`} className="sub-fold-toggle" aria-expanded={openMachines.has(gym.id)}
+                  aria-controls={`machines-${gym.id}`} onClick={() => toggle(setOpenMachines, gym.id, !openMachines.has(gym.id))}>
+                  <span className="sub-fold-name">
+                    Machines <span className="muted small">{machines.length === 0 ? 'aucune' : machines.length}</span>
+                  </span>
+                  <span className="fold-section-chevron" aria-hidden="true"><Icon name="chevron" /></span>
+                </button>
+              </h4>
+              <div id={`machines-${gym.id}`} className="sub-fold-body stack-sm" hidden={!openMachines.has(gym.id)}>
+                {openMachines.has(gym.id) && (<>
+                  {groups.length === 0 && <p className="muted small">Aucune machine pour cette salle.</p>}
+                  {groups.map((group) => (
+                    <div key={group.key} className="stack-sm machine-group">
+                      <strong className="machine-brand small">{group.label}</strong>
+                      <ul className="plain-list" aria-label={`Machines ${group.label}`}>
+                        {group.items.map((eq) => {
+                          const linked = (links.data ?? []).filter((l) => l.equipment_id === eq.id)
+                            .map((l) => exerciseById.get(l.exercise_id)?.name).filter(Boolean)
+                            .sort((a, b) => a!.localeCompare(b!, 'fr'))
+                          return (
+                            <li key={eq.id} className="row between machine-row">
+                              <span className="item-text">
+                                <span><strong>{eq.name}</strong> <span className="badge">{EQUIPMENT_LABELS[eq.kind]}</span></span>
+                                <span className="muted small">{linked.length ? linked.join(', ') : 'Aucun exercice associé'}</span>
+                              </span>
+                              <span className="row">
+                                <button type="button" onClick={() => setLinking(eq)} aria-label={`Exercices de ${eq.name}`}>Exercices</button>
+                                <DeleteButton small label={`Supprimer la machine ${eq.name}`} onClick={() => setDeleting({ kind: 'equipment', item: eq })} />
+                              </span>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </div>
+                  ))}
+                  <form onSubmit={(e) => addEquipment(e, gym.id)} className="stack-sm add-machine" aria-label={`Ajouter une machine à ${gym.name}`}>
+                    <div className="row wrap end-items">
+                      <div className="field grow">
+                        <label htmlFor={`eq-name-${gym.id}`}>Machine</label>
+                        <input id={`eq-name-${gym.id}`} name="eq_name" required placeholder="Pec deck" />
+                      </div>
+                      <div className="field">
+                        <label htmlFor={`eq-brand-${gym.id}`}>Marque</label>
+                        <select id={`eq-brand-${gym.id}`} name="eq_brand" defaultValue={gymBrands[0]?.id ?? ''} key={gymBrands.map((b) => b.id).join()}>
+                          {gymBrands.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                          <option value="">Sans marque</option>
+                        </select>
+                      </div>
+                      <div className="field">
+                        <label htmlFor={`eq-kind-${gym.id}`}>Type</label>
+                        <select id={`eq-kind-${gym.id}`} name="eq_kind" defaultValue="machine">
+                          {Object.entries(EQUIPMENT_LABELS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+                        </select>
+                      </div>
+                    </div>
+                    <div className="row wrap end-items">
+                      <div className="field grow">
+                        <label htmlFor={`eq-ex-${gym.id}`}>Exercice sur cette machine</label>
+                        <select id={`eq-ex-${gym.id}`} name="eq_exercise" defaultValue="">
+                          <option value="">Plus tard</option>
+                          <ExerciseOptions exercises={exercises.data ?? []} />
+                        </select>
+                      </div>
+                      <button type="submit">Ajouter la machine</button>
+                    </div>
+                  </form>
+                </>)}
+              </div>
             </section>
           </FoldSection>
         )

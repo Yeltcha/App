@@ -2,7 +2,7 @@ import type { PlannedSet, SetKind } from './setPlan'
 
 
 export type EquipmentKind =
-  | 'machine' | 'poulie' | 'barre' | 'halteres' | 'banc' | 'rack' | 'kettlebell' | 'ergometre' | 'autre'
+  | 'machine' | 'machine_assise' | 'machine_debout' | 'machine_allongee' | 'poulie' | 'barre' | 'halteres' | 'banc' | 'rack' | 'kettlebell' | 'ergometre' | 'autre'
 
 export type MuscleGroup =
   | 'pectoraux' | 'dos' | 'trapezes' | 'lombaires' | 'epaules' | 'biceps' | 'triceps' | 'avant_bras'
@@ -40,6 +40,9 @@ export const MUSCLE_ZONES: { label: string; muscles: MuscleGroup[] }[] = [
 
 export const EQUIPMENT_LABELS: Record<EquipmentKind, string> = {
   machine: 'Machine guidée',
+  machine_assise: 'Machine assise',
+  machine_debout: 'Machine debout',
+  machine_allongee: 'Machine allongée',
   poulie: 'Poulie',
   barre: 'Barre',
   halteres: 'Haltères',
@@ -135,6 +138,12 @@ export interface Exercise {
   secondary_muscles: MuscleGroup[]
   requires_equipment: boolean
   description: string | null
+  /** Salles attachées à l'exercice (vide : toutes) */
+  gym_ids?: string[]
+  /** Marques attachées, par nom (vide : toutes) */
+  equipment_brands?: string[]
+  /** Types de machine attachés (vide : tous) */
+  equipment_kinds?: EquipmentKind[]
 }
 
 export interface Program {

@@ -15,6 +15,7 @@ import { ConfirmDialog } from '../components/Dialog'
 import { describeTempo } from '../lib/tempo'
 import { describeCardio, describeSessionCardio, metricsOf, sessionTarget } from '../lib/cardio'
 import { ErrorMessage, Loading } from '../components/Feedback'
+import { DeleteButton } from '../components/Icon'
 
 export default function SessionDetailPage() {
   const { id } = useParams()
@@ -104,7 +105,7 @@ export default function SessionDetailPage() {
         )
       })}
 
-      <button type="button" className="danger-link" onClick={() => setConfirming(true)}>Supprimer cette séance</button>
+      <DeleteButton label="Supprimer cette séance" onClick={() => setConfirming(true)} />
       <ConfirmDialog open={confirming} title="Supprimer la séance ?" message="Cette séance et ses séries seront définitivement supprimées."
         confirmLabel="Supprimer" onConfirm={remove} onCancel={() => setConfirming(false)} />
     </div>

@@ -18,7 +18,7 @@ import { WorkoutNameForm } from '../components/WorkoutPlan'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { RestTimer } from '../components/RestTimer'
 import { BarLoad } from '../components/BarLoad'
-import { CollapseButton, Icon } from '../components/Icon'
+import { CollapseButton, DeleteButton, Icon } from '../components/Icon'
 import { useCollapsed } from '../lib/collapsed'
 import { ProgressRing } from '../components/ProgressRing'
 import { showsBarLoad } from '../lib/plates'
@@ -669,7 +669,7 @@ function SessionRunner({ session }: { session: Session }) {
                   <span className="reorder-name">{name}</span>
                   <button type="button" className="icon-button" aria-label={`Monter ${name}`} disabled={index === 0} onClick={() => moveExercise(index, -1)}>↑</button>
                   <button type="button" className="icon-button" aria-label={`Descendre ${name}`} disabled={index === groups.length - 1} onClick={() => moveExercise(index, 1)}>↓</button>
-                  <button type="button" className="icon-button" aria-label={`Supprimer ${name}`} onClick={() => setRemoving({ position, name })}>✕</button>
+                  <DeleteButton small label={`Supprimer ${name}`} onClick={() => setRemoving({ position, name })} />
                 </li>
                 {linkedToNext && (
                   <li className="superset-unlink">
@@ -842,9 +842,7 @@ function SetRow({ set, exerciseName, cardio, showTarget, label: shown, before, o
         </label>
       </td>
       <td>
-        <button type="button" className="icon-button" onClick={onRemove} aria-label={`Supprimer ${label}`}>
-          <span aria-hidden="true">✕</span>
-        </button>
+        <DeleteButton small label={`Supprimer ${label}`} onClick={onRemove} />
       </td>
     </tr>
   )
@@ -939,9 +937,7 @@ function CardioRow({ set, metrics, exerciseName, onUpdate, onToggle, onRemove }:
         </label>
       </td>
       <td>
-        <button type="button" className="icon-button" onClick={onRemove} aria-label={`Supprimer ${label}`}>
-          <span aria-hidden="true">✕</span>
-        </button>
+        <DeleteButton small label={`Supprimer ${label}`} onClick={onRemove} />
       </td>
     </tr>
   )

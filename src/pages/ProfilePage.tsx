@@ -13,6 +13,7 @@ import { LineChartCard } from '../components/LineChartCard'
 import { ErrorMessage, Loading } from '../components/Feedback'
 import { FoldAllButton, FoldSection } from '../components/FoldSection'
 import { useFoldSections } from '../lib/foldSections'
+import { DeleteButton } from '../components/Icon'
 
 export default function ProfilePage() {
   const { profile: me, refreshProfile } = useAuth()
@@ -255,9 +256,7 @@ export default function ProfilePage() {
                               Marquer atteint
                             </button>
                           )}
-                          <button type="button" className="danger-link" aria-label={`Supprimer l’objectif ${formatKg(target)} en ${name}`} onClick={() => run(() => supabase.from('goals').delete().eq('id', g.id), 'Objectif supprimé.')}>
-                            Supprimer
-                          </button>
+                          <DeleteButton small label={`Supprimer l’objectif ${formatKg(target)} en ${name}`} onClick={() => run(() => supabase.from('goals').delete().eq('id', g.id), 'Objectif supprimé.')} />
                         </span>
                       </div>
                     )
