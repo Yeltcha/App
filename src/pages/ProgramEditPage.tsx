@@ -161,11 +161,6 @@ export default function ProgramEditPage() {
               ? 'L’athlète suit les séances dans cet ordre : celles hors bloc, puis les blocs semaine par semaine. Organise les blocs dans la programmation par blocs, plus confortable sur ordinateur.'
               : 'L’ordre des séances définit le cycle : après la dernière, on revient à la première. Les séances bonus restent hors du cycle, à faire au plaisir. Pour une périodisation (blocs de plusieurs semaines), ouvre la programmation par blocs.'}
           </p>
-          {workouts.length > 1 && (
-            <button type="button" className="link" onClick={() => folded.setAll(folded.count ? [] : workouts.map((w) => w.id))}>
-              {folded.count ? 'Tout déplier' : 'Tout replier'}
-            </button>
-          )}
         </div>
         {workouts.length === 0 && <Empty>Aucune séance. Ajoute par exemple « Push », « Pull » et « Legs ».</Empty>}
         <ol className="plain-list stack">

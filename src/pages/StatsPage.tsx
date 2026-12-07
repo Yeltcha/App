@@ -10,7 +10,7 @@ import { average, formatKg, formatNumber } from '../lib/numbers'
 import { formatDuration, localDateOf } from '../lib/dates'
 import { LineChartCard } from '../components/LineChartCard'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
-import { FoldAllButton, FoldSection } from '../components/FoldSection'
+import { FoldSection } from '../components/FoldSection'
 import { useFoldSections } from '../lib/foldSections'
 
 type Metric = 'estimated_1rm_kg' | 'top_weight_kg' | 'volume_kg'
@@ -93,7 +93,6 @@ export default function StatsPage() {
     .map((p) => ({ date: localDateOf(p.started_at), value: Number(p[metric]) }))
   const goal = goals.find((g) => g.exercise_id === selectedId && !g.achieved_at)
   const featured = [...favorites].filter((id) => exerciseMap.has(id))
-  const shownSections = ['indicateurs', ...(featured.length > 0 ? ['favoris'] : []), 'progression']
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params)
     next.set(key, value)
@@ -110,8 +109,6 @@ export default function StatsPage() {
     <div className="stack-lg">
       <h1>Statistiques</h1>
       {view.coachView && <AthletePicker athletes={view.athletes} value={athleteId} onChange={view.choose} />}
-
-      <FoldAllButton allOpen={folds.allOpen(shownSections)} onClick={(open) => folds.setAll(open, shownSections)} />
 
       <FoldSection id="indicateurs" title="Indicateurs" open={folds.isOpen('indicateurs')} onToggle={(o) => folds.setOpen('indicateurs', o)}
         summary={`${last30.length} séance${last30.length > 1 ? 's' : ''} sur les 30 derniers jours`}>

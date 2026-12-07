@@ -226,9 +226,10 @@ try {
   await shot(athlete, 'stats-replie')
   await progression.click()
   await athlete.getByLabel('Exercice', { exact: true }).waitFor()
-  await athlete.getByRole('button', { name: 'Tout replier' }).waitFor()
-  await athlete.getByRole('button', { name: 'Tout replier' }).click()
-  assert(await athlete.locator('.kpi').count() === 0, 'tout replier')
+  assert(!(await athlete.getByRole('button', { name: /Tout (dé|re)plier/ }).count()), 'stats : plus de bouton « Tout déplier »')
+  await athlete.getByRole('button', { name: /^Indicateurs/ }).click()
+  await athlete.locator('.kpi').first().waitFor({ state: 'detached' })
+  assert(await athlete.locator('.kpi').count() === 0, 'indicateurs repliés d’un geste')
   assert(errors.length === 0, `aucune erreur dans la console${errors.length ? ` : ${errors.join(' | ')}` : ''}`)
 } finally {
   await browser.close()

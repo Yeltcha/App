@@ -10,8 +10,7 @@ import { BLOCK_GOAL_LABELS } from '../lib/blocks'
 import type { BodyWeight, SessionSummary, Workout, WorkoutExercise } from '../lib/types'
 import { Dialog } from '../components/Dialog'
 import { StartSessionPicker } from '../components/StartSessionPicker'
-import { Empty, Loading } from '../components/Feedback'
-import { SessionRow } from '../components/SessionRow'
+import { Loading } from '../components/Feedback'
 import { BarLoad } from '../components/BarLoad'
 import { showsBarLoad } from '../lib/plates'
 import { formatNumber } from '../lib/numbers'
@@ -19,7 +18,8 @@ import { daysBetween, localDateOf, todayISO } from '../lib/dates'
 import { ProgressRing } from '../components/ProgressRing'
 import { ActivityDots } from '../components/ActivityDots'
 
-const WEEKS = 13
+/** Régularité : les 4 dernières semaines */
+const WEEKS = 4
 
 function ago(iso: string): string {
   const days = daysBetween(iso, todayISO())
@@ -54,14 +54,6 @@ export function HomePage() {
   })
   const exerciseMap = byId(useExercises().data)
   const equipmentMap = byId(useEquipment().data)
-
-  const recent = useQuery({
-    queryKey: ['summaries', userId, 'recent'],
-    enabled: Boolean(userId),
-    queryFn: async () =>
-      unwrap(await supabase.from('session_summaries').select('*').eq('athlete_id', userId!)
-        .order('started_at', { ascending: false }).limit(3)) as SessionSummary[],
-  })
 
   const activity = useQuery({
     queryKey: ['summaries', userId, 'activity'],
@@ -210,23 +202,10 @@ export function HomePage() {
         <Link to="/historique" className="tile wide">
           <span className="dots-head">
             <strong>Régularité</strong>
-            <span className="muted small">{WEEKS} semaines</span>
+            <span className="muted small">{WEEKS} dernières semaines</span>
           </span>
           <ActivityDots trainedDays={activity.data?.days ?? new Set()} weeks={WEEKS} />
         </Link>
-      </section>
-
-      <section aria-labelledby="recent-title" className="stack">
-        <div className="section-head">
-          <h2 id="recent-title">Dernières séances</h2>
-          {recent.data && recent.data.length > 0 && <Link to="/historique">Tout voir</Link>}
-        </div>
-        {recent.data?.length === 0 && <Empty>Tes séances terminées apparaîtront ici.</Empty>}
-        <ul className="plain-list session-list">
-          {recent.data?.map((s) => (
-            <li key={s.session_id}><SessionRow summary={s} /></li>
-          ))}
-        </ul>
       </section>
 
       <Dialog open={picker !== undefined} onClose={() => setPicker(undefined)} title="Démarrer une séance">

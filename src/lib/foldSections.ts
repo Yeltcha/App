@@ -18,12 +18,8 @@ export function useFoldSections(key: string, defaults: Record<string, boolean>) 
     try { localStorage.setItem(key, JSON.stringify(next)) } catch { /* stockage indisponible */ }
   }
   const isOpen = (id: string) => states[id] ?? defaults[id] ?? false
-  const all = Object.keys(defaults)
   return {
     isOpen,
     setOpen: (id: string, open: boolean) => save({ ...states, [id]: open }),
-    /** Tout déplier (true) ou tout replier (false), parmi les sections affichées (toutes par défaut) */
-    setAll: (open: boolean, ids: string[] = all) => save({ ...states, ...Object.fromEntries(ids.map((id) => [id, open])) }),
-    allOpen: (ids: string[] = all) => ids.every(isOpen),
   }
 }

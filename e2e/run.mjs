@@ -308,6 +308,9 @@ try {
   await athlete.getByText('Programme : Force 5x5').waitFor()
   assert(await athlete.getByRole('button', { name: 'Démarrer Jambes' }).isVisible(), 'séance suggérée : Jambes')
   await shot(athlete, '05-accueil-athlete')
+  assert(!(await athlete.getByRole('heading', { name: 'Dernières séances' }).count()), 'accueil : plus de « Dernières séances »')
+  await athlete.getByRole('img', { name: /sur les 4 dernières semaines$/ }).waitFor()
+  assert(true, 'accueil : régularité sur les 4 dernières semaines')
 
   step('Choix de la séance depuis le bouton Séance')
   await athlete.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Séance' }).click()
@@ -446,10 +449,13 @@ try {
 
   step('Profil : poids, 1RM et objectif')
   await athlete.getByRole('link', { name: 'Profil' }).click()
-  // Sections dépliables, repliées au départ
+  // Sections dépliables : Informations ouverte au départ, les autres repliées ; plus de bouton « Tout déplier »
   await athlete.getByRole('button', { name: /^Informations/ }).waitFor()
-  assert(await athlete.getByRole('button', { name: /^Informations/ }).getAttribute('aria-expanded') === 'false', 'profil : sections repliées au départ')
-  await athlete.getByRole('button', { name: 'Tout déplier' }).click()
+  assert(await athlete.getByRole('button', { name: /^Informations/ }).getAttribute('aria-expanded') === 'true', 'profil : Informations dépliée au départ')
+  assert(await athlete.getByRole('button', { name: /^Évolution du poids/ }).getAttribute('aria-expanded') === 'false', 'profil : les autres sections repliées au départ')
+  assert(!(await athlete.getByRole('button', { name: /Tout (dé|re)plier/ }).count()), 'profil : plus de bouton « Tout déplier »')
+  await athlete.getByRole('button', { name: /^Évolution du poids/ }).click()
+  await athlete.getByRole('button', { name: /^Mes 1RM et objectifs/ }).click()
   await athlete.getByText(`Ton coach : ${COACH.name}`).waitFor()
   assert(true, 'l’athlète voit qui est son coach')
   await athlete.getByLabel('Poids (kg)').fill('82,4')
