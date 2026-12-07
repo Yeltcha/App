@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
 import { useActiveSession } from '../lib/sessions'
-import { byId, useExercises } from '../lib/queries'
+import { byId, useEquipment, useExercises } from '../lib/queries'
 import { blockProgress, useMyProgram, useNextWorkout } from '../lib/program'
 import { BLOCK_GOAL_LABELS } from '../lib/blocks'
 import type { BodyWeight, SessionSummary, Workout, WorkoutExercise } from '../lib/types'
@@ -13,7 +13,7 @@ import { StartSessionPicker } from '../components/StartSessionPicker'
 import { Empty, Loading } from '../components/Feedback'
 import { SessionRow } from '../components/SessionRow'
 import { BarLoad } from '../components/BarLoad'
-import { isBarbellExercise } from '../lib/plates'
+import { showsBarLoad } from '../lib/plates'
 import { formatNumber } from '../lib/numbers'
 import { daysBetween, localDateOf, todayISO } from '../lib/dates'
 import { ProgressRing } from '../components/ProgressRing'
@@ -47,6 +47,7 @@ export function HomePage() {
         .order('position')) as WorkoutExercise[],
   })
   const exerciseMap = byId(useExercises().data)
+  const equipmentMap = byId(useEquipment().data)
 
   const recent = useQuery({
     queryKey: ['summaries', userId, 'recent'],
@@ -134,7 +135,7 @@ export function HomePage() {
                     {item.target_sets} × {item.rep_max ? `${item.rep_min}–${item.rep_max}` : item.rep_min}
                     {item.target_weight_kg ? ` @ ${formatNumber(Number(item.target_weight_kg))} kg` : null}
                   </span>
-                  {item.target_weight_kg && isBarbellExercise(name) ? <BarLoad weightKg={Number(item.target_weight_kg)} /> : null}
+                  {item.target_weight_kg && showsBarLoad({ specialty: item.specialty, exerciseName: name, equipmentKind: item.equipment_id ? equipmentMap.get(item.equipment_id)?.kind ?? 'machine' : null }) ? <BarLoad weightKg={Number(item.target_weight_kg)} /> : null}
                 </li>
                 )
               })}

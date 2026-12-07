@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exerciseChoices, groupByMuscle, machinesFor, resolveMachine } from './machines'
+import { exerciseChoices, groupByMuscle, gymCatalog, machinesFor, resolveMachine } from './machines'
 import { MUSCLE_LABELS, MUSCLE_ZONES, type Equipment, type Exercise } from './types'
 
 const eq = (id: string, gym_id: string, brand: string | null): Equipment =>
@@ -56,6 +56,30 @@ describe('exerciseChoices', () => {
     expect(choices.brands.map((g) => g.brand)).toEqual(['GYM80', 'Hammer Strength', 'technogym', 'Sans marque'])
     expect(choices.brands[0].items.map((i) => `${i.exercise.id}/${i.machine.id}`)).toEqual(['viking/viking-nord'])
     expect(choices.brands.flatMap((g) => g.items).some((i) => i.machine.gym_id !== 'nord')).toBe(false)
+  })
+})
+
+describe('gymCatalog', () => {
+  const ex = (id: string, name: string): Exercise =>
+    ({ id, name, muscle_group: 'pectoraux', secondary_muscles: [], requires_equipment: true, description: null })
+  const exercises = [ex('peck', 'Pec deck'), ex('viking', 'Développé militaire')]
+  const idle = { ...eq('presse-nord', 'nord', 'GYM80'), name: 'Presse' }
+
+  it('sans salle : aucun catalogue', () => {
+    expect(gymCatalog(exercises, equipment, links, null)).toEqual([])
+  })
+  it('machines de la salle par marque, avec leurs exercices', () => {
+    const catalog = gymCatalog(exercises, [...equipment, idle], links, 'nord')
+    expect(catalog.map((g) => g.brand)).toEqual(['GYM80', 'Hammer Strength', 'technogym'])
+    expect(catalog[0].machines.map((m) => `${m.machine.id}:${m.exercises.map((e) => e.id).join(',')}`))
+      .toEqual(['presse-nord:', 'viking-nord:viking'])
+    expect(catalog.flatMap((g) => g.machines).some((m) => m.machine.gym_id !== 'nord')).toBe(false)
+  })
+  it('filtre par exercice, machine ou marque', () => {
+    expect(gymCatalog(exercises, [...equipment, idle], links, 'nord', 'militaire').flatMap((g) => g.machines.map((m) => m.machine.id)))
+      .toEqual(['viking-nord'])
+    expect(gymCatalog(exercises, [...equipment, idle], links, 'nord', 'hammer').flatMap((g) => g.machines.map((m) => m.machine.id)))
+      .toEqual(['peck-nord-hs'])
   })
 })
 

@@ -1,3 +1,5 @@
+import type { EquipmentKind, Specialty } from './types'
+
 /** Disques calibrés disponibles, du plus lourd au plus léger (kg). */
 export const PLATES = [25, 20, 15, 10, 5, 2.5, 2, 1.5, 1, 0.5] as const
 export type Plate = (typeof PLATES)[number]
@@ -43,5 +45,21 @@ const BARBELL = /\bbarre\b|soulevé de terre|squat avant|hip thrust/i
 /** Exercice réalisé à la barre olympique (d'après son nom). */
 export function isBarbellExercise(name: string | undefined): boolean {
   if (!name) return false
-  return BARBELL.test(name) && !/haltère|barre au front/i.test(name)
+  return BARBELL.test(name) && !/haltère|barre au front|guidée|smith/i.test(name)
+}
+
+/** Matériel compatible avec une barre libre (pas une machine ni une barre guidée). */
+const FREE_BAR_EQUIPMENT: readonly EquipmentKind[] = ['barre', 'rack', 'banc']
+
+/**
+ * Le schéma de chargement des disques ne concerne que la force à la barre libre :
+ * exercice en spécialité Force, mouvement à la barre, sans machine (ou sur une barre, un rack, un banc).
+ */
+export function showsBarLoad({ specialty, exerciseName, equipmentKind }: {
+  specialty: Specialty | null | undefined
+  exerciseName: string | undefined
+  /** Type de la machine associée ; absent = pas de machine */
+  equipmentKind?: EquipmentKind | null
+}): boolean {
+  return specialty === 'force' && isBarbellExercise(exerciseName) && (!equipmentKind || FREE_BAR_EQUIPMENT.includes(equipmentKind))
 }

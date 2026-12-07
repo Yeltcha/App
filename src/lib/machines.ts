@@ -87,3 +87,35 @@ export function exerciseChoices(
     }))
   return { free, brands }
 }
+
+export interface CatalogMachine { machine: Equipment; exercises: Exercise[] }
+
+/**
+ * Catalogue des machines d'une salle pour la séance : par marque, puis par machine,
+ * avec les exercices qu'on y fait. Une recherche (déjà en minuscules) garde les machines
+ * dont le nom ou la marque correspond, ou leurs exercices qui correspondent.
+ * Sans recherche, les machines sans exercice associé restent listées.
+ */
+export function gymCatalog(
+  exercises: Exercise[], equipment: Equipment[], links: Link[], gymId: string | null, query = '',
+): { brand: string; machines: CatalogMachine[] }[] {
+  if (!gymId) return []
+  const byId = new Map(exercises.map((e) => [e.id, e]))
+  const groups = new Map<string, CatalogMachine[]>()
+  const machines = equipment.filter((eq) => eq.gym_id === gymId)
+    .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+  for (const machine of machines) {
+    const all = links.filter((l) => l.equipment_id === machine.id)
+      .map((l) => byId.get(l.exercise_id))
+      .filter((e): e is Exercise => e !== undefined)
+      .sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+    const machineMatches = !query || machineLabel(machine).toLocaleLowerCase('fr').includes(query)
+    const shown = machineMatches ? all : all.filter((e) => matchesExercise(e, query))
+    if (query && shown.length === 0) continue
+    const brand = machine.brand ?? 'Sans marque'
+    groups.set(brand, [...(groups.get(brand) ?? []), { machine, exercises: shown }])
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === 'Sans marque' ? 1 : b === 'Sans marque' ? -1 : a.localeCompare(b, 'fr')))
+    .map(([brand, list]) => ({ brand, machines: list }))
+}

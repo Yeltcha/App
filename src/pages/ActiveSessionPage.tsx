@@ -1,26 +1,26 @@
-import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
-import { byId, useEquipment, useExercises, useGymExercises, useGyms } from '../lib/queries'
+import { byId, useEquipment, useExerciseEquipment, useExercises, useGymExercises, useGyms } from '../lib/queries'
 import { ACTIVE_SESSION_KEY, lastSessionSets, useActiveSession } from '../lib/sessions'
 import { bestSuccessfulBar, isTestStep, loadBlockSteps, nextAttemptWeight, readSteps, type ForceBlock } from '../lib/forceBlocks'
 import type { PreviousSet } from '../lib/lastSession'
-import { MUSCLE_LABELS, type Exercise, type OneRepMax, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
+import { MUSCLE_LABELS, type Equipment, type Exercise, type OneRepMax, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatDuration, formatShortDate, todayISO } from '../lib/dates'
 import { groupByExercise } from '../lib/sessionSets'
-import { machineLabel, matchesExercise } from '../lib/machines'
+import { gymCatalog, machineLabel, matchesExercise } from '../lib/machines'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { StartSessionPicker } from '../components/StartSessionPicker'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { RestTimer } from '../components/RestTimer'
 import { BarLoad } from '../components/BarLoad'
-import { CollapseButton } from '../components/Icon'
+import { CollapseButton, Icon } from '../components/Icon'
 import { useCollapsed } from '../lib/collapsed'
 import { ProgressRing } from '../components/ProgressRing'
-import { isBarbellExercise } from '../lib/plates'
+import { showsBarLoad } from '../lib/plates'
 import { readRestEnd, writeRestEnd } from '../lib/restStorage'
 import { restsAfter, sessionSupersets, slotLabel, splitSuperset } from '../lib/superset'
 import { formatRpe, percentOf1RM, RPE_VALUES, rirFor } from '../lib/rpe'
@@ -116,6 +116,14 @@ function SessionRunner({ session }: { session: Session }) {
   const [removing, setRemoving] = useState<{ position: number; name: string } | null>(null)
   // Exercice dont on règle le tempo (position)
   const [editingTempo, setEditingTempo] = useState<number | null>(null)
+  // Exercices dont le commentaire a été ouvert depuis le menu Options (position)
+  const [openNotes, setOpenNotes] = useState<ReadonlySet<number>>(new Set())
+  const toggleNote = (position: number, open: boolean) => setOpenNotes((current) => {
+    const next = new Set(current)
+    if (open) next.add(position)
+    else next.delete(position)
+    return next
+  })
   const folded = useCollapsed(`praug:seance-repliee:${session.id}`, 'session')
 
   const exerciseIds = useMemo(
@@ -331,7 +339,7 @@ function SessionRunner({ session }: { session: Session }) {
     }
   }
 
-  async function addExercise(exercise: Exercise) {
+  async function addExercise(exercise: Exercise, machine?: Equipment) {
     setPicking(false)
     const position = groups.length ? groups[groups.length - 1][0] + 1 : 0
     // On reprend les séries de la dernière fois (charges et répétitions), modifiables
@@ -342,6 +350,7 @@ function SessionRunner({ session }: { session: Session }) {
     const { error } = await supabase.from('session_sets').insert(model.map((s, i) => ({
       session_id: session.id,
       exercise_id: exercise.id,
+      equipment_id: machine?.id ?? null,
       exercise_position: position,
       set_number: i + 1,
       reps: s.reps,
@@ -402,7 +411,12 @@ function SessionRunner({ session }: { session: Session }) {
       <ErrorMessage error={error} />
 
       {sets.isPending && <Loading />}
-      {groups.length === 0 && !sets.isPending && <Empty>Ajoute un premier exercice pour commencer.</Empty>}
+      {groups.length === 0 && !sets.isPending && (
+        <section className="card session-catalog" aria-labelledby="catalog-title">
+          <h2 id="catalog-title">{gym ? `Machines de ${gym.name}` : 'Choisis un premier exercice'}</h2>
+          <SessionCatalog gymId={session.gym_id} onPick={addExercise} />
+        </section>
+      )}
       {groups.length > 0 && (
         <div className="fold-all">
           <button type="button" className="link" onClick={() => setReordering(true)}>Organiser les exercices</button>
@@ -517,7 +531,7 @@ function SessionRunner({ session }: { session: Session }) {
                 </span>
               </div>
             )}
-            {!cardio && isBarbellExercise(exercise?.name) && <BarLoad weightKg={Number(nextSet.weight_kg)} />}
+            {showsBarLoad({ specialty, exerciseName: exercise?.name, equipmentKind: eq?.kind }) && <BarLoad weightKg={Number(nextSet.weight_kg)} />}
             {cardio ? (
               <CardioTable group={group} exerciseName={exercise?.name ?? ''}
                 onUpdate={(id, patch) => updateSet(id, patch)}
@@ -552,14 +566,24 @@ function SessionRunner({ session }: { session: Session }) {
             )}
             <div className="set-actions">
               <button type="button" className="add-set" onClick={() => addSet(group)}>{cardio ? '+ Ajouter un intervalle' : '+ Ajouter une série'}</button>
-              {!cardio && !nextSet.tempo && editingTempo !== position && (
-                <button type="button" className="add-set" onClick={() => setEditingTempo(position)}
-                  aria-label={`Ajouter un tempo, ${exercise?.name ?? 'exercice'}`}>+ Tempo</button>
-              )}
-              {!cardio && !isTest && (
-                <button type="button" className="add-set" onClick={() => manualTests.toggle(String(position))}
-                  aria-label={`Tester le 1RM, ${exercise?.name ?? 'exercice'}`}>+ Test 1RM</button>
-              )}
+              <ExerciseOptions exerciseName={exercise?.name ?? 'exercice'} position={position} items={[
+                ...(notes.data?.get(position) || openNotes.has(position) ? [] : [{
+                  label: 'Commentaire', ariaLabel: `Ajouter un commentaire, ${exercise?.name ?? 'exercice'}`,
+                  onSelect: () => toggleNote(position, true),
+                }]),
+                ...(!cardio && !nextSet.tempo && editingTempo !== position ? [{
+                  label: 'Tempo', ariaLabel: `Ajouter un tempo, ${exercise?.name ?? 'exercice'}`,
+                  onSelect: () => setEditingTempo(position),
+                }] : []),
+                ...(!cardio && !isTest ? [{
+                  label: 'Test 1RM', ariaLabel: `Tester le 1RM, ${exercise?.name ?? 'exercice'}`,
+                  onSelect: () => manualTests.toggle(String(position)),
+                }] : []),
+                {
+                  label: 'Retirer l’exercice', ariaLabel: `Retirer l’exercice, ${exercise?.name ?? 'exercice'}`, danger: true,
+                  onSelect: () => setRemoving({ position, name: exercise?.name ?? 'Exercice' }),
+                },
+              ]} />
             </div>
             {isTest && (
               <OneRepMaxTest key={`test-${position}:${tested.data?.get(group[0].exercise_id)?.weight_kg ?? ''}`}
@@ -569,15 +593,18 @@ function SessionRunner({ session }: { session: Session }) {
                 onCancel={!blockTest && !tested.data?.has(group[0].exercise_id) ? () => manualTests.toggle(String(position)) : undefined}
                 onValidate={(kg) => validateMax(group[0].exercise_id, blockTest ? testBlock : undefined, kg)} />
             )}
-            <ExerciseNote key={`${position}:${notes.data?.get(position) ?? ''}`} exerciseName={exercise?.name ?? 'l’exercice'} position={position}
-              note={notes.data?.get(position) ?? ''} onSave={(text) => saveNote(position, text)} />
+            {(notes.data?.get(position) || openNotes.has(position)) && (
+              <ExerciseNote key={`${position}:${notes.data?.get(position) ?? ''}`} exerciseName={exercise?.name ?? 'l’exercice'} position={position}
+                note={notes.data?.get(position) ?? ''}
+                onSave={(text) => { saveNote(position, text); if (!text.trim()) toggleNote(position, false) }} />
+            )}
             </div>
           </section>
         )
       })}
 
       <div className="session-actions">
-        <button type="button" onClick={() => setPicking(true)}>+ Ajouter un exercice</button>
+        {groups.length > 0 && <button type="button" onClick={() => setPicking(true)}>+ Ajouter un exercice</button>}
         <button type="button" className="primary cta" onClick={() => setFinishing(true)}>Terminer la séance</button>
         <div className="secondary-actions">
           <button type="button" className="danger-link" onClick={() => setAbandoning(true)}>Abandonner</button>
@@ -619,7 +646,7 @@ function SessionRunner({ session }: { session: Session }) {
       </Dialog>
 
       <Dialog open={picking} onClose={() => setPicking(false)} title="Ajouter un exercice">
-        <ExercisePicker gymId={session.gym_id} onPick={addExercise} />
+        <SessionCatalog gymId={session.gym_id} onPick={addExercise} autoFocus />
       </Dialog>
 
       <Dialog open={finishing} onClose={() => setFinishing(false)} title="Terminer la séance">
@@ -872,34 +899,116 @@ function CardioRow({ set, metrics, exerciseName, onUpdate, onToggle, onRemove }:
   )
 }
 
-function ExercisePicker({ gymId, onPick }: { gymId: string | null; onPick: (e: Exercise) => void }) {
+/**
+ * Catalogue de la séance : les machines de la salle (par marque, avec leurs exercices),
+ * puis les exercices sans machine. Choisir un exercice sur une machine l'enregistre avec la machine.
+ */
+function SessionCatalog({ gymId, onPick, autoFocus = false }: {
+  gymId: string | null
+  onPick: (exercise: Exercise, machine?: Equipment) => void
+  autoFocus?: boolean
+}) {
   const available = useGymExercises(gymId)
+  const exercises = useExercises()
+  const equipment = useEquipment()
+  const links = useExerciseEquipment()
   const [query, setQuery] = useState('')
   const normalized = query.trim().toLocaleLowerCase('fr')
-  const list = (available.data ?? []).filter((e) => matchesExercise(e, normalized))
+  const catalog = gymCatalog(exercises.data ?? [], equipment.data ?? [], links.data ?? [], gymId, normalized)
+  const free = (available.data ?? []).filter((e) => !e.requires_equipment && matchesExercise(e, normalized))
+  const pending = available.isPending || (gymId !== null && (exercises.isPending || equipment.isPending || links.isPending))
+  const hasMachines = catalog.length > 0
+  const freeList = (
+    <ul className="plain-list picker-list" aria-label="Exercices sans machine">
+      {free.map((e) => (
+        <li key={e.id}>
+          <button type="button" onClick={() => onPick(e)}>
+            <strong>{e.name}</strong>
+            <span className="muted small">{MUSCLE_LABELS[e.muscle_group]}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  )
   return (
-    <div className="stack">
+    <div className="stack session-catalog-body">
       <search>
-        <label htmlFor="ex-search">Rechercher un exercice ou un muscle</label>
+        <label htmlFor="ex-search">Rechercher un exercice, une machine ou un muscle</label>
         <input id="ex-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-          autoComplete="off" autoCorrect="off" spellCheck={false} autoFocus />
+          autoComplete="off" autoCorrect="off" spellCheck={false} autoFocus={autoFocus} />
       </search>
-      <p className="hint">{gymId
-        ? 'Exercices sans machine et exercices des machines de cette salle.'
-        : 'Aucune salle choisie : seuls les exercices sans machine sont proposés.'}</p>
-      {available.isPending && <Loading />}
-      <ul className="plain-list picker-list">
-        {list.map((e) => (
-          <li key={e.id}>
-            <button type="button" onClick={() => onPick(e)}>
-              <strong>{e.name}</strong>
-              <span className="muted small">{MUSCLE_LABELS[e.muscle_group]}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      {!available.isPending && list.length === 0 && <Empty>Aucun exercice ne correspond.</Empty>}
+      {pending && <Loading />}
+      {!pending && gymId === null && (
+        <p className="hint">Aucune salle choisie : seuls les exercices sans machine sont proposés.</p>
+      )}
+      {!pending && gymId !== null && !hasMachines && !normalized && (
+        <p className="hint">Aucune machine n’est encore enregistrée dans cette salle : seuls les exercices sans machine sont proposés.</p>
+      )}
+      {hasMachines && (
+        <div className="catalog-groups" role="group" aria-label="Machines de la salle">
+          {catalog.map(({ brand, machines }) => (
+            <section key={brand} className="catalog-brand" aria-label={brand}>
+              <h3 className="catalog-brand-title">{brand}</h3>
+              <ul className="plain-list catalog-list">
+                {machines.map(({ machine, exercises }) => (
+                  <li key={machine.id} className="catalog-item">
+                    <span className="catalog-name">{machine.name}</span>
+                    {exercises.length === 0 ? (
+                      <span className="muted small">Aucun exercice associé</span>
+                    ) : (
+                      <ul className="plain-list catalog-exercises">
+                        {exercises.map((e) => (
+                          <li key={e.id}>
+                            <button type="button" onClick={() => onPick(e, machine)}
+                              aria-label={`${e.name}, sur ${machineLabel(machine)}`}>
+                              <strong>{e.name}</strong>
+                              <span className="muted small">{MUSCLE_LABELS[e.muscle_group]}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </div>
+      )}
+      {free.length > 0 && (hasMachines ? (
+        // Les exercices sans machine passent après le catalogue, repliés tant qu'on ne cherche pas
+        <details className="free-exercises" key={normalized ? 'recherche' : 'repos'} open={normalized !== '' || undefined}>
+          <summary>Exercices sans machine ({free.length})</summary>
+          {freeList}
+        </details>
+      ) : freeList)}
+      {!pending && free.length === 0 && !hasMachines && <Empty>Aucun exercice ne correspond.</Empty>}
     </div>
+  )
+}
+
+/** Options secondaires d'un exercice, regroupées dans un menu pour alléger la séance. */
+function ExerciseOptions({ exerciseName, position, items }: {
+  exerciseName: string
+  position: number
+  items: { label: string; ariaLabel: string; onSelect: () => void; danger?: boolean }[]
+}) {
+  const menu = useRef<HTMLDivElement>(null)
+  const id = `options-${position}`
+  return (
+    <>
+      <button type="button" className="add-set options-button" popoverTarget={id} aria-label={`Options, ${exerciseName}`}>
+        Options <Icon name="chevron" />
+      </button>
+      <div id={id} ref={menu} popover="auto" className="options-menu">
+        {items.map((item) => (
+          <button key={item.label} type="button" className={item.danger ? 'danger-item' : undefined} aria-label={item.ariaLabel}
+            onClick={() => { menu.current?.hidePopover(); item.onSelect() }}>
+            {item.label}
+          </button>
+        ))}
+      </div>
+    </>
   )
 }
 
@@ -949,22 +1058,16 @@ function TempoEditor({ exerciseName, tempo, setNumber, hasFollowing, onSave, onC
   )
 }
 
+/** Commentaire de l'athlète sur l'exercice (ouvert depuis le menu Options). */
 function ExerciseNote({ exerciseName, position, note, onSave }: { exerciseName: string; position: number; note: string; onSave: (text: string) => void }) {
-  const [open, setOpen] = useState(note !== '')
   const id = `note-${position}`
-  if (!open) {
-    return <button type="button" className="link add-note" onClick={() => setOpen(true)}>+ Ajouter un commentaire</button>
-  }
   return (
     <div className="field exercise-note">
       <label htmlFor={id}>Commentaire (facultatif)</label>
       <textarea id={id} rows={2} defaultValue={note} maxLength={1000} autoFocus={note === ''}
         aria-label={`Commentaire (facultatif), ${exerciseName}`}
         placeholder="Ressenti, douleur, machine occupée…"
-        onBlur={(e) => {
-          onSave(e.currentTarget.value)
-          if (!e.currentTarget.value.trim()) setOpen(false)
-        }} />
+        onBlur={(e) => onSave(e.currentTarget.value)} />
     </div>
   )
 }
