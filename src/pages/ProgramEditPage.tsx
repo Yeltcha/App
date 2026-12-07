@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth'
 import { useGyms, useProfiles } from '../lib/queries'
 import type { Program, Workout } from '../lib/types'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
-import { CollapseButton } from '../components/Icon'
+import { CollapseButton, DeleteButton } from '../components/Icon'
 import { useCollapsed } from '../lib/collapsed'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { WorkoutBody, WorkoutNameForm } from '../components/WorkoutPlan'
@@ -137,7 +137,7 @@ export default function ProgramEditPage() {
         <div className="row wrap">
           <button type="submit" className="primary">Enregistrer</button>
           <button type="button" onClick={() => setDuplicating(true)}>Dupliquer</button>
-          <button type="button" className="danger-link" onClick={() => setConfirm({
+          <DeleteButton label="Supprimer le programme" onClick={() => setConfirm({
             title: 'Supprimer le programme ?', message: 'Le programme et ses séances seront supprimés. L’historique des athlètes est conservé.',
             action: async () => {
               if (await check(supabase.from('programs').delete().eq('id', program.id))) {
@@ -145,7 +145,7 @@ export default function ProgramEditPage() {
                 navigate('/programmes')
               }
             },
-          })}>Supprimer</button>
+          })} />
         </div>
       </form>
 
@@ -208,10 +208,10 @@ export default function ProgramEditPage() {
                       </>
                     )
                   })()}
-                  <button type="button" className="icon-button" aria-label={`Supprimer ${w.name}`} onClick={() => setConfirm({
+                  <DeleteButton small label={`Supprimer ${w.name}`} onClick={() => setConfirm({
                     title: 'Supprimer la séance ?', message: `« ${w.name} » et ses exercices seront supprimés du programme.`,
                     action: async () => { if (await check(supabase.from('workouts').delete().eq('id', w.id))) await refresh() },
-                  })}>✕</button>
+                  })} />
                 </div>
               </div>
               <div id={`workout-body-${w.id}`} className="stack" hidden={folded.isCollapsed(w.id)}>

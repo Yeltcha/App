@@ -207,3 +207,21 @@ export function searchLibrary(entries: LibraryEntry[], query: string): LibraryEn
     .sort((a, b) => a.r - b.r)
     .map(({ e }) => e)
 }
+
+/** Salles, marques et types de machine attachés à un exercice depuis sa fiche. */
+export type MachineRule = Pick<Exercise, 'gym_ids' | 'equipment_brands' | 'equipment_kinds'>
+
+/** Une marque ou un type choisi : sans eux, une salle seule ne coche aucune machine. */
+export const ruleSelectsMachines = (rule: MachineRule) =>
+  (rule.equipment_brands?.length ?? 0) > 0 || (rule.equipment_kinds?.length ?? 0) > 0
+
+/** La machine est dans une salle, une marque et un type choisis (un critère vide accepte tout). */
+export function machineMatchesRule(rule: MachineRule, eq: Pick<Equipment, 'gym_id' | 'brand' | 'kind'>): boolean {
+  if (!ruleSelectsMachines(rule)) return false
+  const gyms = rule.gym_ids ?? []
+  const brands = rule.equipment_brands ?? []
+  const kinds = rule.equipment_kinds ?? []
+  return (gyms.length === 0 || gyms.includes(eq.gym_id))
+    && (brands.length === 0 || brands.some((b) => same(b, eq.brand)))
+    && (kinds.length === 0 || kinds.includes(eq.kind))
+}

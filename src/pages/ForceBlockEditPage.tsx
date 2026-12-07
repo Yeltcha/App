@@ -9,6 +9,7 @@ import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { ErrorMessage, Loading } from '../components/Feedback'
 import { SetPlanEditor } from '../components/WorkoutPlan'
 import { isPrepKind } from '../lib/setPlan'
+import { DeleteButton } from '../components/Icon'
 
 /** Un bloc Force : réglages, puis ses séances une par une. */
 export default function ForceBlockEditPage() {
@@ -115,7 +116,7 @@ export default function ForceBlockEditPage() {
         <div className="row wrap">
           <button type="submit" className="primary">Enregistrer</button>
           <button type="button" onClick={duplicateBlock}>Dupliquer</button>
-          <button type="button" className="danger-link" onClick={() => setRemoving('block')}>Supprimer</button>
+          <DeleteButton label="Supprimer le bloc" onClick={() => setRemoving('block')} />
         </div>
       </form>
 
@@ -142,7 +143,7 @@ export default function ForceBlockEditPage() {
                   <button type="button" aria-label={`Modifier la séance ${i + 1}`} onClick={() => setEditing(i)}>Modifier</button>
                   <button type="button" aria-label={`Dupliquer la séance ${i + 1}`} disabled={last >= MAX_STEPS}
                     onClick={() => saveSteps([...steps.slice(0, i + 1), structuredClone(s), ...steps.slice(i + 1)])}>Dupliquer</button>
-                  <button type="button" className="icon-button" aria-label={`Supprimer la séance ${i + 1}`} disabled={last === 1} onClick={() => setRemoving(i)}>✕</button>
+                  <DeleteButton small label={`Supprimer la séance ${i + 1}`} disabled={last === 1} onClick={() => setRemoving(i)} />
                 </div>
               </div>
               <ul className="plain-list small force-step-lines">

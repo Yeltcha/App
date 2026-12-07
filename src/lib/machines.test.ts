@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  entryTag, exerciseChoices, exerciseMuscles, groupByMuscle, machinesFor, matchesExercise, musclesLabel, resolveMachine, searchLibrary, sessionLibrary,
+  entryTag, exerciseChoices, exerciseMuscles, groupByMuscle, machineMatchesRule, machinesFor, matchesExercise, musclesLabel, resolveMachine, searchLibrary, sessionLibrary,
 } from './machines'
 import { MUSCLE_LABELS, MUSCLE_ZONES, type Equipment, type Exercise } from './types'
 
@@ -170,5 +170,21 @@ describe('muscles d’un exercice', () => {
   it('la recherche de la bibliothèque passe par tous les muscles', () => {
     expect(matchesExercise(bench, 'triceps')).toBe(true)
     expect(matchesExercise(bench, 'dos')).toBe(false)
+  })
+})
+
+describe('machineMatchesRule', () => {
+  const poulie: Equipment = { ...eq('poulie-nord', 'nord', 'Technogym'), kind: 'poulie' }
+  it('une salle seule ne coche aucune machine', () => {
+    expect(machineMatchesRule({ gym_ids: ['nord'] }, poulie)).toBe(false)
+    expect(machineMatchesRule({}, poulie)).toBe(false)
+  })
+  it('croise salles, marques (sans la casse) et types ; un critère vide accepte tout', () => {
+    expect(machineMatchesRule({ equipment_kinds: ['poulie'] }, poulie)).toBe(true)
+    expect(machineMatchesRule({ equipment_brands: ['TECHNOGYM'] }, poulie)).toBe(true)
+    expect(machineMatchesRule({ gym_ids: ['nord'], equipment_brands: ['technogym'], equipment_kinds: ['poulie'] }, poulie)).toBe(true)
+    expect(machineMatchesRule({ gym_ids: ['centre'], equipment_kinds: ['poulie'] }, poulie)).toBe(false)
+    expect(machineMatchesRule({ equipment_brands: ['GYM80'] }, poulie)).toBe(false)
+    expect(machineMatchesRule({ equipment_kinds: ['machine_assise'] }, poulie)).toBe(false)
   })
 })

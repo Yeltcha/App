@@ -17,6 +17,7 @@ import type { BlockGoal, ProgramBlock, Session } from '../lib/types'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { ErrorMessage, Loading } from '../components/Feedback'
 import { WorkoutBody, WorkoutNameForm } from '../components/WorkoutPlan'
+import { DeleteButton } from '../components/Icon'
 
 const DRAG_TYPE = 'application/x-praug-workout'
 const RPE_STEPS = [-1, -0.5, 0, 0.5, 1]
@@ -409,7 +410,7 @@ export default function ProgramPlannerPage() {
                   disabled={blockIndex <= 0 || busy} onClick={() => moveBlock(block, -1)}>←</button>
                 <button type="button" className="icon-button" aria-label="Reculer le bloc" title="Reculer le bloc"
                   disabled={blockIndex === blocks.length - 1 || busy} onClick={() => moveBlock(block, 1)}>→</button>
-                <button type="button" className="danger-link" onClick={() => deleteBlock(block)}>Supprimer</button>
+                <DeleteButton label="Supprimer le bloc" onClick={() => deleteBlock(block)} />
               </div>
             </div>
 
@@ -687,7 +688,7 @@ function WorkoutPanel({ workout, blocks, workouts, programId, renaming, setRenam
           </div>
         </details>
       )}
-      <button type="button" className="danger-link" onClick={onDelete}>Supprimer la séance</button>
+      <DeleteButton label="Supprimer la séance" onClick={onDelete} />
     </>
   )
 }
