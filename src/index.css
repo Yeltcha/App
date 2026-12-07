@@ -938,20 +938,31 @@ dialog::backdrop {
 /* ==========================================================================
    Historique en calendrier
    ========================================================================== */
-.history-filter { align-self: flex-start; inline-size: min(100%, 22rem); }
-.filter-select { position: relative; }
+.history-list-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+.history-list-head h2 { flex: 0 1 auto; min-inline-size: 0; font-size: 1.2rem; }
+.history-list-head h2::first-letter { text-transform: uppercase; }
+.filter-select { position: relative; flex: 0 1 9rem; min-inline-size: 7.5rem; }
+@media (min-width: 40rem) { .filter-select { flex-basis: 15rem; } .history-list-head h2 { font-size: 1.35rem; } }
 .filter-select select {
   -webkit-appearance: none; appearance: none;
-  padding-inline: 1.15rem 2.8rem;
+  padding-inline: 0.95rem 2.3rem;
   border-radius: 999px;
   background: linear-gradient(180deg, var(--verre-haut), var(--verre));
   box-shadow: var(--reflet);
-  font-weight: 500; cursor: pointer;
+  font-size: var(--step-0); font-weight: 500; cursor: pointer;
+  text-overflow: ellipsis;
 }
 .filter-select select option { background: var(--encre-2); color: var(--texte); }
-.filter-select svg { position: absolute; inset-inline-end: 1rem; inset-block-start: 50%; translate: 0 -50%; inline-size: 18px; block-size: 18px; color: var(--texte-2); pointer-events: none; }
-.history-filter.active .filter-select select { border-color: rgb(255 106 77 / 0.6); background: rgb(255 106 77 / 0.14); }
-.history-filter.active .filter-select svg { color: var(--accent-clair); }
+.filter-select svg { position: absolute; inset-inline-end: 0.85rem; inset-block-start: 50%; translate: 0 -50%; inline-size: 18px; block-size: 18px; color: var(--texte-2); pointer-events: none; }
+.filter-select.active select { border-color: rgb(255 106 77 / 0.6); background: rgb(255 106 77 / 0.14); }
+.filter-select.active svg { color: var(--accent-clair); }
+.history-back { align-self: flex-start; margin-block-start: -0.35rem; }
+.history-more { display: grid; justify-items: center; gap: 0.4rem; }
+.more-button {
+  inline-size: 2.75rem; block-size: 2.75rem; padding: 0; border-radius: 50%;
+  font-size: 1.5rem; font-weight: 400; line-height: 1; color: var(--accent-clair);
+}
+.more-button:hover:not(:disabled) { border-color: rgb(255 106 77 / 0.6); }
 .history-calendar { display: grid; gap: 0.75rem; padding-inline: 0.9rem; }
 .calendar-head { display: flex; align-items: center; gap: 0.5rem; }
 .calendar-title { flex: 1; text-align: center; display: grid; gap: 0.15rem; }
@@ -989,8 +1000,6 @@ button.calendar-day:hover { border-color: var(--accent-clair); background: radia
 button.calendar-day[aria-pressed='true'] { border-color: transparent; background: var(--degrade); color: var(--sur-accent); box-shadow: 0 0 18px rgb(255 106 77 / 0.55); }
 button.calendar-day[aria-pressed='true'] .calendar-marks span { background: var(--sur-accent); box-shadow: none; }
 .calendar-today { justify-self: center; }
-.history-day-head { flex-wrap: wrap; }
-.history-day-head h2::first-letter { text-transform: uppercase; }
 /* Séance de l'historique en carte dépliable */
 .session-fold { display: block; padding: 0; }
 .session-fold-head {
