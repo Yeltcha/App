@@ -40,6 +40,8 @@
   --champ: rgb(0 0 0 / 0.38);
 
   --degrade: linear-gradient(125deg, var(--aube-1) 0%, var(--aube-2) 48%, var(--aube-3) 100%);
+  /* Petite haltère : forme de masque pour les repères lumineux (marque, date, jours entraînés) */
+  --haltere: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 12'%3E%3Crect x='0.5' y='3' width='3' height='6' rx='1.2'/%3E%3Crect x='4' y='0.5' width='3.5' height='11' rx='1.4'/%3E%3Crect x='7' y='4.75' width='10' height='2.5' rx='1'/%3E%3Crect x='16.5' y='0.5' width='3.5' height='11' rx='1.4'/%3E%3Crect x='20.5' y='3' width='3' height='6' rx='1.2'/%3E%3C/svg%3E");
   --degrade-nuit: linear-gradient(125deg, var(--aube-3) 0%, var(--violet) 55%, var(--bleu) 100%);
 
   /* Disques calibrés : uniquement dans le schéma de barre chargée */
@@ -370,15 +372,21 @@ legend { font-weight: 500; padding-inline: 0.25rem; }
   color: var(--texte);
   text-decoration: none;
 }
-/* La marque : une petite forme en dégradé, floue sur les bords */
+/* La marque : une petite haltère en dégradé, qui luit (la lueur est sur le parent, la forme sur ::before) */
 .brand-mark {
   position: relative;
   display: block;
-  inline-size: 1.05rem;
-  block-size: 1.05rem;
-  border-radius: 46% 54% 58% 42% / 52% 44% 56% 48%;
-  background: radial-gradient(circle at 30% 30%, var(--aube-1), var(--aube-2) 45%, var(--aube-3) 70%, var(--violet));
-  box-shadow: 0 0 16px rgb(255 106 77 / 0.65), 0 0 28px rgb(141 92 255 / 0.35);
+  inline-size: 1.55rem;
+  block-size: 0.78rem;
+  filter: drop-shadow(0 0 6px rgb(255 106 77 / 0.75)) drop-shadow(0 0 12px rgb(141 92 255 / 0.35));
+}
+.brand-mark::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, var(--aube-1), var(--aube-2) 45%, var(--aube-3) 80%, var(--violet));
+  -webkit-mask: var(--haltere) center / contain no-repeat;
+  mask: var(--haltere) center / contain no-repeat;
 }
 /* Avatar : initiales dans un anneau en dégradé */
 .user-name {
@@ -567,7 +575,7 @@ details > summary {
 /* Connexion : même univers que l'app (marque, aurore, verre) */
 .auth-page { position: relative; overflow-x: clip; padding-block: max(2.5rem, 8dvh) 3rem; display: grid; gap: 1.75rem; }
 .auth-brand { font-size: 1.9rem; }
-.auth-brand .brand-mark { inline-size: 1.15rem; block-size: 1.15rem; }
+.auth-brand .brand-mark { inline-size: 1.75rem; block-size: 0.88rem; }
 .auth-hero { position: relative; display: grid; gap: 0.7rem; isolation: isolate; }
 /* Une grande forme floue en dégradé derrière le titre */
 .auth-hero::before {
@@ -607,11 +615,11 @@ details > summary {
 .greeting-date { display: inline-flex; align-items: center; gap: 0.55rem; color: var(--texte-2); font-size: var(--step--1); }
 .greeting-date::before {
   content: '';
-  inline-size: 0.55rem;
-  block-size: 0.55rem;
-  border-radius: 50%;
+  inline-size: 1.05rem;
+  block-size: 0.53rem;
   background: var(--degrade);
-  box-shadow: 0 0 10px rgb(255 106 77 / 0.7);
+  -webkit-mask: var(--haltere) center / contain no-repeat;
+  mask: var(--haltere) center / contain no-repeat;
 }
 
 .bento { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
@@ -734,7 +742,22 @@ a.tile:hover { border-color: rgb(255 255 255 / 0.25); }
 }
 .dots .month { font-size: 0.72rem; color: var(--texte-2); justify-self: start; white-space: nowrap; }
 .dots .dot { inline-size: 6px; block-size: 6px; border-radius: 50%; background: rgb(255 255 255 / 0.15); }
-.dots .dot.on { inline-size: 8px; block-size: 8px; background: var(--degrade); box-shadow: 0 0 9px rgb(255 106 77 / 0.85); }
+.dots .dot.on {
+  position: relative;
+  inline-size: 13px;
+  block-size: 7px;
+  border-radius: 0;
+  background: none;
+  filter: drop-shadow(0 0 4px rgb(255 106 77 / 0.85));
+}
+.dots .dot.on::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--degrade);
+  -webkit-mask: var(--haltere) center / contain no-repeat;
+  mask: var(--haltere) center / contain no-repeat;
+}
 .dots .dot.is-today { outline: 1px solid var(--texte-2); outline-offset: 2px; }
 .dots .dot.future { visibility: hidden; }
 
@@ -983,10 +1006,16 @@ button.calendar-day {
 button.calendar-day:hover { border-color: var(--accent-clair); background: radial-gradient(circle at 50% 120%, rgb(255 106 77 / 0.5), rgb(236 75 140 / 0.12) 70%); }
 .calendar-day.is-today { outline: 1px solid var(--texte-2); outline-offset: 2px; }
 .calendar-number { line-height: 1; }
-.calendar-marks { display: flex; gap: 3px; block-size: 5px; }
-.calendar-marks span { inline-size: 5px; block-size: 5px; border-radius: 50%; background: var(--degrade); box-shadow: 0 0 6px rgb(255 106 77 / 0.8); }
+.calendar-marks { display: flex; gap: 2px; block-size: 5px; filter: drop-shadow(0 0 3px rgb(255 106 77 / 0.8)); }
+.calendar-marks span {
+  inline-size: 10px; block-size: 5px;
+  background: var(--degrade);
+  -webkit-mask: var(--haltere) center / contain no-repeat;
+  mask: var(--haltere) center / contain no-repeat;
+}
 button.calendar-day[aria-pressed='true'] { border-color: transparent; background: var(--degrade); color: var(--sur-accent); box-shadow: 0 0 18px rgb(255 106 77 / 0.55); }
-button.calendar-day[aria-pressed='true'] .calendar-marks span { background: var(--sur-accent); box-shadow: none; }
+button.calendar-day[aria-pressed='true'] .calendar-marks { filter: none; }
+button.calendar-day[aria-pressed='true'] .calendar-marks span { background: var(--sur-accent); }
 .calendar-today { justify-self: center; }
 /* Séance de l'historique en carte dépliable */
 .session-fold { display: block; padding: 0; }

@@ -57,7 +57,7 @@ rouge 25 kg `#E23A2E`, bleu 20 kg `#2F6BF0`, jaune 15 kg `#F4C21B`, vert 10 kg `
 2. **Les anneaux** : chaque icône du menu est dans un anneau ; l'onglet actif a son anneau plein en dégradé, et l'anneau de l'onglet Séance suit les séries cochées de la séance en cours.
 3. **La carte aurore** (accueil) : la prochaine séance sur une carte sombre où une aurore se lève sous le bouton (aube ; nuit bleue et violette pour une séance en cours), avec une étincelle.
 4. **Les tuiles imbriquées** : crème pour le poids de corps, aube pour le volume, verre sombre pour la régularité.
-5. **Le calendrier en points** : 13 semaines, un point par jour, allumé en aube les jours d'entraînement.
+5. **Le calendrier en points** : 13 semaines, un point par jour ; les jours d'entraînement deviennent une petite haltère en aube qui luit.
 6. **La barre chargée** : schéma des disques à mettre de chaque côté pour les mouvements à la barre.
 7. **Boutons en pilules** : verre pour le secondaire, aube lumineuse pour l'action principale, noir sur l'aurore. Les actions tertiaires restent du texte souligné corail.
 8. **Les sections dépliables** (Profil, Stats) : carte de verre dont tout le titre est un bouton, avec un résumé d'une ligne en dessous (lisible replié) et un chevron dans un anneau, plein en aube quand la section est ouverte. Choix gardé dans le navigateur, lien « Tout déplier / Tout replier ».
@@ -77,3 +77,4 @@ rouge 25 kg `#E23A2E`, bleu 20 kg `#2F6BF0`, jaune 15 kg `#F4C21B`, vert 10 kg `
 - **Passe 9** : « Aurore », d'après quatre inspirations fournies par Youri. Sora, fond encre éclairé d'aurores floues et de grain, menu en plaque noire accrochée au bord (bas sur téléphone, gauche sur ordinateur) avec icônes dans des anneaux et libellés, anneau de séance qui suit les séries, accueil en grand titre deux graisses, carte aurore, tuiles crème et aube, nouvelle icône.
 - **Passe 9 bis** : libellés retirés sous les icônes du menu, à la demande de Youri, pour un menu plus épuré ; menu et rail resserrés.
 - **Passe 9 ter** : à la demande de Youri, le menu devient une bulle flottante qui ne touche plus le bord (gélule en bas sur téléphone, gélule verticale à gauche sur ordinateur, marge tout autour) ; les jonctions creusées disparaissent.
+- **Passe 9 quater** : à la demande de Youri, les petits points orange lumineux deviennent de petites haltères en dégradé (marque Praug, date de l'accueil, jours entraînés de la régularité, repères du calendrier de l'historique).
