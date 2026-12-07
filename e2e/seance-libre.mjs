@@ -122,7 +122,7 @@ try {
   await search.fill('developpe militaire')
   await results.getByRole('button', { name: 'Développé militaire barre, GYM80' }).waitFor()
   const militaire = (await results.getByRole('button').allTextContents()).join('|')
-  assert(militaire === 'Développé militaire barreÉpaulesSans machine|Développé militaire barreÉpaulesGYM80', 'recherche sans accents : la version sans machine, puis une ligne par marque')
+  assert(militaire === 'Développé militaire barreÉpaules + tricepsSans machine|Développé militaire barreÉpaules + tricepsGYM80', 'recherche sans accents : la version sans machine, puis une ligne par marque')
   await search.fill('zzzz')
   await dialog.getByText('Aucun exercice ne correspond.').waitFor()
   assert(true, 'aucun résultat : message clair')

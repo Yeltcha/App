@@ -11,7 +11,7 @@ import { MUSCLE_LABELS, MUSCLE_ZONES, type Equipment, type Exercise, type OneRep
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatDuration, formatShortDate, todayISO } from '../lib/dates'
 import { groupByExercise } from '../lib/sessionSets'
-import { entryTag, machineLabel, searchKey, searchLibrary, sessionLibrary, type LibraryEntry } from '../lib/machines'
+import { entryTag, machineLabel, musclesLabel, searchKey, searchLibrary, sessionLibrary, type LibraryEntry } from '../lib/machines'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { StartSessionPicker } from '../components/StartSessionPicker'
 import { WorkoutNameForm } from '../components/WorkoutPlan'
@@ -981,7 +981,7 @@ function ExerciseSearch({ gymId, gymName, onPick }: {
         aria-label={`${entry.exercise.name}, ${entry.machine ? entryTag(entry) : 'sans machine'}`}>
         <span className="search-result-text">
           <strong>{entry.exercise.name}</strong>
-          <span className="muted small">{MUSCLE_LABELS[entry.exercise.muscle_group]}</span>
+          <span className="muted small">{musclesLabel(entry.exercise)}</span>
         </span>
         <span className={entry.machine ? 'search-tag is-machine' : 'search-tag'}>{entryTag(entry)}</span>
       </button>

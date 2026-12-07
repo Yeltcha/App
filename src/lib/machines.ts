@@ -5,26 +5,50 @@ export interface Link { exercise_id: string; equipment_id: string }
 /** « Pec deck (Technogym) » */
 export const machineLabel = (eq: Pick<Equipment, 'name' | 'brand'>) => `${eq.name}${eq.brand ? ` (${eq.brand})` : ''}`
 
-/** Recherche d'un exercice par nom ou par muscle (requête déjà en minuscules). */
-export const matchesExercise = (e: Pick<Exercise, 'name' | 'muscle_group'>, query: string) =>
-  !query || e.name.toLocaleLowerCase('fr').includes(query) || MUSCLE_LABELS[e.muscle_group].toLocaleLowerCase('fr').includes(query)
+type MuscleInfo = Pick<Exercise, 'muscle_group'> & Partial<Pick<Exercise, 'secondary_muscles'>>
 
-/** Exercices rangés par muscle principal, dans l'ordre des zones du corps (haut, bas, abdos, autre), puis par nom. */
-export function groupByMuscle<T extends Pick<Exercise, 'name' | 'muscle_group'>>(exercises: T[]): { muscle: MuscleGroup; exercises: T[] }[] {
+/** Muscles d'un exercice : le principal d'abord, puis les secondaires, sans doublon. */
+export const exerciseMuscles = (e: MuscleInfo): MuscleGroup[] =>
+  [...new Set([e.muscle_group, ...(e.secondary_muscles ?? [])])]
+
+/** « Pectoraux », ou « Pectoraux + triceps, épaules » avec des muscles secondaires. */
+export function musclesLabel(e: MuscleInfo): string {
+  const [main, ...others] = exerciseMuscles(e)
+  const label = MUSCLE_LABELS[main]
+  return others.length ? `${label} + ${others.map((m) => MUSCLE_LABELS[m].toLocaleLowerCase('fr')).join(', ')}` : label
+}
+
+/** Recherche d'un exercice par nom ou par l'un de ses muscles (requête déjà en minuscules). */
+export const matchesExercise = (e: Pick<Exercise, 'name'> & MuscleInfo, query: string) =>
+  !query || e.name.toLocaleLowerCase('fr').includes(query)
+  || exerciseMuscles(e).some((m) => MUSCLE_LABELS[m].toLocaleLowerCase('fr').includes(query))
+
+/**
+ * Exercices rangés par muscle principal, dans l'ordre des zones du corps (haut, bas, abdos, autre), puis par nom.
+ * Avec `withSecondary`, chaque groupe liste aussi (dans `also`) les exercices qui sollicitent ce muscle en secondaire.
+ */
+export function groupByMuscle<T extends Pick<Exercise, 'name'> & MuscleInfo>(
+  exercises: T[], { withSecondary = false }: { withSecondary?: boolean } = {},
+): { muscle: MuscleGroup; exercises: T[]; also: T[] }[] {
   const order = MUSCLE_ZONES.flatMap((z) => z.muscles)
-  const groups = new Map<MuscleGroup, T[]>()
+  const groups = new Map<MuscleGroup, { exercises: T[]; also: T[] }>()
+  const group = (m: MuscleGroup) => {
+    let g = groups.get(m)
+    if (!g) groups.set(m, (g = { exercises: [], also: [] }))
+    return g
+  }
   for (const e of exercises) {
-    const list = groups.get(e.muscle_group)
-    if (list) list.push(e)
-    else groups.set(e.muscle_group, [e])
+    group(e.muscle_group).exercises.push(e)
+    if (withSecondary) for (const m of exerciseMuscles(e).slice(1)) group(m).also.push(e)
   }
   const rank = (m: MuscleGroup) => {
     const i = order.indexOf(m)
     return i === -1 ? order.length : i
   }
+  const byName = (list: T[]) => [...list].sort((a, b) => a.name.localeCompare(b.name, 'fr'))
   return [...groups.entries()]
     .sort(([a], [b]) => rank(a) - rank(b))
-    .map(([muscle, list]) => ({ muscle, exercises: [...list].sort((a, b) => a.name.localeCompare(b.name, 'fr')) }))
+    .map(([muscle, g]) => ({ muscle, exercises: byName(g.exercises), also: byName(g.also) }))
 }
 
 const same = (a: string | null | undefined, b: string | null | undefined) =>
@@ -157,25 +181,28 @@ export const entryTag = (entry: Pick<LibraryEntry, 'brand' | 'machine'>) =>
 
 /**
  * Recherche dans la bibliothèque de séance, sans tenir compte des accents ni de la casse :
- * chaque mot doit se retrouver dans le nom de l'exercice, son muscle, sa marque ou sa machine.
+ * chaque mot doit se retrouver dans le nom de l'exercice, l'un de ses muscles, sa marque ou sa machine.
  * Les exercices dont le nom commence par la recherche passent en premier.
  */
 export function searchLibrary(entries: LibraryEntry[], query: string): LibraryEntry[] {
   const q = searchKey(query)
   if (!q) return entries
   const words = q.split(' ')
+  const haystack = (e: LibraryEntry, secondary: boolean) => searchKey([
+    e.exercise.name, ...(secondary ? exerciseMuscles(e.exercise) : [e.exercise.muscle_group]).map((m) => MUSCLE_LABELS[m]),
+    e.brand ?? '', e.inGym ? e.machine?.name ?? '' : '', e.machine ? '' : 'sans machine',
+  ].join(' '))
+  const matches = (e: LibraryEntry, secondary: boolean) => {
+    const text = haystack(e, secondary)
+    return words.every((w) => text.includes(w))
+  }
+  // Nom, puis muscle principal ; un exercice trouvé par un muscle secondaire passe en dernier
   const rank = (e: LibraryEntry) => {
     const name = searchKey(e.exercise.name)
-    return name.startsWith(q) ? 0 : name.split(/[\s'’-]+/).some((w) => w.startsWith(words[0])) ? 1 : 2
+    return name.startsWith(q) ? 0 : name.split(/[\s'’-]+/).some((w) => w.startsWith(words[0])) ? 1 : matches(e, false) ? 2 : 3
   }
   return entries
-    .filter((e) => {
-      const haystack = searchKey([
-        e.exercise.name, MUSCLE_LABELS[e.exercise.muscle_group], e.brand ?? '', e.inGym ? e.machine?.name ?? '' : '',
-        e.machine ? '' : 'sans machine',
-      ].join(' '))
-      return words.every((w) => haystack.includes(w))
-    })
+    .filter((e) => matches(e, true))
     .map((e) => ({ e, r: rank(e) }))
     .sort((a, b) => a.r - b.r)
     .map(({ e }) => e)
