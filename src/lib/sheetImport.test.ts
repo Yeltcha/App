@@ -145,6 +145,37 @@ describe('programme', () => {
     expect(squat).toMatchObject({ target_sets: 6, rep_min: 3, target_rpe: 8.5, tempo: '3-1-X-0', rest_sec: 240, notes: 'Monter progressivement' })
   })
 
+  it('échauffement et montée en gamme en % de la charge de travail', () => {
+    const plan = parseProgramSheet([
+      HEADER,
+      line({ Séance: 'A', Exercice: 'Squat barre', '% travail': '50', Séries: '1', Reps: '8' }),
+      line({ 'Type de série': 'Montée en gamme', Séries: '2', Reps: '3', '% travail': '80 %', 'Charge (kg)': '100' }),
+      line({ Séries: '3', Reps: '5', 'Charge (kg)': '120' }),
+    ], library)
+    expect(plan.errors).toEqual([])
+    const squat = plan.workouts[0].exercises[0]
+    expect(squat.set_plan?.map((s) => [s.kind, s.rep_min, s.target_weight_kg, s.work_pct])).toEqual([
+      ['warmup', 8, null, 50], ['ramp', 3, null, 80], ['ramp', 3, null, 80],
+      ['normal', 5, 120, null], ['normal', 5, 120, null], ['normal', 5, 120, null],
+    ])
+    expect(squat).toMatchObject({ target_sets: 6, rep_min: 5, target_weight_kg: 120 })
+  })
+
+  it('refuse un % de travail mal placé', () => {
+    const plan = parseProgramSheet([
+      HEADER,
+      line({ Séance: 'A', Exercice: 'Squat barre', Séries: '3', Reps: '5' }),
+      line({ 'Type de série': 'Montée en gamme', Séries: '1', Reps: '3', '% travail': '80' }),
+      line({ Exercice: 'Rowing barre', 'Type de série': 'Top set', Séries: '1', Reps: '5', '% travail': '150' }),
+      line({ Exercice: 'Leg curl', 'Type de série': 'Top set', Séries: '1', Reps: '5', '% travail': '60' }),
+    ], library)
+    expect(plan.errors.map((e) => `${e.row} ${e.message}`)).toEqual([
+      '3 Un échauffement ou une montée en gamme en % doit venir avant une série de travail du même exercice, dont il prend un pourcentage de la charge.',
+      '4 % travail « 150 » invalide : un pourcentage de 5 à 100 (ex. 60).',
+      '5 Le % de la charge de travail ne s’applique qu’à une série « Échauffement » ou « Montée en gamme ».',
+    ])
+  })
+
   it('supersets par lettre', () => {
     const plan = parseProgramSheet([
       HEADER,
@@ -263,9 +294,10 @@ describe('modèle Excel livré (séances fixes et bloc Force)', () => {
     ])
     const [haut, bas] = plan.workouts
     // Bodybuilding : RPE 10 par défaut, détail série par série
-    expect(haut.exercises[1].set_plan?.map((s) => [s.kind, s.rep_min, s.target_weight_kg, s.target_rpe])).toEqual([
-      ['warmup', 12, 40, null], ['normal', 8, null, 10], ['normal', 8, null, 10], ['normal', 8, null, 10],
+    expect(haut.exercises[1].set_plan?.map((s) => [s.kind, s.rep_min, s.target_weight_kg, s.target_rpe, s.work_pct])).toEqual([
+      ['warmup', 12, 40, null, null], ['ramp', 6, null, null, 80], ['normal', 8, null, 10, null], ['normal', 8, null, 10, null], ['normal', 8, null, 10, null],
     ])
+    expect(plan.forceBlocks[1].steps[0].set_plan.slice(0, 2)).toMatchObject([{ kind: 'warmup', rep_min: 8, work_pct: 50 }, { kind: 'ramp', rep_min: 3, work_pct: 80 }])
     expect(bas.exercises[2].set_plan?.map((s) => s.target_rpe)).toEqual([9, 10, 10])
     // Exercices Force : ils suivent leur bloc, réglage de base = séance 1 du bloc
     expect(haut.exercises[0]).toMatchObject({ specialty: 'force', forceBlock: 1, rest_sec: 180 })

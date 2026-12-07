@@ -99,7 +99,8 @@ try {
   assert(workouts.length === 2 && workouts.every((w) => w.block_id === null), '2 séances fixes, hors bloc')
   const haut = workouts.find((w) => w.name === 'Haut').workout_exercises.sort((a, b) => a.position - b.position)
   assert(haut[0].specialty === 'force', 'le développé couché est un exercice Force')
-  assert(haut[1].set_plan.map((s) => s.target_rpe).join(',') === ',10,10,10', 'bodybuilding : RPE 10 par défaut, sauf l’échauffement')
+  assert(haut[1].set_plan.map((s) => s.target_rpe).join(',') === ',,10,10,10', 'bodybuilding : RPE 10 par défaut, sauf l’échauffement et la montée en gamme')
+  assert(haut[1].set_plan.map((s) => `${s.kind}:${s.work_pct ?? ''}`).join(' ') === 'warmup: ramp:80 normal: normal: normal:', 'montée en gamme à 80 % de la charge de travail')
   const ss = haut.map((e) => e.superset_with_previous)
   assert(ss.join(',') === 'false,false,false,true,false,true,false', 'supersets A1/A2 et B1/B2')
   const ski = haut[6]

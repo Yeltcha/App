@@ -24,8 +24,8 @@ import { showsBarLoad } from '../lib/plates'
 import { readRestEnd, writeRestEnd } from '../lib/restStorage'
 import { restsAfter, sessionSupersets, slotLabel, splitSuperset } from '../lib/superset'
 import { formatRpe, percentOf1RM, RPE_VALUES, rirFor } from '../lib/rpe'
-import { backoffReference, backoffUpdates, backoffWeight, SET_KIND_LABELS } from '../lib/setPlan'
-import { planDropSet, setLabels } from '../lib/dropSet'
+import { backoffReference, backoffWeight, followingLoadUpdates, isPrepKind, SET_KIND_LABELS, workPctWeight, workReference } from '../lib/setPlan'
+import { planDropSet, setLabels, type SetLabel } from '../lib/dropSet'
 import { compactTempo, describeTempo, parseTempo } from '../lib/tempo'
 import { CARDIO_SHORT, copySessionCardio, describeCardio, fieldText, formatMetric, metricsOf, parseMetric, sessionMetrics, sessionTarget, type CardioMetric } from '../lib/cardio'
 
@@ -195,10 +195,10 @@ function SessionRunner({ session }: { session: Session }) {
   }
 
   async function updateSet(id: string, patch: Partial<SessionSet>) {
-    // Les back-off en % suivent la charge de leur top set
+    // Les back-off en % suivent la charge de leur top set, les échauffements en % celle de leur série de travail
     const changed = sets.data?.find((s) => s.id === id)
     const follow = changed && patch.weight_kg !== undefined
-      ? backoffUpdates((sets.data ?? []).filter((s) => s.exercise_position === changed.exercise_position), id, Number(patch.weight_kg))
+      ? followingLoadUpdates((sets.data ?? []).filter((s) => s.exercise_position === changed.exercise_position), id, Number(patch.weight_kg))
       : []
     patchLocal(id, patch)
     for (const f of follow) patchLocal(f.id, { weight_kg: f.weight_kg })
@@ -453,6 +453,12 @@ function SessionRunner({ session }: { session: Session }) {
         const backoffPct = !cardio && nextSet.set_kind === 'backoff' && !nextSet.done && nextSet.backoff_pct !== null ? Number(nextSet.backoff_pct) : null
         const backoffRefIndex = backoffPct !== null ? backoffReference(group.map((s) => s.set_kind), group.indexOf(nextSet)) : null
         const backoffRef = backoffRefIndex !== null ? group[backoffRefIndex] : undefined
+        // Échauffement ou montée en gamme en % à faire : rappel de la charge de travail et du calcul
+        const workPct = !cardio && isPrepKind(nextSet.set_kind) && !nextSet.done && nextSet.work_pct != null ? Number(nextSet.work_pct) : null
+        const workRefIndex = workPct !== null ? workReference(group.map((s) => s.set_kind), group.indexOf(nextSet)) : null
+        const workRef = workRefIndex !== null ? group[workRefIndex] : undefined
+        const firstWork = group.findIndex((s) => !isPrepKind(s.set_kind))
+        const hasPrep = !cardio && firstWork !== 0 && group.some((s) => isPrepKind(s.set_kind))
         const testBlock = group[0].force_block_id ? setBlocks.data?.get(group[0].force_block_id) : undefined
         const blockTest = !cardio && isTestStep(testBlock, group[0].force_step)
         // Séance de test du bloc, test lancé à la demande, ou 1RM déjà validé dans cette séance
@@ -514,6 +520,15 @@ function SessionRunner({ session }: { session: Session }) {
                 </span>
               </p>
             )}
+            {workPct !== null && workRef && (
+              <p className="rpe-target prep-target">
+                <span className="rpe-target-value">{formatNumber(workPct)} %</span>
+                <span>
+                  {SET_KIND_LABELS[nextSet.set_kind]} {labels.get(nextSet.id)!.number} : {formatNumber(workPct)} % de {formatKg(Number(workRef.weight_kg))} (série de travail {labels.get(workRef.id)!.number})
+                  {' '}= {formatKg(workPctWeight(Number(workRef.weight_kg), workPct))}
+                </span>
+              </p>
+            )}
             {!cardio && editingTempo === position && (
               <TempoEditor exerciseName={exercise?.name ?? 'l’exercice'} tempo={nextSet.tempo} setNumber={labels.get(nextSet.id)!.number}
                 hasFollowing={tempoTargets(group, nextSet).length > 0}
@@ -552,14 +567,21 @@ function SessionRunner({ session }: { session: Session }) {
               </thead>
               <tbody>
                 {group.map((set, i) => (
-                  <SetRow key={set.id} set={set} exerciseName={exercise?.name ?? ''} cardio={cardio} showTarget={varied} showTempo={tempoVaried}
+                  <Fragment key={set.id}>
+                  {hasPrep && i === firstWork && (
+                    <tr className="work-divider">
+                      <th scope="rowgroup" colSpan={6}>Séries de travail</th>
+                    </tr>
+                  )}
+                  <SetRow set={set} exerciseName={exercise?.name ?? ''} cardio={cardio} showTarget={varied} showTempo={tempoVaried}
                     label={labels.get(set.id)!}
                     // Le « + » est sur la dernière ligne de chaque série (après ses drops éventuels)
-                    onAddDrop={!cardio && group[i + 1]?.set_kind !== 'drop' ? () => addDropSet(group, set) : undefined}
-                    before={set.set_kind === 'drop' ? undefined : prev?.sets[labels.get(set.id)!.number - 1]}
+                    onAddDrop={!cardio && !isPrepKind(set.set_kind) && group[i + 1]?.set_kind !== 'drop' ? () => addDropSet(group, set) : undefined}
+                    before={set.set_kind === 'drop' ? undefined : prev?.sets[labels.get(set.id)!.seq - 1]}
                     onUpdate={(patch) => updateSet(set.id, patch)}
                     onToggle={() => toggleDone(set)}
                     onRemove={() => removeSet(set)} />
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -693,8 +715,8 @@ interface SetRowProps {
   /** Affiche la saisie du RPE ressenti */
   /** Les séries diffèrent : on affiche le type et le RPE cible de chacune */
   showTarget: boolean
-  /** Numéro affiché ; un drop set porte le numéro de sa série */
-  label: { number: number; drop: number | null }
+  /** Numéro affiché ; un drop set porte le numéro de sa série, l'échauffement est numéroté à part */
+  label: SetLabel
   /** La même série lors de la dernière séance */
   before: PreviousSet | undefined
   onUpdate: (patch: Partial<SessionSet>) => void
@@ -706,7 +728,7 @@ interface SetRowProps {
   showTempo?: boolean
 }
 
-const KIND_SHORT: Record<SessionSet['set_kind'], string> = { normal: '', warmup: 'Éch.', top: 'Top', backoff: 'B-off', drop: '' }
+const KIND_SHORT: Record<SessionSet['set_kind'], string> = { normal: '', warmup: 'Éch.', ramp: 'Mont.', top: 'Top', backoff: 'B-off', drop: '' }
 
 function SetRow({ set, exerciseName, cardio, showTarget, label: shown, before, onUpdate, onToggle, onRemove, onAddDrop, showTempo }: SetRowProps) {
   // État local pour que la case réagisse immédiatement, avant la réponse du serveur
@@ -716,7 +738,9 @@ function SetRow({ set, exerciseName, cardio, showTarget, label: shown, before, o
     setSyncedDone(set.done)
     setDone(set.done)
   }
-  const label = shown.drop ? `${exerciseName}, drop set ${shown.drop} de la série ${shown.number}` : `${exerciseName}, série ${shown.number}`
+  const label = shown.drop ? `${exerciseName}, drop set ${shown.drop} de la série ${shown.number}`
+    : shown.prep ? `${exerciseName}, ${SET_KIND_LABELS[set.set_kind].toLowerCase()} ${shown.number}`
+    : `${exerciseName}, série ${shown.number}`
   function commitWeight(input: HTMLInputElement) {
     const value = parseDecimal(input.value)
     if (value === null || value > 1000) {
@@ -738,10 +762,12 @@ function SetRow({ set, exerciseName, cardio, showTarget, label: shown, before, o
     if (value !== set.reps) onUpdate({ reps: value })
   }
   return (
-    <tr className={[done && 'done', shown.drop && 'drop-row'].filter(Boolean).join(' ') || undefined}>
+    <tr className={[done && 'done', shown.drop && 'drop-row', shown.prep && 'prep-row'].filter(Boolean).join(' ') || undefined}>
       <th scope="row">
         <span className="set-num">
-          {shown.drop ? <span className="drop-label" title="Drop set : enchaîné sans repos, charge réduite"><span aria-hidden="true">↳ </span>Drop</span> : shown.number}
+          {shown.drop ? <span className="drop-label" title="Drop set : enchaîné sans repos, charge réduite"><span aria-hidden="true">↳ </span>Drop</span>
+            : shown.prep ? <span className="prep-label"><abbr title={SET_KIND_LABELS[set.set_kind]}>{KIND_SHORT[set.set_kind]}</abbr></span>
+            : shown.number}
           {onAddDrop && (
             <button type="button" className="drop-add" onClick={onAddDrop}
               aria-label={`Ajouter un drop set à la série ${shown.number}, ${exerciseName}`}
@@ -750,9 +776,12 @@ function SetRow({ set, exerciseName, cardio, showTarget, label: shown, before, o
             </button>
           )}
         </span>
-        {showTarget && !shown.drop && (
+        {(showTarget || (shown.prep && set.work_pct != null)) && !shown.drop && (
           <span className="set-target">
-            {KIND_SHORT[set.set_kind] && <span title={SET_KIND_LABELS[set.set_kind]}>{KIND_SHORT[set.set_kind]}</span>}
+            {!shown.prep && KIND_SHORT[set.set_kind] && <span title={SET_KIND_LABELS[set.set_kind]}>{KIND_SHORT[set.set_kind]}</span>}
+            {shown.prep && set.work_pct != null && (
+              <span title={`${formatNumber(Number(set.work_pct))} % de la charge de travail`}>{formatNumber(Number(set.work_pct))} %</span>
+            )}
             {set.set_kind === 'backoff' && set.backoff_pct !== null && (
               <span title={`Back-off : ${formatNumber(Number(set.backoff_pct))} % de moins que la top set`}>−{formatNumber(Number(set.backoff_pct))} %</span>
             )}
@@ -860,7 +889,7 @@ function CardioRow({ set, metrics, exerciseName, onUpdate, onToggle, onRemove }:
   return (
     <tr className={done ? 'done' : undefined}>
       <th scope="row">
-        <span className="set-num">{set.set_kind === 'warmup' ? <abbr title="Échauffement">Éch.</abbr> : set.set_number}</span>
+        <span className="set-num">{isPrepKind(set.set_kind) ? <abbr title={SET_KIND_LABELS[set.set_kind]}>{KIND_SHORT[set.set_kind]}</abbr> : set.set_number}</span>
       </th>
       {metrics.map((m) => (
         <td key={m}>

@@ -8,6 +8,7 @@ import { parseRows, resizeRows, toRow, type RowState } from '../lib/setRows'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { ErrorMessage, Loading } from '../components/Feedback'
 import { SetPlanEditor } from '../components/WorkoutPlan'
+import { isPrepKind } from '../lib/setPlan'
 
 /** Un bloc Force : réglages, puis ses séances une par une. */
 export default function ForceBlockEditPage() {
@@ -146,7 +147,7 @@ export default function ForceBlockEditPage() {
               </div>
               <ul className="plain-list small force-step-lines">
                 {forcePlanLines(s.set_plan).map((line, li) => <li key={li}>{line}</li>)}
-                {s.set_plan.some((p) => p.kind === 'warmup') && <li className="muted">+ échauffement</li>}
+                {s.set_plan.some((p) => isPrepKind(p.kind)) && <li className="muted">+ échauffement</li>}
               </ul>
               {s.notes && <p className="muted small">{s.notes}</p>}
             </li>
@@ -220,7 +221,11 @@ function StepForm({ step, onSave }: { step: ForceBlockStep; onSave: (step: Force
       </div>
       <SetPlanEditor rows={rows} cardio={false} specialty="force" max={undefined} assigned={false} legend="Séries de la séance"
         onPatch={(index, patch) => setRows((list) => list.map((r, i) => (i === index ? { ...r, ...patch } : r)))}
-        onRows={(change) => setRows(change)} />
+        onRows={(change) => {
+          const next = change(rows)
+          setRows(next)
+          setCount(String(next.length))
+        }} />
       <label className="check-row">
         <input type="checkbox" checked={test} onChange={(e) => setTest(e.target.checked)} />
         Séance test 1RM : l’athlète valide sa meilleure barre réussie, qui devient son 1RM testé

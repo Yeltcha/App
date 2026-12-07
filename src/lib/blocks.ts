@@ -1,5 +1,5 @@
 import type { BlockGoal, ProgramBlock, Workout, WorkoutExercise } from './types'
-import type { PlannedSet } from './setPlan'
+import { isPrepKind, type PlannedSet } from './setPlan'
 
 export const BLOCK_GOALS: BlockGoal[] = [
   'hypertrophie', 'force', 'puissance', 'endurance', 'affutage', 'decharge', 'preparation', 'technique', 'autre',
@@ -109,7 +109,7 @@ export function progressExercise<T extends ExercisePlan>(item: T, step: Progress
     target_weight_kg: stepKg(item.target_weight_kg, kg),
     target_rpe: stepRpe(item.target_rpe, rpe),
     set_plan: item.set_plan
-      ? item.set_plan.map((s: PlannedSet) => s.kind === 'warmup'
+      ? item.set_plan.map((s: PlannedSet) => isPrepKind(s.kind)
         ? s
         : { ...s, target_weight_kg: stepKg(s.target_weight_kg, kg), target_rpe: stepRpe(s.target_rpe, rpe) })
       : null,

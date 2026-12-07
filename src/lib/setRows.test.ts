@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseRow, parseRows, resizeRows, rowActions, toRow, type RowState } from './setRows'
+import { parseRow, parseRows, prepRow, resizeRows, rowActions, splitPrep, toRow, type RowState } from './setRows'
 import type { PlannedSet } from './setPlan'
 
 const row = (patch: Partial<RowState> = {}): RowState => ({
@@ -9,7 +9,7 @@ const row = (patch: Partial<RowState> = {}): RowState => ({
 
 describe('séries en cours d’édition', () => {
   it('garde le % du 1RM à l’aller-retour', () => {
-    const set: PlannedSet = { kind: 'top', rep_min: 3, rep_max: null, target_rpe: 8, target_weight_kg: null, tempo: '3-1-X-0', backoff_pct: null, pct_1rm: 87.5 }
+    const set: PlannedSet = { kind: 'top', rep_min: 3, rep_max: null, target_rpe: 8, target_weight_kg: null, tempo: '3-1-X-0', backoff_pct: null, pct_1rm: 87.5, work_pct: null }
     expect(toRow(set).pct1rm).toBe('87,5')
     expect(parseRow(toRow(set), 0, false)).toEqual(set)
   })
@@ -42,5 +42,40 @@ describe('séries en cours d’édition', () => {
   it('raccourcis : top set + back-off et montée en RPE', () => {
     expect(rowActions.topAndBackoff([row(), row()]).map((r) => r.kind)).toEqual(['top', 'backoff'])
     expect(rowActions.ramp([row({ rpe: '7' }), row(), row()]).map((r) => r.rpe)).toEqual(['7', '7.5', '8'])
+  })
+})
+
+describe('échauffement et montée en gamme', () => {
+  it('charge en % de la charge de travail, le kg est alors ignoré', () => {
+    const r = row({ kind: 'warmup', repMin: '8', work: '50', weight: '40' })
+    expect(parseRow(r, 0, false)).toMatchObject({ kind: 'warmup', work_pct: 50, target_weight_kg: null })
+    expect(parseRow(row({ kind: 'ramp', weight: '60' }), 0, false)).toMatchObject({ kind: 'ramp', work_pct: null, target_weight_kg: 60 })
+    expect(toRow({ kind: 'ramp', rep_min: 3, rep_max: null, target_rpe: null, target_weight_kg: null, work_pct: 85 }).work).toBe('85')
+  })
+  it('le % de travail ne vaut que pour l’échauffement et la montée en gamme', () => {
+    expect(parseRow(row({ work: '50' }), 0, false)).toMatchObject({ work_pct: null })
+  })
+  it('refuse un % hors bornes ou sans série de travail après', () => {
+    expect(parseRow(row({ kind: 'warmup', work: '150' }), 0, false)).toMatch(/% de la charge de travail invalide/)
+    expect(parseRows([row(), row({ kind: 'ramp', work: '80' })], false)).toMatch(/Série 2 : .*avant une série de travail/)
+    expect(parseRows([row({ kind: 'ramp', work: '80' }), row({ kind: 'top' })], false)).not.toBeTypeOf('string')
+  })
+  it('ajoute la montée type en tête, sans dépasser 20 séries', () => {
+    const rows = rowActions.addPrep([row(), row()])
+    expect(rows.map((r) => [r.kind, r.repMin, r.work])).toEqual([['warmup', '8', '50'], ['ramp', '5', '70'], ['ramp', '3', '85'], ['normal', '5', undefined], ['normal', '5', undefined]])
+    expect(rowActions.addPrep(Array.from({ length: 19 }, () => row()))).toHaveLength(20)
+  })
+  it('top set + back-off laisse l’échauffement en place', () => {
+    const rows = rowActions.topAndBackoff([prepRow('warmup', 8, 50), row(), row()])
+    expect(rows.map((r) => r.kind)).toEqual(['warmup', 'top', 'backoff'])
+  })
+  it('les séries ajoutées après un échauffement sont des séries de travail', () => {
+    const rows = resizeRows([prepRow('warmup', 8, 50)], 3, row({ repMin: '10' }))
+    expect(rows.slice(1).map((r) => [r.kind, r.repMin, r.work])).toEqual([['normal', '10', ''], ['normal', '10', '']])
+  })
+  it('sépare la préparation des séries de travail', () => {
+    const { prep, work } = splitPrep([{ kind: 'warmup' as const }, { kind: 'ramp' as const }, { kind: 'normal' as const }, { kind: 'warmup' as const }])
+    expect(prep).toHaveLength(2)
+    expect(work).toHaveLength(2)
   })
 })

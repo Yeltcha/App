@@ -88,7 +88,7 @@ export default function SessionDetailPage() {
               {group.map((s) => (
                 <li key={s.id}>
                   {s.set_kind !== 'normal' && (
-                    <span className="set-kind">{SET_KIND_LABELS[s.set_kind]}{s.set_kind === 'backoff' && s.backoff_pct !== null ? ` −${formatNumber(Number(s.backoff_pct))} %` : ''}</span>
+                    <span className="set-kind">{SET_KIND_LABELS[s.set_kind]}{s.set_kind === 'backoff' && s.backoff_pct !== null ? ` −${formatNumber(Number(s.backoff_pct))} %` : ''}{s.work_pct != null ? ` ${formatNumber(Number(s.work_pct))} %` : ''}</span>
                   )}
                   {s.specialty === 'cardio'
                     ? <>{describeSessionCardio(s)}{metricsOf(sessionTarget(s)).length > 0 && <span className="set-rpe"> (objectif {describeCardio(sessionTarget(s))})</span>}</>

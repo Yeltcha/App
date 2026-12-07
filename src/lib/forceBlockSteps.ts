@@ -3,7 +3,7 @@
  */
 import { formatKg, formatNumber } from './numbers'
 import { formatRpe } from './rpe'
-import { planSummary, plannedSets, type PlannedSet } from './setPlan'
+import { isPrepKind, planSummary, plannedSets, type PlannedSet } from './setPlan'
 import type { WorkoutExercise } from './types'
 
 /** Une séance du bloc */
@@ -124,6 +124,7 @@ const sameSet = (a: PlannedSet, b: PlannedSet) =>
   a.kind === b.kind && a.rep_min === b.rep_min && (a.rep_max ?? null) === (b.rep_max ?? null)
   && (a.target_rpe ?? null) === (b.target_rpe ?? null) && (a.target_weight_kg ?? null) === (b.target_weight_kg ?? null)
   && (a.pct_1rm ?? null) === (b.pct_1rm ?? null) && (a.backoff_pct ?? null) === (b.backoff_pct ?? null)
+  && (a.work_pct ?? null) === (b.work_pct ?? null)
 
 /**
  * Résumé court d'une séance du bloc : les séries identiques qui se suivent sont
@@ -132,7 +133,7 @@ const sameSet = (a: PlannedSet, b: PlannedSet) =>
 export function forcePlanLines(plan: PlannedSet[]): string[] {
   const lines: { set: PlannedSet; count: number }[] = []
   for (const set of plan) {
-    if (set.kind === 'warmup') continue
+    if (isPrepKind(set.kind)) continue
     const last = lines.at(-1)
     if (last && sameSet(last.set, set)) last.count++
     else lines.push({ set, count: 1 })

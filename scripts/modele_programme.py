@@ -19,16 +19,16 @@ OUT = ROOT / "public" / "modele-programme-praug.xlsx"
 
 FIXED = [
     ("Séance", 16), ("Exercice", 32), ("Spécialité", 13), ("Bloc Force", 20), ("Superset", 9), ("Type de série", 14), ("Séries", 8),
-    ("Reps", 8), ("Charge (kg)", 11), ("% 1RM", 8), ("RPE", 6), ("Back-off (%)", 12), ("Tempo", 9),
+    ("Reps", 8), ("Charge (kg)", 11), ("% 1RM", 8), ("RPE", 6), ("Back-off (%)", 12), ("% travail", 10), ("Tempo", 9),
     ("Temps", 9), ("Distance (m)", 11), ("Calories", 9), ("Watts", 8),
     ("Repos (s)", 9), ("Consignes", 40), ("Groupe musculaire", 18),
 ]
 FORCE = [
     ("Bloc", 22), ("Exercice", 28), ("Boucle", 8), ("Repos (s)", 9), ("N° séance", 10), ("Test 1RM", 9),
     ("Type de série", 14), ("Séries", 8), ("Reps", 8), ("Charge (kg)", 11), ("% 1RM", 8), ("RPE", 6),
-    ("Back-off (%)", 12), ("Tempo", 9), ("Consignes", 40),
+    ("Back-off (%)", 12), ("% travail", 10), ("Tempo", 9), ("Consignes", 40),
 ]
-TEXT_COLUMNS = {"N° séance", "Superset", "Reps", "Tempo", "Repos (s)", "Back-off (%)", "% 1RM", "Temps"}
+TEXT_COLUMNS = {"N° séance", "Superset", "Reps", "Tempo", "Repos (s)", "Back-off (%)", "% travail", "% 1RM", "Temps"}
 
 # Exercices fournis au départ (supabase/migrations/..._default_exercises.sql et ..._cardio.sql)
 MIGRATIONS = ROOT / "supabase" / "migrations"
@@ -38,12 +38,12 @@ EXERCISES = sorted(re.findall(r"^\s*\('([^']+)'", seed, re.M), key=str.casefold)
 MUSCLES = ["Pectoraux", "Dos", "Trapèzes", "Lombaires", "Épaules", "Biceps", "Triceps", "Avant-bras",
            "Quadriceps", "Ischio-jambiers", "Fessiers", "Adducteurs", "Abducteurs", "Mollets",
            "Abdominaux", "Obliques", "Cardio", "Corps entier"]
-SET_TYPES = ["Série", "Échauffement", "Top set", "Back-off"]
+SET_TYPES = ["Série", "Échauffement", "Montée en gamme", "Top set", "Back-off"]
 SPECIALTIES = ["Bodybuilding", "Force", "Cardio"]
 
 KEYS = {"bloc": "Bloc", "obj": "Objectif", "bf": "Bloc Force", "boucle": "Boucle", "test": "Test 1RM", "sem": "N° séance", "seance": "Séance", "ex": "Exercice", "spe": "Spécialité",
         "ss": "Superset", "type": "Type de série", "series": "Séries", "reps": "Reps", "kg": "Charge (kg)",
-        "pct": "% 1RM", "rpe": "RPE", "bo": "Back-off (%)", "tempo": "Tempo", "repos": "Repos (s)",
+        "pct": "% 1RM", "rpe": "RPE", "bo": "Back-off (%)", "wk": "% travail", "tempo": "Tempo", "repos": "Repos (s)",
         "note": "Consignes", "groupe": "Groupe musculaire",
         "temps": "Temps", "dist": "Distance (m)", "cal": "Calories", "w": "Watts"}
 
@@ -65,6 +65,7 @@ def b(**kw):
 FIXED_EXAMPLE = [
     f(seance="Haut", ex="Développé couché barre", bf="Développé couché RPE", note="Séries détaillées dans l’onglet Bloc Force"),
     f(ex="Rowing barre", type="Échauffement", series=1, reps="12", kg=40, repos="120", note="Dos plat, tirer vers le nombril"),
+    f(type="Montée en gamme", series=1, reps="6", wk="80"),
     f(series=3, reps="8-10", tempo="2-0-1-1"),
     f(ex="Développé épaules haltères", ss="A1", series=3, reps="10-12", repos="0"),
     f(ex="Élévations latérales", ss="A2", series=3, reps="12-15", repos="90"),
@@ -93,7 +94,8 @@ def squat_session(n, top_reps, pct):
 def bench_session(n, top_reps, rpe):
     first = dict(bloc="Développé couché RPE", ex="Développé couché barre", boucle="Non", repos="180") if n == 1 else {}
     return [
-        b(**first, sem=str(n), type="Échauffement", series=2, reps="5", pct="60"),
+        b(**first, sem=str(n), type="Échauffement", series=1, reps="8", wk="50"),
+        b(type="Montée en gamme", series=1, reps="3", wk="80"),
         b(type="Top set", series=1, reps=top_reps, rpe=rpe, tempo="3-1-X-0"),
         b(type="Back-off", series=3, reps="6", bo="12,5", tempo="3-1-X-0"),
     ]
@@ -121,13 +123,14 @@ HELP = [
     ("Spécialité", "Non", "Bodybuilding, Force ou Cardio. Vide : Cardio pour un exercice du groupe Cardio (rameur, SkiErg…), Bodybuilding sinon.", "Force"),
     ("Bloc Force", "Non", "Nom d’un bloc de l’onglet Bloc Force (liste déroulante). L’exercice suit alors le bloc : à chaque fois que l’athlète le fait, il passe à la séance suivante du bloc. Laisse Séries, Reps… vides : ils viennent du bloc. Un même bloc peut servir dans plusieurs séances.", "Squat 4 séances"),
     ("Superset", "Non", "Même lettre pour les exercices enchaînés qui se suivent.", "A1 / A2"),
-    ("Type de série", "Non", "Série (par défaut), Échauffement, Top set ou Back-off.", "Échauffement"),
+    ("Type de série", "Non", "Série (par défaut), Échauffement, Montée en gamme, Top set ou Back-off. Échauffement et montée en gamme se placent avant les séries de travail.", "Montée en gamme"),
     ("Séries", "Oui", "Nombre de séries de la ligne (20 au plus par exercice). En cardio : nombre d’intervalles (1 si vide).", "3"),
     ("Reps", "Oui (sauf cardio)", "Répétitions ou fourchette. Vide en cardio : les objectifs vont dans Temps, Distance, Calories, Watts.", "8, 8-10"),
     ("Charge (kg)", "Non", "Charge cible. Vide en bodybuilding : l’app préremplit la charge et les reps de la dernière fois.", "82,5"),
     ("% 1RM", "Non", "Charge en % du 1RM de l’athlète (calculée par l’app).", "75"),
     ("RPE", "Non", "De 6 à 10 par demi-points. Vide en bodybuilding : RPE 10.", "9"),
     ("Back-off (%)", "Non", "% retiré à la charge de la top set au-dessus. Suffit à faire de la ligne un back-off.", "10"),
+    ("% travail", "Non", "Échauffement ou montée en gamme : % de la charge de la série de travail qui suit (sa charge réelle en séance). Suffit à faire de la ligne un échauffement.", "60"),
     ("Tempo", "Non", "Descente, pause en bas, montée (X = explosif), pause en haut.", "3-1-X-0"),
     ("Temps", "Cardio", "Objectif de temps de chaque intervalle : 1:30, 30 s, 20 min. Colonne en texte brut (sinon le tableur en fait une heure).", "1:30, 30 s"),
     ("Distance (m)", "Cardio", "Distance de chaque intervalle, en mètres.", "500"),

@@ -72,7 +72,7 @@ export async function startSession({ athleteId, gymId, workout }: StartOptions):
     const sets: Partial<SessionSet>[] = planned.flatMap((p, index) => {
       const list = plannedSets(p)
       // Charges préremplies, modifiables : voir prefillWeight (dernière fois en bodybuilding, RPE en force),
-      // un back-off en % part de la charge de sa top set
+      // un back-off en % part de la charge de sa top set, un échauffement en % de celle de sa série de travail
       const previous = last.get(p.exercise_id)
       const weights = prefillWeights(p.specialty, list, previous, maxes.get(p.exercise_id))
       return list.map((planned, i) => ({
@@ -93,6 +93,8 @@ export async function startSession({ athleteId, gymId, workout }: StartOptions):
         set_kind: planned.kind,
         // Seulement s'il y en a un : la séance démarre même si la base n'a pas encore la colonne
         ...(p.specialty !== 'cardio' && planned.backoff_pct != null ? { backoff_pct: planned.backoff_pct } : {}),
+        // Échauffement ou montée en gamme en % : sa charge suivra celle de la série de travail
+        ...(p.specialty !== 'cardio' && planned.work_pct != null ? { work_pct: planned.work_pct } : {}),
         ...(p.specialty === 'cardio' ? sessionCardioColumns(cardioTarget(planned)) : {}),
         superset_group: slots[index]?.group ?? null,
         // Bloc Force : la séance du bloc faite (la progression avance à la fin de la séance)

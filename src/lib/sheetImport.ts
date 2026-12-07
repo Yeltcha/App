@@ -13,7 +13,7 @@
 import { BLOCK_GOALS, BLOCK_GOAL_LABELS } from './blocks'
 import { parseDecimal } from './numbers'
 import { RPE_VALUES } from './rpe'
-import { backoffReference, describeSet, isValidBackoffPct, isValidPct1rm, planSummary, SET_KIND_LABELS, type PlannedSet, type SetKind } from './setPlan'
+import { backoffReference, describeSet, isPrepKind, isValidBackoffPct, isValidPct1rm, isValidWorkPct, planSummary, SET_KIND_LABELS, workReference, type PlannedSet, type SetKind } from './setPlan'
 import { parseTempo } from './tempo'
 import { cardioMinutes, parseCardioFields } from './cardio'
 import { MUSCLE_LABELS, SPECIALTY_LABELS, type BlockGoal, type Exercise, type MuscleGroup, type Specialty } from './types'
@@ -21,25 +21,25 @@ import { MUSCLE_LABELS, SPECIALTY_LABELS, type BlockGoal, type Exercise, type Mu
 /** Colonnes du modèle, dans l'ordre */
 export const TEMPLATE_COLUMNS = [
   'Bloc', 'Objectif', 'Semaine', 'Séance', 'Exercice', 'Superset', 'Type de série', 'Séries', 'Reps',
-  'Charge (kg)', 'RPE', 'Back-off (%)', 'Tempo', 'Repos (s)', 'Consignes', 'Spécialité', 'Groupe musculaire',
+  'Charge (kg)', 'RPE', 'Back-off (%)', '% travail', 'Tempo', 'Repos (s)', 'Consignes', 'Spécialité', 'Groupe musculaire',
   'Temps', 'Distance (m)', 'Calories', 'Watts',
 ] as const
 
 /** Modèle à séances fixes : onglet « Séances fixes » */
 export const FIXED_COLUMNS = [
   'Séance', 'Exercice', 'Spécialité', 'Bloc Force', 'Superset', 'Type de série', 'Séries', 'Reps', 'Charge (kg)', '% 1RM', 'RPE',
-  'Back-off (%)', 'Tempo', 'Temps', 'Distance (m)', 'Calories', 'Watts', 'Repos (s)', 'Consignes', 'Groupe musculaire',
+  'Back-off (%)', '% travail', 'Tempo', 'Temps', 'Distance (m)', 'Calories', 'Watts', 'Repos (s)', 'Consignes', 'Groupe musculaire',
 ] as const
 
 /** Modèle à séances fixes : onglet « Bloc Force » (un bloc = un exercice et ses séances) */
 export const FORCE_COLUMNS = [
   'Bloc', 'Exercice', 'Boucle', 'Repos (s)', 'N° séance', 'Test 1RM', 'Type de série', 'Séries', 'Reps', 'Charge (kg)', '% 1RM', 'RPE',
-  'Back-off (%)', 'Tempo', 'Consignes',
+  'Back-off (%)', '% travail', 'Tempo', 'Consignes',
 ] as const
 
 type Column =
   | 'bloc' | 'objectif' | 'semaine' | 'seance' | 'exercice' | 'superset' | 'type' | 'series' | 'reps'
-  | 'charge' | 'pct1rm' | 'rpe' | 'backoff' | 'tempo' | 'repos' | 'consignes' | 'specialite' | 'groupe'
+  | 'charge' | 'pct1rm' | 'rpe' | 'backoff' | 'travail' | 'tempo' | 'repos' | 'consignes' | 'specialite' | 'groupe'
   | 'temps' | 'distance' | 'calories' | 'watts' | 'blocforce' | 'boucle' | 'test1rm'
 
 /** Écriture simplifiée pour comparer : minuscules, sans accents ni ponctuation */
@@ -63,6 +63,8 @@ const HEADER_ALIASES: Record<Column, string[]> = {
   pct1rm: ['1rm', 'du 1rm', 'pct 1rm', 'pourcentage 1rm', 'pourcentage du 1rm', 'intensite'],
   rpe: ['rpe', 'rpe cible'],
   backoff: ['back off', 'backoff', 'back off', 'reduction'],
+  // Échauffement et montée en gamme : % de la charge de travail
+  travail: ['travail', 'pct travail', 'charge de travail', 'de la charge de travail', 'pourcentage travail', 'pourcentage de la charge de travail'],
   tempo: ['tempo'],
   repos: ['repos', 'repos s', 'recup', 'recuperation'],
   consignes: ['consignes', 'consigne', 'notes', 'commentaire'],
@@ -236,6 +238,7 @@ export function parseLoad(input: string): number | undefined {
 const SET_KIND_ALIASES: Record<string, SetKind> = {
   serie: 'normal', normal: 'normal', normale: 'normal', travail: 'normal', 'serie de travail': 'normal',
   echauffement: 'warmup', echauf: 'warmup', warmup: 'warmup', 'warm up': 'warmup', w: 'warmup',
+  'montee en gamme': 'ramp', 'montee en charge': 'ramp', montee: 'ramp', ramp: 'ramp', 'ramp up': 'ramp', approche: 'ramp', 'serie d approche': 'ramp',
   'top set': 'top', top: 'top', topset: 'top',
   'back off': 'backoff', backoff: 'backoff', 'back off set': 'backoff',
 }
@@ -336,7 +339,7 @@ interface DraftWorkout {
 /** Objectifs cardio d'un intervalle */
 const CARDIO_COLUMNS: Column[] = ['temps', 'distance', 'calories', 'watts']
 
-const SET_COLUMNS: Column[] = ['series', 'reps', 'charge', 'pct1rm', 'rpe', 'backoff', 'type', 'tempo', ...CARDIO_COLUMNS]
+const SET_COLUMNS: Column[] = ['series', 'reps', 'charge', 'pct1rm', 'rpe', 'backoff', 'travail', 'type', 'tempo', ...CARDIO_COLUMNS]
 
 /**
  * Lit les colonnes de séries d'une ligne. `required` : séries et reps obligatoires
@@ -347,7 +350,7 @@ function readSetLine(row: Row, cardio: boolean, required: boolean, fail: (m: str
   let kind: SetKind = 'normal'
   if (typeCell) {
     const k = SET_KIND_ALIASES[normalize(typeCell)]
-    if (!k) fail(`Type de série « ${typeCell} » inconnu : ${['normal', 'warmup', 'top', 'backoff'].map((x) => SET_KIND_LABELS[x as SetKind]).join(', ')}.`)
+    if (!k) fail(`Type de série « ${typeCell} » inconnu : ${['normal', 'warmup', 'ramp', 'top', 'backoff'].map((x) => SET_KIND_LABELS[x as SetKind]).join(', ')}.`)
     else kind = k
   }
   const pctCell = row.get('backoff')
@@ -359,6 +362,17 @@ function readSetLine(row: Row, cardio: boolean, required: boolean, fail: (m: str
       pct = p
       if (!typeCell) kind = 'backoff'
       else if (kind !== 'backoff') fail('Le back-off en % ne s’applique qu’à une série de type « Back-off ».')
+    }
+  }
+  const workCell = row.get('travail')
+  let workPct: number | null = null
+  if (workCell && !cardio) {
+    const p = parseDecimal(workCell.trim().replace(/\s*%$/, ''))
+    if (!isValidWorkPct(p)) fail(`% travail « ${workCell} » invalide : un pourcentage de 5 à 100 (ex. 60).`)
+    else {
+      workPct = p
+      if (!typeCell) kind = 'warmup'
+      else if (!isPrepKind(kind)) fail('Le % de la charge de travail ne s’applique qu’à une série « Échauffement » ou « Montée en gamme ».')
     }
   }
 
@@ -391,7 +405,7 @@ function readSetLine(row: Row, cardio: boolean, required: boolean, fail: (m: str
   if (loadCell && !cardio) {
     const l = parseLoad(loadCell)
     if (l === undefined) fail(`Charge « ${loadCell} » invalide : un nombre en kg (ex. 82,5).`)
-    else if (pct === null) load = l
+    else if (pct === null && workPct === null) load = l
   }
 
   const intensityCell = row.get('pct1rm')
@@ -399,7 +413,7 @@ function readSetLine(row: Row, cardio: boolean, required: boolean, fail: (m: str
   if (intensityCell && !cardio) {
     const v = parsePct1rm(intensityCell)
     if (v === undefined) fail(`% du 1RM « ${intensityCell} » invalide : un pourcentage de 20 à 110 (ex. 85).`)
-    else if (pct === null && load === null) pct1rm = v
+    else if (pct === null && workPct === null && load === null) pct1rm = v
   }
 
   const rpeCell = row.get('rpe')
@@ -408,7 +422,7 @@ function readSetLine(row: Row, cardio: boolean, required: boolean, fail: (m: str
     const r = parseRpe(rpeCell)
     if (r === undefined) fail(`RPE « ${rpeCell} » invalide : de 6 à 10, par demi-points (7,5).`)
     else rpe = r
-  } else if (!cardio && defaultRpe !== null && kind !== 'warmup' && pct1rm === null) {
+  } else if (!cardio && defaultRpe !== null && !isPrepKind(kind) && pct1rm === null) {
     rpe = defaultRpe
   }
 
@@ -424,7 +438,7 @@ function readSetLine(row: Row, cardio: boolean, required: boolean, fail: (m: str
     row: row.number, kind, count,
     set: {
       rep_min: reps.min, rep_max: reps.max, target_rpe: rpe, target_weight_kg: load, tempo,
-      backoff_pct: kind === 'backoff' ? pct : null, pct_1rm: pct1rm,
+      backoff_pct: kind === 'backoff' ? pct : null, pct_1rm: pct1rm, work_pct: isPrepKind(kind) ? workPct : null,
     },
   }
 }
@@ -434,7 +448,7 @@ function readSetLine(row: Row, cardio: boolean, required: boolean, fail: (m: str
  * Les anciens modèles donnent des minutes dans la colonne Reps.
  */
 function readCardioLine(row: Row, kind: SetKind, count: number, fail: (m: string) => void): SetLine {
-  if (kind === 'top' || kind === 'backoff') fail(`Type de série « ${SET_KIND_LABELS[kind]} » : en cardio, seulement Série ou Échauffement.`)
+  if (kind === 'top' || kind === 'backoff' || kind === 'ramp') fail(`Type de série « ${SET_KIND_LABELS[kind]} » : en cardio, seulement Série ou Échauffement.`)
   let time = row.get('temps')
   const repsCell = row.get('reps')
   if (!time && repsCell && !CARDIO_COLUMNS.some((c) => row.get(c))) {
@@ -466,6 +480,10 @@ function expandSets(lines: SetLine[], label: string, errors: ImportIssue[], shee
   for (const s of lines) {
     if (s.kind === 'backoff' && s.set.backoff_pct != null && backoffReference(kinds, at) === null) {
       errors.push({ sheet, row: s.row, message: 'Un back-off en % doit venir après une top set (ou une série de travail) du même exercice, qui sert de référence.' })
+      ok = false
+    }
+    if (s.set.work_pct != null && workReference(kinds, at + s.count - 1) === null) {
+      errors.push({ sheet, row: s.row, message: 'Un échauffement ou une montée en gamme en % doit venir avant une série de travail du même exercice, dont il prend un pourcentage de la charge.' })
       ok = false
     }
     at += s.count
