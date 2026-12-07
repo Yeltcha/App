@@ -1595,34 +1595,72 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
 .test-1rm p { margin: 0; }
 .test-1rm .add-set { justify-self: start; }
 
-/* Séance : catalogue des machines de la salle */
-.session-catalog { display: grid; gap: 0.75rem; padding: 1.1rem 1rem 1rem; }
-.session-catalog h2 { font-size: var(--step-1); margin: 0; }
-.session-catalog .picker-list { max-block-size: none; }
-.catalog-groups { display: grid; gap: 1rem; }
-.catalog-brand { display: grid; gap: 0.4rem; }
-.catalog-brand-title {
+/* Séance : aucun exercice encore, bouton « Ajouter un exercice » */
+.session-empty { display: grid; gap: 0.6rem; justify-items: start; padding: 1.25rem 1.2rem; }
+.session-empty h2 { font-size: var(--step-1); margin: 0; }
+.session-empty p { margin: 0; }
+.session-empty button { margin-block-start: 0.35rem; }
+.session-empty button svg, .search-field svg { inline-size: 1.15rem; block-size: 1.15rem; flex: none; }
+
+/* Séance : recherche d'un exercice à ajouter */
+dialog:has(.exercise-search) { inline-size: min(36rem, calc(100dvw - 1.5rem)); }
+.exercise-search { display: grid; gap: 0.6rem; }
+.exercise-search .hint { margin: 0; }
+.search-field { position: relative; display: flex; align-items: center; }
+.search-field svg { position: absolute; inset-inline-start: 0.9rem; color: var(--texte-2); pointer-events: none; }
+.search-field input:not([type='checkbox']) { padding-inline-start: 2.6rem; border-radius: 999px; }
+.search-results {
+  display: grid;
+  gap: 0.9rem;
+  align-content: start;
+  max-block-size: min(60dvh, 34rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-inline: -0.35rem;
+  padding: 0.15rem 0.35rem 0.25rem;
+}
+.search-results > p { margin: 0; }
+.search-group { display: grid; gap: 0.35rem; }
+.search-group-title {
+  position: sticky;
+  top: -0.15rem;
+  z-index: 1;
   margin: 0;
+  padding-block: 0.3rem;
+  background: rgb(36 32 31 / 0.92);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--accent-clair);
 }
-.catalog-list { display: grid; gap: 0.5rem; }
-.catalog-item {
-  display: grid;
-  gap: 0.35rem;
-  padding: 0.6rem 0.7rem;
-  border: 1px solid var(--line);
-  border-radius: var(--r-ligne);
-  background: rgb(255 255 255 / 0.03);
+.search-list { display: grid; gap: 0.3rem; }
+.search-result {
+  inline-size: 100%;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.6rem 0.55rem 0.95rem;
+  border-radius: var(--r-champ);
+  text-align: start;
 }
-.catalog-name { font-weight: 600; }
-.catalog-exercises { display: grid; gap: 0.3rem; }
-.catalog-exercises button { inline-size: 100%; justify-content: space-between; border-radius: var(--r-champ); text-align: start; }
-.free-exercises summary { cursor: pointer; color: var(--texte-2); font-weight: 500; min-block-size: 2.75rem; display: flex; align-items: center; }
-.free-exercises > ul { margin-block-start: 0.35rem; }
+.search-result-text { display: grid; gap: 0.05rem; min-inline-size: 0; }
+.search-result-text strong { font-weight: 600; }
+.search-tag {
+  flex: none;
+  max-inline-size: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: var(--verre-haut);
+  color: var(--texte-2);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+.search-tag.is-machine { background: rgb(255 106 77 / 0.14); color: var(--accent-clair); }
 
 /* Séance : menu « Options » d'un exercice */
 .options-button { gap: 0.25rem; color: var(--texte-2); }
