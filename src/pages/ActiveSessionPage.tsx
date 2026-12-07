@@ -3,15 +3,15 @@ import { useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
-import { byId, useEquipment, useExerciseEquipment, useExercises, useGymExercises, useGyms } from '../lib/queries'
+import { byId, useEquipment, useExerciseEquipment, useExercises, useGymBrands, useGyms } from '../lib/queries'
 import { ACTIVE_SESSION_KEY, lastSessionSets, sessionSetsKey, useActiveSession, useSessionSets } from '../lib/sessions'
 import { bestSuccessfulBar, isTestStep, loadBlockSteps, nextAttemptWeight, readSteps, type ForceBlock } from '../lib/forceBlocks'
 import type { PreviousSet } from '../lib/lastSession'
-import { MUSCLE_LABELS, type Equipment, type Exercise, type OneRepMax, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
+import { MUSCLE_LABELS, MUSCLE_ZONES, type Equipment, type Exercise, type OneRepMax, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatDuration, formatShortDate, todayISO } from '../lib/dates'
 import { groupByExercise } from '../lib/sessionSets'
-import { gymCatalog, machineLabel, matchesExercise } from '../lib/machines'
+import { entryTag, machineLabel, searchKey, searchLibrary, sessionLibrary, type LibraryEntry } from '../lib/machines'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { StartSessionPicker } from '../components/StartSessionPicker'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
@@ -405,9 +405,14 @@ function SessionRunner({ session }: { session: Session }) {
 
       {sets.isPending && <Loading />}
       {groups.length === 0 && !sets.isPending && (
-        <section className="card session-catalog" aria-labelledby="catalog-title">
-          <h2 id="catalog-title">{gym ? `Machines de ${gym.name}` : 'Choisis un premier exercice'}</h2>
-          <SessionCatalog gymId={session.gym_id} onPick={addExercise} />
+        <section className="card session-empty" aria-labelledby="empty-title">
+          <h2 id="empty-title">Aucun exercice pour l’instant</h2>
+          <p className="hint">
+            {gym ? `Cherche parmi les exercices sans machine et ceux des marques de ${gym.name}.` : 'Cherche parmi les exercices sans machine.'}
+          </p>
+          <button type="button" className="primary" onClick={() => setPicking(true)}>
+            <Icon name="search" /> Ajouter un exercice
+          </button>
         </section>
       )}
       {groups.length > 0 && (
@@ -661,7 +666,7 @@ function SessionRunner({ session }: { session: Session }) {
       </Dialog>
 
       <Dialog open={picking} onClose={() => setPicking(false)} title="Ajouter un exercice">
-        <SessionCatalog gymId={session.gym_id} onPick={addExercise} autoFocus />
+        <ExerciseSearch gymId={session.gym_id} gymName={gym?.name ?? null} onPick={addExercise} />
       </Dialog>
 
       <Dialog open={finishing} onClose={() => setFinishing(false)} title="Terminer la séance">
@@ -922,89 +927,84 @@ function CardioRow({ set, metrics, exerciseName, onUpdate, onToggle, onRemove }:
 }
 
 /**
- * Catalogue de la séance : les machines de la salle (par marque, avec leurs exercices),
- * puis les exercices sans machine. Choisir un exercice sur une machine l'enregistre avec la machine.
+ * Recherche d'un exercice à ajouter à la séance : exercices sans machine, plus ceux
+ * des marques présentes dans la salle. Choisir un exercice sur machine l'enregistre avec la machine.
  */
-function SessionCatalog({ gymId, onPick, autoFocus = false }: {
+function ExerciseSearch({ gymId, gymName, onPick }: {
   gymId: string | null
+  gymName: string | null
   onPick: (exercise: Exercise, machine?: Equipment) => void
-  autoFocus?: boolean
 }) {
-  const available = useGymExercises(gymId)
   const exercises = useExercises()
   const equipment = useEquipment()
   const links = useExerciseEquipment()
+  const brands = useGymBrands()
   const [query, setQuery] = useState('')
-  const normalized = query.trim().toLocaleLowerCase('fr')
-  const catalog = gymCatalog(exercises.data ?? [], equipment.data ?? [], links.data ?? [], gymId, normalized)
-  const free = (available.data ?? []).filter((e) => !e.requires_equipment && matchesExercise(e, normalized))
-  const pending = available.isPending || (gymId !== null && (exercises.isPending || equipment.isPending || links.isPending))
-  const hasMachines = catalog.length > 0
-  const freeList = (
-    <ul className="plain-list picker-list" aria-label="Exercices sans machine">
-      {free.map((e) => (
-        <li key={e.id}>
-          <button type="button" onClick={() => onPick(e)}>
-            <strong>{e.name}</strong>
-            <span className="muted small">{MUSCLE_LABELS[e.muscle_group]}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+  const input = useRef<HTMLInputElement>(null)
+  // La fenêtre s'ouvre (showModal) après le rendu : on place le focus juste après
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => input.current?.focus())
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  const library = useMemo(
+    () => sessionLibrary(exercises.data ?? [], equipment.data ?? [], links.data ?? [], brands.data ?? [], gymId),
+    [exercises.data, equipment.data, links.data, brands.data, gymId],
+  )
+  const results = searchLibrary(library, query)
+  const searching = searchKey(query) !== ''
+  const pending = exercises.isPending || (gymId !== null && (equipment.isPending || links.isPending || brands.isPending))
+  const gymBrands = [...new Set(library.flatMap((e) => (e.brand ? [e.brand] : [])))].sort((a, b) => a.localeCompare(b, 'fr'))
+  const item = (entry: LibraryEntry) => (
+    <li key={entry.key}>
+      <button type="button" className="search-result" onClick={() => onPick(entry.exercise, entry.machine ?? undefined)}
+        aria-label={`${entry.exercise.name}, ${entry.machine ? entryTag(entry) : 'sans machine'}`}>
+        <span className="search-result-text">
+          <strong>{entry.exercise.name}</strong>
+          <span className="muted small">{MUSCLE_LABELS[entry.exercise.muscle_group]}</span>
+        </span>
+        <span className={entry.machine ? 'search-tag is-machine' : 'search-tag'}>{entryTag(entry)}</span>
+      </button>
+    </li>
   )
   return (
-    <div className="stack session-catalog-body">
+    <div className="exercise-search">
       <search>
-        <label htmlFor="ex-search">Rechercher un exercice, une machine ou un muscle</label>
-        <input id="ex-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-          autoComplete="off" autoCorrect="off" spellCheck={false} autoFocus={autoFocus} />
+        <label htmlFor="ex-search" className="visually-hidden">Rechercher un exercice</label>
+        <div className="search-field">
+          <Icon name="search" />
+          <input id="ex-search" ref={input} type="search" value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder="Exercice, muscle ou marque" autoComplete="off" autoCorrect="off" spellCheck={false} />
+        </div>
       </search>
-      {pending && <Loading />}
-      {!pending && gymId === null && (
-        <p className="hint">Aucune salle choisie : seuls les exercices sans machine sont proposés.</p>
-      )}
-      {!pending && gymId !== null && !hasMachines && !normalized && (
-        <p className="hint">Aucune machine n’est encore enregistrée dans cette salle : seuls les exercices sans machine sont proposés.</p>
-      )}
-      {hasMachines && (
-        <div className="catalog-groups" role="group" aria-label="Machines de la salle">
-          {catalog.map(({ brand, machines }) => (
-            <section key={brand} className="catalog-brand" aria-label={brand}>
-              <h3 className="catalog-brand-title">{brand}</h3>
-              <ul className="plain-list catalog-list">
-                {machines.map(({ machine, exercises }) => (
-                  <li key={machine.id} className="catalog-item">
-                    <span className="catalog-name">{machine.name}</span>
-                    {exercises.length === 0 ? (
-                      <span className="muted small">Aucun exercice associé</span>
-                    ) : (
-                      <ul className="plain-list catalog-exercises">
-                        {exercises.map((e) => (
-                          <li key={e.id}>
-                            <button type="button" onClick={() => onPick(e, machine)}
-                              aria-label={`${e.name}, sur ${machineLabel(machine)}`}>
-                              <strong>{e.name}</strong>
-                              <span className="muted small">{MUSCLE_LABELS[e.muscle_group]}</span>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
+      <p className="hint">
+        {gymId === null
+          ? 'Aucune salle choisie : seuls les exercices sans machine sont proposés.'
+          : gymBrands.length
+            ? `Exercices sans machine et sur machines ${gymBrands.join(', ')}${gymName ? ` (${gymName})` : ''}.`
+            : 'Aucune marque de machine dans cette salle : seuls les exercices sans machine sont proposés.'}
+      </p>
+      {pending ? <Loading /> : (
+        <div className="search-results" aria-live="polite">
+          {searching ? (
+            results.length ? (
+              <>
+                <p className="muted small">{results.length} résultat{results.length > 1 ? 's' : ''}</p>
+                <ul className="plain-list search-list" aria-label="Résultats">{results.map(item)}</ul>
+              </>
+            ) : <Empty>Aucun exercice ne correspond.</Empty>
+          ) : (
+            MUSCLE_ZONES.flatMap((z) => z.muscles).map((muscle) => {
+              const list = library.filter((e) => e.exercise.muscle_group === muscle)
+              return list.length === 0 ? null : (
+                <section key={muscle} className="search-group" aria-label={MUSCLE_LABELS[muscle]}>
+                  <h3 className="search-group-title">{MUSCLE_LABELS[muscle]}</h3>
+                  <ul className="plain-list search-list">{list.map(item)}</ul>
+                </section>
+              )
+            })
+          )}
         </div>
       )}
-      {free.length > 0 && (hasMachines ? (
-        // Les exercices sans machine passent après le catalogue, repliés tant qu'on ne cherche pas
-        <details className="free-exercises" key={normalized ? 'recherche' : 'repos'} open={normalized !== '' || undefined}>
-          <summary>Exercices sans machine ({free.length})</summary>
-          {freeList}
-        </details>
-      ) : freeList)}
-      {!pending && free.length === 0 && !hasMachines && <Empty>Aucun exercice ne correspond.</Empty>}
     </div>
   )
 }

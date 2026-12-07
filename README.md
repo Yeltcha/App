@@ -46,7 +46,7 @@ npm test            # tests unitaires (Vitest)
 npm run test:db     # règles de sécurité de la base (Supabase local démarré)
 npm run build && npm run test:e2e   # parcours complet coach puis athlète dans Chromium (réinitialise la base locale)
 npm run test:e2e:cardio             # programmation cardio, saisie en séance, historique
-npm run test:e2e:seance-libre       # séance libre : catalogue de la salle, disques, menu Options
+npm run test:e2e:seance-libre       # séance libre : recherche d’exercice (sans machine + marques de la salle), disques, menu Options
 npm run test:e2e:echauffement       # échauffement et montée en gamme : programme, séance, charges en %
 ```
 

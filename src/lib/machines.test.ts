@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exerciseChoices, groupByMuscle, gymCatalog, machinesFor, resolveMachine } from './machines'
+import { entryTag, exerciseChoices, groupByMuscle, machinesFor, resolveMachine, searchLibrary, sessionLibrary } from './machines'
 import { MUSCLE_LABELS, MUSCLE_ZONES, type Equipment, type Exercise } from './types'
 
 const eq = (id: string, gym_id: string, brand: string | null): Equipment =>
@@ -59,27 +59,57 @@ describe('exerciseChoices', () => {
   })
 })
 
-describe('gymCatalog', () => {
-  const ex = (id: string, name: string): Exercise =>
-    ({ id, name, muscle_group: 'pectoraux', secondary_muscles: [], requires_equipment: true, description: null })
-  const exercises = [ex('peck', 'Pec deck'), ex('viking', 'Développé militaire')]
-  const idle = { ...eq('presse-nord', 'nord', 'GYM80'), name: 'Presse' }
+describe('sessionLibrary', () => {
+  const ex = (id: string, name: string, requires_equipment = true, muscle_group: Exercise['muscle_group'] = 'pectoraux'): Exercise =>
+    ({ id, name, muscle_group, secondary_muscles: [], requires_equipment, description: null })
+  const exercises = [
+    ex('peck', 'Pec deck'), ex('viking', 'Développé militaire', true, 'epaules'),
+    ex('pompes', 'Pompes', false), ex('presse', 'Presse à cuisses', true, 'quadriceps'),
+  ]
+  const brands = [{ gym_id: 'centre', name: 'Technogym' }, { gym_id: 'centre', name: 'GYM80' }, { gym_id: 'nord', name: 'Hammer Strength' }]
+  const presseCentre = { ...eq('presse-centre', 'centre', null), name: 'Presse maison' }
+  const allLinks = [...links, { exercise_id: 'presse', equipment_id: 'presse-centre' }]
+  const all = [...equipment, presseCentre]
+  const summary = (gymId: string | null) =>
+    sessionLibrary(exercises, all, allLinks, brands, gymId).map((e) => `${e.exercise.id}/${entryTag(e)}/${e.machine?.id ?? '-'}`)
 
-  it('sans salle : aucun catalogue', () => {
-    expect(gymCatalog(exercises, equipment, links, null)).toEqual([])
+  it('sans salle : seulement les exercices sans machine', () => {
+    expect(summary(null)).toEqual(['pompes/Sans machine/-'])
   })
-  it('machines de la salle par marque, avec leurs exercices', () => {
-    const catalog = gymCatalog(exercises, [...equipment, idle], links, 'nord')
-    expect(catalog.map((g) => g.brand)).toEqual(['GYM80', 'Hammer Strength', 'technogym'])
-    expect(catalog[0].machines.map((m) => `${m.machine.id}:${m.exercises.map((e) => e.id).join(',')}`))
-      .toEqual(['presse-nord:', 'viking-nord:viking'])
-    expect(catalog.flatMap((g) => g.machines).some((m) => m.machine.gym_id !== 'nord')).toBe(false)
+  it('avec une salle : sans machine + exercices des marques de la salle, même enregistrés ailleurs', () => {
+    expect(summary('centre')).toEqual([
+      // Développé militaire : seulement sur une GYM80 de la salle Nord, mais GYM80 est une marque du Centre
+      'viking/GYM80/viking-nord',
+      // Une fois par marque, avec la machine de la salle d'abord ; Hammer Strength n'est pas au Centre
+      'peck/Technogym/peck-centre',
+      'pompes/Sans machine/-',
+      // Machine sans marque de la salle
+      'presse/Presse maison/presse-centre',
+    ])
   })
-  it('filtre par exercice, machine ou marque', () => {
-    expect(gymCatalog(exercises, [...equipment, idle], links, 'nord', 'militaire').flatMap((g) => g.machines.map((m) => m.machine.id)))
-      .toEqual(['viking-nord'])
-    expect(gymCatalog(exercises, [...equipment, idle], links, 'nord', 'hammer').flatMap((g) => g.machines.map((m) => m.machine.id)))
-      .toEqual(['peck-nord-hs'])
+  it('les marques des machines de la salle comptent aussi, écrites comme dans la salle', () => {
+    expect(summary('nord')).toEqual([
+      'viking/GYM80/viking-nord',
+      'peck/Hammer Strength/peck-nord-hs',
+      'peck/technogym/peck-nord',
+      'pompes/Sans machine/-',
+    ])
+  })
+  it('recherche sans accents, par nom, muscle, marque ou machine, plusieurs mots', () => {
+    const library = sessionLibrary(exercises, all, allLinks, brands, 'centre')
+    const ids = (q: string) => searchLibrary(library, q).map((e) => `${e.exercise.id}/${entryTag(e)}`)
+    expect(ids('developpe')).toEqual(['viking/GYM80'])
+    expect(ids('ÉPAULES')).toEqual(['viking/GYM80'])
+    expect(ids('technogym')).toEqual(['peck/Technogym'])
+    expect(ids('maison')).toEqual(['presse/Presse maison'])
+    expect(ids('pec techno')).toEqual(['peck/Technogym'])
+    expect(ids('sans machine')).toEqual(['pompes/Sans machine'])
+    expect(ids('zzz')).toEqual([])
+    expect(searchLibrary(library, '  ')).toBe(library)
+  })
+  it('les noms qui commencent par la recherche passent en premier', () => {
+    const library = sessionLibrary([ex('a', 'Curl pupitre', false), ex('b', 'Leg curl', false), ex('c', 'Hip thrust', false)], [], [], [], null)
+    expect(searchLibrary(library, 'curl').map((e) => e.exercise.name)).toEqual(['Curl pupitre', 'Leg curl'])
   })
 })
 
