@@ -11,7 +11,7 @@ import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { Icon } from '../components/Icon'
 import { formatLongDate, localDateOf, todayISO } from '../lib/dates'
 import { formatMonth, formatMonthName, monthOf, monthWeeks, shiftMonth } from '../lib/calendar'
-import { availableKinds, isSessionKind, SESSION_KIND_LABELS, sessionKinds, type SessionKind } from '../lib/sessionKinds'
+import { SESSION_KIND_LABELS, sessionKinds, sessionNames } from '../lib/sessionKinds'
 
 const WEEKDAYS = [
   { short: 'L', long: 'lundi' }, { short: 'M', long: 'mardi' }, { short: 'M', long: 'mercredi' },
@@ -23,7 +23,7 @@ const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
 /**
  * Historique en calendrier : un mois à la fois, les jours d'entraînement allumés.
  * On choisit un jour pour voir ses séances (sans jour choisi : toutes celles du mois),
- * et on filtre par type de séance. Mois, jour et type restent dans l'adresse (retour arrière).
+ * et on filtre sur le nom d'une séance. Mois, jour et séance restent dans l'adresse (retour arrière).
  */
 export default function HistoryPage() {
   const view = useViewedAthlete()
@@ -47,10 +47,10 @@ export default function HistoryPage() {
   })
 
   const all = useMemo(() => (summaries.data ?? []).map((s) => ({ ...s, day: localDateOf(s.started_at), kinds: sessionKinds(s) })), [summaries.data])
-  const kinds = useMemo(() => availableKinds(summaries.data ?? []), [summaries.data])
-  const typeParam = params.get('type')
-  const type: SessionKind | null = isSessionKind(typeParam) && kinds.includes(typeParam) ? typeParam : null
-  const filtered = type ? all.filter((s) => s.kinds.includes(type)) : all
+  const names = useMemo(() => sessionNames(summaries.data ?? []), [summaries.data])
+  const nameParam = params.get('seance')
+  const name = nameParam !== null && names.some((n) => n.name === nameParam) ? nameParam : null
+  const filtered = name !== null ? all.filter((s) => s.name === name) : all
   const byDay = new Map<string, typeof filtered>()
   for (const s of filtered) byDay.set(s.day, [...(byDay.get(s.day) ?? []), s])
 
@@ -74,8 +74,8 @@ export default function HistoryPage() {
     }
     setParams(next, { replace: true })
   }
-  // Changer de filtre repart du mois de la dernière séance de ce type
-  const chooseType = (value: SessionKind | null) => update({ type: value, mois: null, jour: null })
+  // Changer de filtre repart du mois de la dernière séance de ce nom
+  const chooseName = (value: string | null) => update({ seance: value, mois: null, jour: null })
   const goToMonth = (value: string) => update({ mois: value, jour: null })
   const chooseDay = (value: string) => update({ mois: monthOf(value), jour: value === selected ? null : value })
 
@@ -90,14 +90,16 @@ export default function HistoryPage() {
 
       {all.length > 0 && (
         <>
-          {kinds.length > 1 && (
-            <div className={`field history-filter${type ? ' active' : ''}`}>
-              <label htmlFor="history-type">Type de séance</label>
+          {names.length > 1 && (
+            <div className={`field history-filter${name !== null ? ' active' : ''}`}>
+              <label htmlFor="history-name">Séance</label>
               <div className="filter-select">
-                <select id="history-type" value={type ?? ''} onChange={(e) => chooseType(isSessionKind(e.target.value) ? e.target.value : null)}>
+                {/* La valeur d'une option est l'index du nom : un nom peut être vide ou contenir n'importe quel caractère */}
+                <select id="history-name" value={name === null ? '' : String(names.findIndex((n) => n.name === name))}
+                  onChange={(e) => chooseName(e.target.value === '' ? null : names[Number(e.target.value)]?.name ?? null)}>
                   <option value="">Toutes les séances ({all.length})</option>
-                  {kinds.map((k) => (
-                    <option key={k} value={k}>{SESSION_KIND_LABELS[k]} ({all.filter((s) => s.kinds.includes(k)).length})</option>
+                  {names.map((n, i) => (
+                    <option key={n.name} value={String(i)}>{n.name} ({n.count})</option>
                   ))}
                 </select>
                 <Icon name="chevron" />
@@ -115,7 +117,7 @@ export default function HistoryPage() {
                 <h2 id="month-title" aria-live="polite">{formatMonth(month)}</h2>
                 <p className="muted small">
                   {monthSessions.length === 0
-                    ? `Aucune séance${type ? ` « ${SESSION_KIND_LABELS[type]} »` : ''} ce mois-ci`
+                    ? `Aucune séance${name !== null ? ` « ${name} »` : ''} ce mois-ci`
                     : `${plural(monthSessions.length, 'séance')} en ${plural(new Set(monthSessions.map((s) => s.day)).size, 'jour')}`}
                 </p>
               </div>
@@ -168,7 +170,7 @@ export default function HistoryPage() {
             </div>
             {shown.length === 0 ? (
               <Empty>
-                {selected ? 'Aucune séance ce jour-là.' : `Aucune séance${type ? ` « ${SESSION_KIND_LABELS[type]} »` : ''} en ${formatMonthName(month)}.`}
+                {selected ? 'Aucune séance ce jour-là.' : `Aucune séance${name !== null ? ` « ${name} »` : ''} en ${formatMonthName(month)}.`}
                 {!selected && filtered[0] && monthOf(filtered[0].day) !== month && (
                   <> <button type="button" className="link" onClick={() => chooseDay(filtered[0].day)}>Voir la dernière, le {formatLongDate(filtered[0].day)}</button></>
                 )}
