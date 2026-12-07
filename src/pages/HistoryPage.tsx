@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { supabase, unwrap } from '../lib/supabase'
@@ -6,7 +6,7 @@ import { byId, useGyms } from '../lib/queries'
 import { useViewedAthlete } from '../lib/athletes'
 import { AthletePicker } from '../components/AthletePicker'
 import type { SessionSummary } from '../lib/types'
-import { SessionRow } from '../components/SessionRow'
+import { SessionFoldCard } from '../components/SessionRow'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { Icon } from '../components/Icon'
 import { formatLongDate, localDateOf, todayISO } from '../lib/dates'
@@ -30,6 +30,13 @@ export default function HistoryPage() {
   const { athleteId } = view
   const gyms = byId(useGyms().data)
   const [params, setParams] = useSearchParams()
+  // Cartes de séance dépliées (repliées par défaut : nom, date, durée et séries suffisent)
+  const [opened, setOpened] = useState<Set<string>>(() => new Set())
+  const toggleOpen = (id: string) => setOpened((prev) => {
+    const next = new Set(prev)
+    if (!next.delete(id)) next.add(id)
+    return next
+  })
 
   const summaries = useQuery({
     queryKey: ['summaries', athleteId, 'all'],
@@ -84,19 +91,18 @@ export default function HistoryPage() {
       {all.length > 0 && (
         <>
           {kinds.length > 1 && (
-            <fieldset className="segmented history-filter">
-              <legend>Type de séance</legend>
-              <label>
-                <input type="radio" name="history-type" checked={type === null} onChange={() => chooseType(null)} />
-                Toutes
-              </label>
-              {kinds.map((k) => (
-                <label key={k}>
-                  <input type="radio" name="history-type" value={k} checked={type === k} onChange={() => chooseType(k)} />
-                  {SESSION_KIND_LABELS[k]}
-                </label>
-              ))}
-            </fieldset>
+            <div className={`field history-filter${type ? ' active' : ''}`}>
+              <label htmlFor="history-type">Type de séance</label>
+              <div className="filter-select">
+                <select id="history-type" value={type ?? ''} onChange={(e) => chooseType(isSessionKind(e.target.value) ? e.target.value : null)}>
+                  <option value="">Toutes les séances ({all.length})</option>
+                  {kinds.map((k) => (
+                    <option key={k} value={k}>{SESSION_KIND_LABELS[k]} ({all.filter((s) => s.kinds.includes(k)).length})</option>
+                  ))}
+                </select>
+                <Icon name="chevron" />
+              </div>
+            </div>
           )}
 
           <section className="card history-calendar" aria-labelledby="month-title">
@@ -171,8 +177,9 @@ export default function HistoryPage() {
               <ul className="plain-list session-list" aria-labelledby="day-title">
                 {shown.map((s) => (
                   <li key={s.session_id}>
-                    <SessionRow summary={s} detailed kinds={s.kinds.map((k) => SESSION_KIND_LABELS[k])}
-                      gymName={s.gym_id ? gyms.get(s.gym_id)?.name : undefined} />
+                    <SessionFoldCard summary={s} kinds={s.kinds.map((k) => SESSION_KIND_LABELS[k])}
+                      gymName={s.gym_id ? gyms.get(s.gym_id)?.name : undefined}
+                      open={opened.has(s.session_id)} onToggle={() => toggleOpen(s.session_id)} />
                   </li>
                 ))}
               </ul>

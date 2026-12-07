@@ -938,7 +938,20 @@ dialog::backdrop {
 /* ==========================================================================
    Historique en calendrier
    ========================================================================== */
-.history-filter legend { padding-inline: 0; }
+.history-filter { align-self: flex-start; inline-size: min(100%, 22rem); }
+.filter-select { position: relative; }
+.filter-select select {
+  -webkit-appearance: none; appearance: none;
+  padding-inline: 1.15rem 2.8rem;
+  border-radius: 999px;
+  background: linear-gradient(180deg, var(--verre-haut), var(--verre));
+  box-shadow: var(--reflet);
+  font-weight: 500; cursor: pointer;
+}
+.filter-select select option { background: var(--encre-2); color: var(--texte); }
+.filter-select svg { position: absolute; inset-inline-end: 1rem; inset-block-start: 50%; translate: 0 -50%; inline-size: 18px; block-size: 18px; color: var(--texte-2); pointer-events: none; }
+.history-filter.active .filter-select select { border-color: rgb(255 106 77 / 0.6); background: rgb(255 106 77 / 0.14); }
+.history-filter.active .filter-select svg { color: var(--accent-clair); }
 .history-calendar { display: grid; gap: 0.75rem; padding-inline: 0.9rem; }
 .calendar-head { display: flex; align-items: center; gap: 0.5rem; }
 .calendar-title { flex: 1; text-align: center; display: grid; gap: 0.15rem; }
@@ -978,6 +991,32 @@ button.calendar-day[aria-pressed='true'] .calendar-marks span { background: var(
 .calendar-today { justify-self: center; }
 .history-day-head { flex-wrap: wrap; }
 .history-day-head h2::first-letter { text-transform: uppercase; }
+/* Séance de l'historique en carte dépliable */
+.session-fold { display: block; padding: 0; }
+.session-fold-head {
+  inline-size: 100%;
+  display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0.2rem 1rem;
+  padding: 0.85rem 1.1rem; border: 0; border-radius: var(--r-ligne);
+  background: none; box-shadow: none; color: var(--texte); text-align: start; font-weight: 400;
+}
+.session-fold-head:hover:not(:disabled) { background: rgb(255 255 255 / 0.03); }
+.session-fold-head:active:not(:disabled) { transform: none; }
+.session-fold-head:focus-visible { outline: 2px solid var(--accent-clair); outline-offset: -2px; }
+.session-fold-head .name { font-weight: 600; font-size: var(--step-1); }
+.session-fold-head .date { color: var(--texte-2); font-size: var(--step--1); }
+.session-fold-head .facts { grid-row: 1 / span 2; grid-column: 2; display: flex; align-items: center; gap: 1.1rem; text-align: end; }
+.session-fold-chevron {
+  display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; border-radius: 50%;
+  border: 1px solid var(--bord); color: var(--texte-2);
+}
+.session-fold-chevron svg { inline-size: 16px; block-size: 16px; transform: rotate(-90deg); transition: transform 0.2s ease; }
+.session-fold.open .session-fold-chevron { border-color: transparent; background: var(--degrade); color: var(--sur-accent); }
+.session-fold.open .session-fold-chevron svg { transform: none; }
+@media (prefers-reduced-motion: reduce) { .session-fold-chevron svg { transition: none; } }
+.session-fold-body { display: grid; justify-items: start; gap: 0.55rem; padding: 0 1.1rem 1rem; }
+.session-fold-body .extra { color: var(--texte-2); font-size: var(--step--1); display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.session-fold-body .extra:empty { display: none; }
+.session-fold-link { min-block-size: 2.5rem; padding-block: 0.35rem; }
 .session-kinds { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0.3rem; margin-block-start: 0.2rem; }
 .kind-tag { padding: 0.05rem 0.55rem; border-radius: 999px; border: 1px solid var(--bord); font-size: 0.75rem; color: var(--texte-2); }
 
