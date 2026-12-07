@@ -10,6 +10,8 @@ import { average, formatKg, formatNumber } from '../lib/numbers'
 import { formatDuration, localDateOf } from '../lib/dates'
 import { LineChartCard } from '../components/LineChartCard'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
+import { FoldAllButton, FoldSection } from '../components/FoldSection'
+import { useFoldSections } from '../lib/foldSections'
 
 type Metric = 'estimated_1rm_kg' | 'top_weight_kg' | 'volume_kg'
 const METRICS: { value: Metric; label: string }[] = [
@@ -27,6 +29,8 @@ export default function StatsPage() {
   const queryClient = useQueryClient()
   const [metric, setMetric] = useState<Metric>('estimated_1rm_kg')
   const [now] = useState(() => Date.now())
+  // Sections dépliables : les indicateurs ouverts au départ, le reste replié
+  const folds = useFoldSections('muscu:stats-sections', { indicateurs: true, favoris: false, progression: false })
 
   const data = useQuery({
     queryKey: ['stats', athleteId],
@@ -89,10 +93,17 @@ export default function StatsPage() {
     .map((p) => ({ date: localDateOf(p.started_at), value: Number(p[metric]) }))
   const goal = goals.find((g) => g.exercise_id === selectedId && !g.achieved_at)
   const featured = [...favorites].filter((id) => exerciseMap.has(id))
+  const shownSections = ['indicateurs', ...(featured.length > 0 ? ['favoris'] : []), 'progression']
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(params)
     next.set(key, value)
     setParams(next, { replace: true })
+  }
+  // Un exercice mis en avant ouvre sa courbe
+  const showProgress = (id: string) => {
+    setParam('exercice', id)
+    folds.setOpen('progression', true)
+    requestAnimationFrame(() => document.getElementById('progression-titre')?.scrollIntoView({ block: 'start' }))
   }
 
   return (
@@ -100,19 +111,21 @@ export default function StatsPage() {
       <h1>Statistiques</h1>
       {view.coachView && <AthletePicker athletes={view.athletes} value={athleteId} onChange={view.choose} />}
 
-      <section aria-labelledby="kpi-title">
-        <h2 id="kpi-title" className="visually-hidden">Indicateurs</h2>
+      <FoldAllButton allOpen={folds.allOpen(shownSections)} onClick={(open) => folds.setAll(open, shownSections)} />
+
+      <FoldSection id="indicateurs" title="Indicateurs" open={folds.isOpen('indicateurs')} onToggle={(o) => folds.setOpen('indicateurs', o)}
+        summary={`${last30.length} séance${last30.length > 1 ? 's' : ''} sur les 30 derniers jours`}>
         <dl className="kpis">
           <div className="kpi"><dt>Séances (30 j)</dt><dd>{last30.length}</dd></div>
           <div className="kpi"><dt>Durée moyenne</dt><dd>{avgDuration === null ? '–' : formatDuration(0, avgDuration * 1000)}</dd></div>
           <div className="kpi"><dt>Intensité moyenne</dt><dd>{avgRpe === null ? '–' : `RPE ${formatNumber(avgRpe)}`}</dd></div>
           <div className="kpi"><dt>Volume moyen</dt><dd>{avgVolume === null ? '–' : formatKg(avgVolume)}</dd></div>
         </dl>
-      </section>
+      </FoldSection>
 
       {featured.length > 0 && (
-        <section aria-labelledby="fav-title" className="stack">
-          <h2 id="fav-title">Exercices mis en avant</h2>
+        <FoldSection id="favoris" title="Exercices mis en avant" open={folds.isOpen('favoris')} onToggle={(o) => folds.setOpen('favoris', o)}
+          summary={featured.length === 1 ? exerciseMap.get(featured[0])!.name : `${featured.length} exercices`}>
           <ul className="plain-list featured">
             {featured.map((id) => {
               const best = bestFor(id)
@@ -120,7 +133,7 @@ export default function StatsPage() {
               const pct = g ? Math.min(100, Math.round((best / Number(g.target_1rm_kg)) * 100)) : null
               return (
                 <li key={id} className="card">
-                  <button type="button" className="link" onClick={() => setParam('exercice', id)}>
+                  <button type="button" className="link" onClick={() => showProgress(id)}>
                     <strong>{exerciseMap.get(id)!.name}</strong>
                   </button>
                   <p className="lead">{best > 0 ? formatKg(best) : '–'} <span className="muted small">1RM</span></p>
@@ -134,11 +147,11 @@ export default function StatsPage() {
               )
             })}
           </ul>
-        </section>
+        </FoldSection>
       )}
 
-      <section aria-labelledby="prog-title" className="card stack">
-        <h2 id="prog-title">Progression par exercice</h2>
+      <FoldSection id="progression" title="Progression par exercice" open={folds.isOpen('progression')} onToggle={(o) => folds.setOpen('progression', o)}
+        summary={selectedId && exerciseMap.get(selectedId) ? `${exerciseMap.get(selectedId)!.name}, 1RM ${bestFor(selectedId) > 0 ? formatKg(bestFor(selectedId)) : '–'}` : 'Aucune séance terminée'}>
         {trainedIds.length === 0 ? (
           <p className="muted">Termine une séance pour voir ta progression.</p>
         ) : (
@@ -173,7 +186,7 @@ export default function StatsPage() {
             />
           </>
         )}
-      </section>
+      </FoldSection>
     </div>
   )
 }

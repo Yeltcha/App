@@ -11,6 +11,8 @@ import { formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatLongDate, formatShortDateYear, todayISO } from '../lib/dates'
 import { LineChartCard } from '../components/LineChartCard'
 import { ErrorMessage, Loading } from '../components/Feedback'
+import { FoldAllButton, FoldSection } from '../components/FoldSection'
+import { useFoldSections } from '../lib/foldSections'
 
 export default function ProfilePage() {
   const { profile: me, refreshProfile } = useAuth()
@@ -26,6 +28,8 @@ export default function ProfilePage() {
   const [saved, setSaved] = useState('')
   // Formulaire d'ajout affiché sous « 1RM et objectifs »
   const [adding, setAdding] = useState<'max' | 'goal'>('max')
+  // Sections dépliables, repliées au départ : le résumé de chacune suffit pour lire la page
+  const folds = useFoldSections('muscu:profil-sections', { infos: false, poids: false, max: false })
 
   const data = useQuery({
     queryKey: ['athlete-profile', athleteId],
@@ -87,6 +91,10 @@ export default function ProfilePage() {
     })
     .sort((a, b) => (exerciseMap.get(a.exerciseId)?.name ?? '').localeCompare(exerciseMap.get(b.exerciseId)?.name ?? '', 'fr'))
   const isMe = profile.id === me?.id
+  const lastWeight = weights.at(-1)
+  const openGoals = goals.filter((g) => !g.achieved_at).length
+  const maxSummary = lifts.length === 0 ? 'Aucun 1RM ni objectif'
+    : `${lifts.length} mouvement${lifts.length > 1 ? 's' : ''} suivi${lifts.length > 1 ? 's' : ''}${openGoals ? `, ${openGoals} objectif${openGoals > 1 ? 's' : ''} en cours` : ''}`
 
   function onProfile(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -157,35 +165,39 @@ export default function ProfilePage() {
       <ErrorMessage error={error} />
       <p role="status" className="success">{saved}</p>
 
-      <form onSubmit={onProfile} className="card stack" aria-labelledby="info-title">
-        <h2 id="info-title">Informations</h2>
-        <p className="muted small">Profils : {profileSummary(profile)}</p>
-        {profile.is_athlete && (
-          <p className="coach-line">
-            {coachName
-              ? <>{isMe ? 'Ton coach' : 'Coach'} : <strong>{coachName}</strong></>
-              : isMe && profile.is_autonomous ? 'Pas de coach : tu gères ta propre programmation.' : 'Pas de coach attribué.'}
-          </p>
-        )}
-        <div className="field">
-          <label htmlFor="full_name">Nom</label>
-          <input id="full_name" name="full_name" defaultValue={profile.full_name} autoComplete="name" required />
-        </div>
-        <div className="grid-2">
-          <div className="field">
-            <label htmlFor="birth_date">Date de naissance</label>
-            <input id="birth_date" name="birth_date" type="date" defaultValue={profile.birth_date ?? ''} max={today} />
-          </div>
-          <div className="field">
-            <label htmlFor="height">Taille (cm)</label>
-            <input id="height" name="height" type="text" inputMode="decimal" defaultValue={profile.height_cm ?? ''} />
-          </div>
-        </div>
-        <button type="submit" className="primary">Enregistrer</button>
-      </form>
+      <FoldAllButton allOpen={folds.allOpen()} onClick={(open) => folds.setAll(open)} />
 
-      <section className="card stack" aria-labelledby="weight-title">
-        <h2 id="weight-title">Évolution du poids</h2>
+      <FoldSection id="infos" title="Informations" open={folds.isOpen('infos')} onToggle={(o) => folds.setOpen('infos', o)}
+        summary={coachName ? `Coach : ${coachName}` : `Profils : ${profileSummary(profile)}`}>
+        <form onSubmit={onProfile} className="stack" aria-label="Informations">
+          <p className="muted small">Profils : {profileSummary(profile)}</p>
+          {profile.is_athlete && (
+            <p className="coach-line">
+              {coachName
+                ? <>{isMe ? 'Ton coach' : 'Coach'} : <strong>{coachName}</strong></>
+                : isMe && profile.is_autonomous ? 'Pas de coach : tu gères ta propre programmation.' : 'Pas de coach attribué.'}
+            </p>
+          )}
+          <div className="field">
+            <label htmlFor="full_name">Nom</label>
+            <input id="full_name" name="full_name" defaultValue={profile.full_name} autoComplete="name" required />
+          </div>
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor="birth_date">Date de naissance</label>
+              <input id="birth_date" name="birth_date" type="date" defaultValue={profile.birth_date ?? ''} max={today} />
+            </div>
+            <div className="field">
+              <label htmlFor="height">Taille (cm)</label>
+              <input id="height" name="height" type="text" inputMode="decimal" defaultValue={profile.height_cm ?? ''} />
+            </div>
+          </div>
+          <button type="submit" className="primary">Enregistrer</button>
+        </form>
+      </FoldSection>
+
+      <FoldSection id="poids" title="Évolution du poids" open={folds.isOpen('poids')} onToggle={(o) => folds.setOpen('poids', o)}
+        summary={lastWeight ? `Dernière pesée : ${formatKg(Number(lastWeight.weight_kg))}, le ${formatShortDateYear(lastWeight.measured_on)}` : 'Aucune pesée pour l’instant'}>
         <LineChartCard title="Poids de corps" unit="kg" points={weights.map((w) => ({ date: w.measured_on, value: Number(w.weight_kg) }))} />
         {isMe && <form onSubmit={onWeight} className="inline-form" aria-label="Ajouter une pesée">
           <div className="field">
@@ -198,10 +210,10 @@ export default function ProfilePage() {
           </div>
           <button type="submit">Ajouter</button>
         </form>}
-      </section>
+      </FoldSection>
 
-      <section className="card stack" aria-labelledby="max-title">
-        <h2 id="max-title">{isMe ? 'Mes 1RM et objectifs' : '1RM et objectifs'}</h2>
+      <FoldSection id="max" title={isMe ? 'Mes 1RM et objectifs' : '1RM et objectifs'} open={folds.isOpen('max')} onToggle={(o) => folds.setOpen('max', o)}
+        summary={maxSummary}>
         {lifts.length === 0 ? <p className="muted">Aucun 1RM ni objectif. Exemple : squat testé à 120 kg, objectif 150 kg.</p> : (
           <ul className="max-list">
             {lifts.map(({ exerciseId, latest, previous, best, goals: liftGoals }) => {
@@ -294,7 +306,7 @@ export default function ProfilePage() {
             <button type="submit">Ajouter</button>
           </form>
         )}
-      </section>
+      </FoldSection>
 
       {isMe && (
         <button type="button" onClick={() => supabase.auth.signOut()}>Se déconnecter</button>

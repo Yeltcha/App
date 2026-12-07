@@ -12,6 +12,9 @@ import type { Equipment } from './types'
 
 export const ACTIVE_SESSION_KEY = ['active-session'] as const
 
+/** Nom par défaut d'une séance libre */
+export const FREE_SESSION_NAME = 'Séance libre'
+
 export function useActiveSession(userId: string | undefined) {
   return useQuery({
     queryKey: [...ACTIVE_SESSION_KEY, userId],
@@ -47,10 +50,12 @@ interface StartOptions {
   athleteId: string
   gymId: string | null
   workout?: Workout | null
+  /** Nom choisi pour une séance libre (vide = « Séance libre ») */
+  name?: string
 }
 
 /** Démarre une séance (programmée ou libre) et prépare ses séries. */
-export async function startSession({ athleteId, gymId, workout }: StartOptions): Promise<Session> {
+export async function startSession({ athleteId, gymId, workout, name }: StartOptions): Promise<Session> {
   const session = unwrap(
     await supabase
       .from('sessions')
@@ -58,7 +63,7 @@ export async function startSession({ athleteId, gymId, workout }: StartOptions):
         athlete_id: athleteId,
         gym_id: gymId,
         workout_id: workout?.id ?? null,
-        name: workout?.name ?? 'Séance libre',
+        name: workout?.name ?? (name?.trim() || FREE_SESSION_NAME),
       })
       .select()
       .single(),

@@ -109,7 +109,8 @@ export function WorkoutBody({ workout, gyms, maxes, assigned, onChanged, onError
 }
 
 /** Renommer une séance du programme, sur place. */
-export function WorkoutNameForm({ workout, onSave, onCancel }: { workout: Workout; onSave: (name: string) => void; onCancel: () => void }) {
+/** Renommer une séance (du programme, ou la séance en cours). */
+export function WorkoutNameForm({ workout, onSave, onCancel }: { workout: Pick<Workout, 'id' | 'name'>; onSave: (name: string) => void; onCancel: () => void }) {
   return (
     <form className="rename-form" onSubmit={(e) => {
       e.preventDefault()

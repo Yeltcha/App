@@ -281,6 +281,12 @@ export interface SessionSummary {
   duration_sec: number
   sets_done: number
   volume_kg: number
+  /** Type de séance (absent tant que la base n'a pas la migration « historique_types ») */
+  is_bonus?: boolean
+  /** Spécialités des séries faites ; une série sans spécialité compte comme du bodybuilding */
+  specialties?: Specialty[]
+  /** Un 1RM a été validé pendant la séance */
+  has_1rm_test?: boolean
 }
 
 export interface ExerciseProgress {

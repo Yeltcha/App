@@ -413,6 +413,10 @@ try {
 
   step('Profil : poids, 1RM et objectif')
   await athlete.getByRole('link', { name: 'Profil' }).click()
+  // Sections dépliables, repliées au départ
+  await athlete.getByRole('button', { name: /^Informations/ }).waitFor()
+  assert(await athlete.getByRole('button', { name: /^Informations/ }).getAttribute('aria-expanded') === 'false', 'profil : sections repliées au départ')
+  await athlete.getByRole('button', { name: 'Tout déplier' }).click()
   await athlete.getByText(`Ton coach : ${COACH.name}`).waitFor()
   assert(true, 'l’athlète voit qui est son coach')
   await athlete.getByLabel('Poids (kg)').fill('82,4')
@@ -441,10 +445,12 @@ try {
 
   step('Statistiques')
   await athlete.getByRole('link', { name: 'Stats' }).click()
+  await athlete.getByRole('button', { name: /^Progression par exercice/ }).click()
   await athlete.getByRole('button', { name: '☆ Mettre en avant' }).waitFor()
   await athlete.getByLabel('Exercice', { exact: true }).selectOption({ label: 'Squat barre' })
   await athlete.getByRole('button', { name: '☆ Mettre en avant' }).click()
-  await athlete.getByRole('heading', { name: 'Exercices mis en avant' }).waitFor()
+  await athlete.getByRole('heading', { name: /Exercices mis en avant/ }).waitFor()
+  await athlete.getByRole('button', { name: /^Exercices mis en avant/ }).click()
   await athlete.getByText('Objectif 150 kg : 80 %').waitFor()
   assert(true, 'progression vers l’objectif affichée')
   const kpi = await athlete.locator('.kpi dd').first().textContent()
@@ -459,7 +465,7 @@ try {
   step('Le coach voit les stats de l’athlète')
   await coach.goto(`${APP}/stats`)
   await coach.getByLabel('Athlète').selectOption({ label: ATHLETE.name })
-  await coach.getByRole('heading', { name: 'Exercices mis en avant' }).waitFor()
+  await coach.getByRole('heading', { name: /Exercices mis en avant/ }).waitFor()
   assert(true, 'le coach consulte la progression de l’athlète')
 
   step('Charge calculée au RPE à partir du 1RM')

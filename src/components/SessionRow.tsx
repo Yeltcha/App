@@ -7,10 +7,12 @@ interface Props {
   summary: SessionSummary
   gymName?: string
   detailed?: boolean
+  /** Types de la séance (Programme, Libre, Force…), en pastilles */
+  kinds?: string[]
 }
 
 /** Une séance terminée, en ligne : nom et date à gauche, durée et séries à droite. */
-export function SessionRow({ summary: s, gymName, detailed = false }: Props) {
+export function SessionRow({ summary: s, gymName, detailed = false, kinds }: Props) {
   const showExtra = detailed && (Number(s.volume_kg) > 0 || s.rpe || gymName)
   return (
     <Link to={`/historique/${s.session_id}`} className="session-row">
@@ -26,6 +28,11 @@ export function SessionRow({ summary: s, gymName, detailed = false }: Props) {
         </span>
       </span>
       <span className="date">{formatLongDate(localDateOf(s.started_at))}</span>
+      {kinds && kinds.length > 0 && (
+        <span className="session-kinds">
+          {kinds.map((k) => <span key={k} className="kind-tag">{k}</span>)}
+        </span>
+      )}
       {showExtra && (
         <span className="extra">
           {Number(s.volume_kg) > 0 && <span>{formatKg(Number(s.volume_kg))} soulevés</span>}
