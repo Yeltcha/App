@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { availableKinds, sessionKinds } from './sessionKinds'
+import { sessionKinds, sessionNames } from './sessionKinds'
 
 describe('types de séance', () => {
   it('séance libre de bodybuilding', () => {
@@ -15,10 +15,9 @@ describe('types de séance', () => {
   it('sans la migration, seule l’origine est connue', () => {
     expect(sessionKinds({ workout_id: 'w1' })).toEqual(['programme'])
   })
-  it('ne propose que les filtres présents, dans l’ordre', () => {
-    expect(availableKinds([
-      { workout_id: null, specialties: ['cardio'] },
-      { workout_id: 'w1', is_bonus: false, specialties: ['force'] },
-    ])).toEqual(['programme', 'libre', 'force', 'cardio'])
+  it('liste les noms des séances, sans doublon, par ordre alphabétique', () => {
+    expect(sessionNames([{ name: 'Séance libre' }, { name: 'Push Ascending' }, { name: 'Séance libre' }, { name: 'platz SQUAT' }])).toEqual([
+      { name: 'platz SQUAT', count: 1 }, { name: 'Push Ascending', count: 1 }, { name: 'Séance libre', count: 2 },
+    ])
   })
 })
