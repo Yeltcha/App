@@ -1013,7 +1013,12 @@ button.calendar-day[aria-pressed='true'] .calendar-marks span { background: var(
 .session-fold-head:focus-visible { outline: 2px solid var(--accent-clair); outline-offset: -2px; }
 .session-fold-head .name { font-weight: 600; font-size: var(--step-1); }
 .session-fold-head .date { color: var(--texte-2); font-size: var(--step--1); }
-.session-fold-head .facts { grid-row: 1 / span 2; grid-column: 2; display: flex; align-items: center; gap: 1.1rem; text-align: end; }
+.session-fold-head .facts { grid-row: 1 / span 2; grid-column: 2; display: flex; align-items: center; gap: 0.75rem; text-align: end; }
+.session-fold-head { padding-block: 0.75rem; }
+.session-fold-figures { display: grid; justify-items: end; gap: 0.1rem; line-height: 1.15; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.session-fold-sets { font-size: var(--step--1); color: var(--accent-clair); }
+.session-fold-sets b { font-size: var(--step-1); font-weight: 700; color: var(--accent-clair); }
+.session-fold-minutes { font-size: var(--step--1); color: var(--texte-2); }
 .session-fold-chevron {
   display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; border-radius: 50%;
   border: 1px solid var(--bord); color: var(--texte-2);

@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { daysBetween, ensureTemporal, formatClock, formatDuration } from './dates'
+import { daysBetween, ensureTemporal, formatClock, formatDuration, formatMinutes, formatNumericDate } from './dates'
 
 beforeAll(ensureTemporal)
 
@@ -15,5 +15,14 @@ describe('dates', () => {
   })
   it('compte les jours entre deux dates', () => {
     expect(daysBetween('2026-02-27', '2026-03-01')).toBe(2)
+  })
+  it('écrit la date en JJ/MM/AAAA', () => {
+    expect(formatNumericDate('2026-12-07')).toBe('07/12/2026')
+    expect(formatNumericDate('2027-01-31')).toBe('31/01/2027')
+  })
+  it('écrit la durée en minutes', () => {
+    expect(formatMinutes(0, 90 * 60_000)).toBe('90 min')
+    expect(formatMinutes(0, 109 * 60_000 + 20_000)).toBe('109 min')
+    expect(formatMinutes(0, 20_000)).toBe('< 1 min')
   })
 })
