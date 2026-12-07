@@ -53,7 +53,7 @@ rouge 25 kg `#E23A2E`, bleu 20 kg `#2F6BF0`, jaune 15 kg `#F4C21B`, vert 10 kg `
 
 ## Motifs
 
-1. **Le menu accroché au bord** : plaque noire avec deux coins de jonction creusés. Téléphone : sortie du bas de l'écran, icônes seules (le nom de chaque onglet reste lu par les lecteurs d'écran et s'affiche au survol), onglet Séance au centre en disque d'aube qui dépasse. Ordinateur (64rem et plus, coach comme athlète) : rail accroché au bord gauche, centré verticalement, avec une lueur violette derrière.
+1. **Le menu en bulle** : gélule noire qui flotte, détachée des bords par une marge. Téléphone : en bas de l'écran, icônes seules (le nom de chaque onglet reste lu par les lecteurs d'écran et s'affiche au survol), onglet Séance au centre en disque d'aube. Ordinateur (64rem et plus, coach comme athlète) : gélule verticale à 1rem du bord gauche, centrée verticalement, avec une lueur violette derrière.
 2. **Les anneaux** : chaque icône du menu est dans un anneau ; l'onglet actif a son anneau plein en dégradé, et l'anneau de l'onglet Séance suit les séries cochées de la séance en cours.
 3. **La carte aurore** (accueil) : la prochaine séance sur une carte sombre où une aurore se lève sous le bouton (aube ; nuit bleue et violette pour une séance en cours), avec une étincelle.
 4. **Les tuiles imbriquées** : crème pour le poids de corps, aube pour le volume, verre sombre pour la régularité.
@@ -76,3 +76,4 @@ rouge 25 kg `#E23A2E`, bleu 20 kg `#2F6BF0`, jaune 15 kg `#F4C21B`, vert 10 kg `
 - **Passe 8** : espace coach sur ordinateur (64rem et plus) avec menu latéral à libellés et programmation par blocs en pleine largeur : frise des blocs proportionnelle à leur durée, grille semaines × séances en cartes de verre, panneau de détail collant à droite.
 - **Passe 9** : « Aurore », d'après quatre inspirations fournies par Youri. Sora, fond encre éclairé d'aurores floues et de grain, menu en plaque noire accrochée au bord (bas sur téléphone, gauche sur ordinateur) avec icônes dans des anneaux et libellés, anneau de séance qui suit les séries, accueil en grand titre deux graisses, carte aurore, tuiles crème et aube, nouvelle icône.
 - **Passe 9 bis** : libellés retirés sous les icônes du menu, à la demande de Youri, pour un menu plus épuré ; menu et rail resserrés.
+- **Passe 9 ter** : à la demande de Youri, le menu devient une bulle flottante qui ne touche plus le bord (gélule en bas sur téléphone, gélule verticale à gauche sur ordinateur, marge tout autour) ; les jonctions creusées disparaissent.

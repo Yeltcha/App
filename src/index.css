@@ -79,7 +79,7 @@
   --r-champ: 14px;
 
   --target-size: 24px;
-  --tab-bar-height: 4.1rem;
+  --tab-bar-height: 4.4rem;
   --gutter: max(1rem, env(safe-area-inset-left, 0px));
 
   accent-color: var(--accent);
@@ -437,37 +437,27 @@ legend { font-weight: 500; padding-inline: 0.25rem; }
 .page.narrow { max-inline-size: 26rem; }
 
 /*
- * Menu : une plaque noire qui sort du bord de l'écran. Ses deux coins de jonction sont
- * creusés en arrondi (forme organique), chaque icône est dans un anneau de progression.
- * Téléphone : accrochée au bas de l'écran. Ordinateur : accrochée au bord gauche.
+ * Menu : une bulle noire qui flotte, détachée des bords de l'écran par une marge,
+ * chaque icône dans un anneau de progression.
+ * Téléphone : gélule en bas de l'écran. Ordinateur : gélule verticale à gauche.
  */
 .tab-bar {
-  --fillet: 22px;
   position: fixed;
   inset-inline: 0;
-  inset-block-end: 0;
+  inset-block-end: max(0.75rem, env(safe-area-inset-bottom, 0px));
   z-index: 10;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   align-items: center;
-  inline-size: min(calc(100% - 2 * var(--fillet) - 1rem), 23rem);
+  inline-size: min(calc(100% - 1.5rem), 23rem);
   margin-inline: auto;
   min-block-size: var(--tab-bar-height);
-  padding: 0.6rem 0.35rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
-  border-radius: 30px 30px 0 0;
+  padding: 0.45rem 0.4rem;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 999px;
   background: var(--nuit);
-  box-shadow: 0 -10px 40px rgb(0 0 0 / 0.35);
+  box-shadow: 0 14px 40px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.06);
 }
-.tab-bar::before, .tab-bar::after {
-  content: '';
-  position: absolute;
-  inset-block-end: 0;
-  inline-size: var(--fillet);
-  block-size: var(--fillet);
-  pointer-events: none;
-}
-.tab-bar::before { inset-inline-end: 100%; background: radial-gradient(circle at 0 0, transparent calc(var(--fillet) - 0.5px), var(--nuit) var(--fillet)); }
-.tab-bar::after { inset-inline-start: 100%; background: radial-gradient(circle at 100% 0, transparent calc(var(--fillet) - 0.5px), var(--nuit) var(--fillet)); }
 .nav-defs { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; }
 
 .nav-item {
@@ -492,7 +482,7 @@ legend { font-weight: 500; padding-inline: 0.25rem; }
 .nav-item[aria-current='page'] { color: var(--texte); }
 
 /* Onglet central « Séance » : un disque d'aube dans son anneau, qui suit les séries faites */
-.nav-item.tab-main .nav-ring { inline-size: 3.5rem; block-size: 3.5rem; margin-block-start: -1.1rem; }
+.nav-item.tab-main .nav-ring { inline-size: 3.4rem; block-size: 3.4rem; }
 .nav-item.tab-main .nav-ring::before {
   content: '';
   position: absolute;
@@ -852,7 +842,7 @@ dialog::backdrop {
 .rest-bar {
   position: fixed;
   inset-inline: 0.75rem;
-  inset-block-end: calc(var(--tab-bar-height) + 1.4rem + env(safe-area-inset-bottom, 0px));
+  inset-block-end: calc(var(--tab-bar-height) + 1.5rem + max(0.75rem, env(safe-area-inset-bottom, 0px)));
   z-index: 11;
   display: grid;
   grid-template-columns: 1fr auto auto auto;
@@ -1504,14 +1494,13 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
 .rename-form input { flex: 1 1 12rem; min-inline-size: 0; font-weight: 600; }
 
 /* ==========================================================================
-   Ordinateur : le menu devient un rail noir accroché au bord gauche
+   Ordinateur : le menu devient une gélule verticale qui flotte à gauche
    ========================================================================== */
 @media (min-width: 64rem) {
-  .shell { --sidebar: 5.25rem; }
+  .shell { --sidebar: 6.25rem; }
   .tab-bar {
-    --fillet: 26px;
     inset-block: 50% auto;
-    inset-inline: 0 auto;
+    inset-inline: 1rem auto;
     translate: 0 -50%;
     display: flex;
     flex-direction: column;
@@ -1520,13 +1509,10 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
     inline-size: 4.5rem;
     min-block-size: 0;
     margin: 0;
-    padding: 1.3rem 0.4rem;
-    border-radius: 0 30px 30px 0;
-    box-shadow: 10px 0 40px rgb(0 0 0 / 0.35);
+    padding: 0.85rem 0.4rem;
+    border-radius: 999px;
+    box-shadow: 0 14px 40px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.06);
   }
-  .tab-bar::before, .tab-bar::after { inset-inline: 0 auto; }
-  .tab-bar::before { inset-block: auto 100%; background: radial-gradient(circle at 100% 0, transparent calc(var(--fillet) - 0.5px), var(--nuit) var(--fillet)); }
-  .tab-bar::after { inset-block: 100% auto; background: radial-gradient(circle at 100% 100%, transparent calc(var(--fillet) - 0.5px), var(--nuit) var(--fillet)); }
   .nav-item.tab-main .nav-ring { margin-block-start: 0; }
   .page { padding-inline-start: calc(var(--sidebar) + 1rem); padding-block-end: 4rem; }
   .shell:not(.coach) .page { max-inline-size: calc(48rem + 2 * var(--sidebar)); padding-inline: calc(var(--sidebar) + 1rem); }
