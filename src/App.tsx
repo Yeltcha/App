@@ -91,7 +91,7 @@ function NavRail({ coach, label }: { coach: boolean; label: string }) {
       {nav.map((item) => {
         const main = item.to === '/seance'
         return (
-          <NavLink key={item.to} to={item.to} end={item.to === '/'} className={main ? 'nav-item tab-main' : 'nav-item'}>
+          <NavLink key={item.to} to={item.to} end={item.to === '/'} className={main ? 'nav-item tab-main' : 'nav-item'} title={item.label}>
             {({ isActive }) => {
               const ratio = main && sessionRatio !== null ? sessionRatio : isActive ? 1 : 0
               return (
@@ -106,7 +106,7 @@ function NavRail({ coach, label }: { coach: boolean; label: string }) {
                     </svg>
                     <Icon name={item.icon} />
                   </span>
-                  <span className="nav-label">{item.label}</span>
+                  <span className="visually-hidden">{item.label}</span>
                 </>
               )
             }}

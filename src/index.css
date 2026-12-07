@@ -79,7 +79,7 @@
   --r-champ: 14px;
 
   --target-size: 24px;
-  --tab-bar-height: 4.75rem;
+  --tab-bar-height: 4.1rem;
   --gutter: max(1rem, env(safe-area-inset-left, 0px));
 
   accent-color: var(--accent);
@@ -449,11 +449,11 @@ legend { font-weight: 500; padding-inline: 0.25rem; }
   z-index: 10;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  align-items: end;
-  inline-size: min(calc(100% - 2 * var(--fillet) - 1rem), 25rem);
+  align-items: center;
+  inline-size: min(calc(100% - 2 * var(--fillet) - 1rem), 23rem);
   margin-inline: auto;
   min-block-size: var(--tab-bar-height);
-  padding: 0.55rem 0.35rem calc(0.45rem + env(safe-area-inset-bottom, 0px));
+  padding: 0.6rem 0.35rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
   border-radius: 30px 30px 0 0;
   background: var(--nuit);
   box-shadow: 0 -10px 40px rgb(0 0 0 / 0.35);
@@ -474,7 +474,7 @@ legend { font-weight: 500; padding-inline: 0.25rem; }
   position: relative;
   display: grid;
   justify-items: center;
-  gap: 0.2rem;
+  align-content: center;
   min-block-size: 48px;
   padding-block: 0.1rem;
   color: var(--texte-2);
@@ -482,19 +482,17 @@ legend { font-weight: 500; padding-inline: 0.25rem; }
   border-radius: 18px;
   -webkit-tap-highlight-color: transparent;
 }
-.nav-ring { position: relative; display: grid; place-items: center; inline-size: 2.6rem; block-size: 2.6rem; }
+.nav-ring { position: relative; display: grid; place-items: center; inline-size: 2.85rem; block-size: 2.85rem; }
 .nav-ring svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; rotate: -90deg; overflow: visible; }
 .nav-ring circle { fill: none; stroke-width: 2.5; }
 .nav-ring-track { stroke: rgb(255 255 255 / 0.13); }
 .nav-ring-fill { stroke: url(#nav-aube); stroke-linecap: round; transition: stroke-dasharray 320ms ease-out; }
-.nav-ring svg[width='24'] { position: relative; rotate: none; inline-size: 20px; block-size: 20px; }
-.nav-label { font-size: 0.66rem; font-weight: 500; letter-spacing: 0.01em; line-height: 1.1; white-space: nowrap; }
+.nav-ring svg[width='24'] { position: relative; rotate: none; inline-size: 21px; block-size: 21px; }
 .nav-item:hover { color: var(--texte); }
 .nav-item[aria-current='page'] { color: var(--texte); }
-.nav-item[aria-current='page'] .nav-label { font-weight: 600; }
 
 /* Onglet central « Séance » : un disque d'aube dans son anneau, qui suit les séries faites */
-.nav-item.tab-main .nav-ring { inline-size: 3.35rem; block-size: 3.35rem; margin-block-start: -0.9rem; }
+.nav-item.tab-main .nav-ring { inline-size: 3.5rem; block-size: 3.5rem; margin-block-start: -1.1rem; }
 .nav-item.tab-main .nav-ring::before {
   content: '';
   position: absolute;
@@ -1509,7 +1507,7 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
    Ordinateur : le menu devient un rail noir accroché au bord gauche
    ========================================================================== */
 @media (min-width: 64rem) {
-  .shell { --sidebar: 6.25rem; }
+  .shell { --sidebar: 5.25rem; }
   .tab-bar {
     --fillet: 26px;
     inset-block: 50% auto;
@@ -1518,19 +1516,17 @@ p > .tempo-chip:first-child { margin-inline-start: 0; }
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 1rem;
-    inline-size: 5.5rem;
+    gap: 0.9rem;
+    inline-size: 4.5rem;
     min-block-size: 0;
     margin: 0;
-    padding: 1.4rem 0.4rem;
-    border-radius: 0 32px 32px 0;
+    padding: 1.3rem 0.4rem;
+    border-radius: 0 30px 30px 0;
     box-shadow: 10px 0 40px rgb(0 0 0 / 0.35);
   }
   .tab-bar::before, .tab-bar::after { inset-inline: 0 auto; }
   .tab-bar::before { inset-block: auto 100%; background: radial-gradient(circle at 100% 0, transparent calc(var(--fillet) - 0.5px), var(--nuit) var(--fillet)); }
   .tab-bar::after { inset-block: 100% auto; background: radial-gradient(circle at 100% 100%, transparent calc(var(--fillet) - 0.5px), var(--nuit) var(--fillet)); }
-  .nav-item { gap: 0.3rem; }
-  .nav-label { font-size: 0.7rem; }
   .nav-item.tab-main .nav-ring { margin-block-start: 0; }
   .page { padding-inline-start: calc(var(--sidebar) + 1rem); padding-block-end: 4rem; }
   .shell:not(.coach) .page { max-inline-size: calc(48rem + 2 * var(--sidebar)); padding-inline: calc(var(--sidebar) + 1rem); }
