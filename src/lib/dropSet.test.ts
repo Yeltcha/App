@@ -18,10 +18,17 @@ describe('dropWeight', () => {
 describe('setLabels', () => {
   it('numérote les séries et rattache les drops à leur série', () => {
     const labels = setLabels([set('a', 1), set('b', 2), set('c', 3, { set_kind: 'drop' }), set('d', 4, { set_kind: 'drop' }), set('e', 5)])
-    expect(labels.get('b')).toEqual({ number: 2, drop: null })
-    expect(labels.get('c')).toEqual({ number: 2, drop: 1 })
-    expect(labels.get('d')).toEqual({ number: 2, drop: 2 })
-    expect(labels.get('e')).toEqual({ number: 3, drop: null })
+    expect(labels.get('b')).toEqual({ number: 2, drop: null, prep: false, seq: 2 })
+    expect(labels.get('c')).toEqual({ number: 2, drop: 1, prep: false, seq: 2 })
+    expect(labels.get('d')).toEqual({ number: 2, drop: 2, prep: false, seq: 2 })
+    expect(labels.get('e')).toEqual({ number: 3, drop: null, prep: false, seq: 3 })
+  })
+  it('numérote à part l’échauffement et la montée en gamme', () => {
+    const labels = setLabels([set('w', 1, { set_kind: 'warmup' }), set('r', 2, { set_kind: 'ramp' }), set('a', 3), set('b', 4)])
+    expect(labels.get('w')).toEqual({ number: 1, drop: null, prep: true, seq: 1 })
+    expect(labels.get('r')).toEqual({ number: 2, drop: null, prep: true, seq: 2 })
+    expect(labels.get('a')).toEqual({ number: 1, drop: null, prep: false, seq: 3 })
+    expect(labels.get('b')).toEqual({ number: 2, drop: null, prep: false, seq: 4 })
   })
 })
 

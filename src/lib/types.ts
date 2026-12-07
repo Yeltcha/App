@@ -240,6 +240,8 @@ export interface SessionSet {
   set_kind: SetKind
   /** Back-off : % de charge retiré par rapport à la série de référence (top set) ; null = charge libre */
   backoff_pct: number | null
+  /** Échauffement ou montée en gamme : % de la charge de la série de travail qui suit ; null = charge libre */
+  work_pct?: number | null
   /** Superset : même numéro pour les exercices enchaînés ; null = exercice seul */
   superset_group: number | null
   /** Cardio : objectifs de l'intervalle (null hors cardio ou sans objectif) */

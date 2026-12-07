@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backoffReference, backoffUpdates, backoffWeight, describeSet, plannedSetLoad, plannedSetLoads, plannedSets, rampRpe, type PlannedSet } from './setPlan'
+import { backoffReference, backoffUpdates, backoffWeight, describeSet, followingLoadUpdates, planSummary, plannedSetLoad, plannedSetLoads, plannedSets, rampRpe, workPctWeight, workReference, type PlannedSet } from './setPlan'
 
 const base = { target_sets: 3, rep_min: 5, rep_max: null, target_rpe: 8, target_weight_kg: null, set_plan: null }
 const max = { kg: 140, source: 'test' as const, date: '2026-11-01' }
@@ -8,7 +8,7 @@ describe('plannedSets', () => {
   it('sans plan, répète la même série', () => {
     const sets = plannedSets(base)
     expect(sets).toHaveLength(3)
-    expect(sets[2]).toEqual({ kind: 'normal', rep_min: 5, rep_max: null, target_rpe: 8, target_weight_kg: null, tempo: null, backoff_pct: null, pct_1rm: null })
+    expect(sets[2]).toEqual({ kind: 'normal', rep_min: 5, rep_max: null, target_rpe: 8, target_weight_kg: null, tempo: null, backoff_pct: null, pct_1rm: null, work_pct: null })
   })
   it('avec un plan, reprend chaque série', () => {
     const sets = plannedSets({ ...base, set_plan: [
@@ -107,5 +107,53 @@ describe('back-off en % de la top set', () => {
     ]
     expect(backoffUpdates(group, 'a', 150)).toEqual([{ id: 'c', weight_kg: 135 }])
     expect(backoffUpdates(group, 'c', 150)).toEqual([])
+  })
+})
+
+describe('échauffement et montée en gamme en % de la charge de travail', () => {
+  const set = (kind: PlannedSet['kind'], extra: Partial<PlannedSet> = {}): PlannedSet =>
+    ({ kind, rep_min: 5, rep_max: null, target_rpe: null, target_weight_kg: null, ...extra })
+
+  it('la référence est la première série de travail qui suit', () => {
+    expect(workReference(['warmup', 'ramp', 'top', 'backoff'], 0)).toBe(2)
+    expect(workReference(['warmup', 'ramp', 'normal'], 1)).toBe(2)
+    expect(workReference(['normal', 'ramp'], 1)).toBeNull()
+  })
+  it('arrondit à 2,5 kg, 0,5 kg pour les petites charges', () => {
+    expect(workPctWeight(100, 50)).toBe(50)
+    expect(workPctWeight(142.5, 70)).toBe(100)
+    expect(workPctWeight(12, 60)).toBe(7)
+  })
+  it('calcule la charge depuis la série de travail, qu’elle soit fixée, en % du 1RM ou au RPE', () => {
+    const plan = [set('warmup', { work_pct: 50 }), set('ramp', { work_pct: 80 }), set('normal', { target_weight_kg: 100 })]
+    expect(plannedSetLoads(plan, 'bodybuilding', undefined)).toEqual([50, 80, 100])
+    const force = [set('ramp', { work_pct: 70 }), set('top', { pct_1rm: 80 }), set('backoff', { backoff_pct: 10 })]
+    // 80 % de 140 = 112 → 112,5 ; 70 % de 112,5 = 78,75 → 80 ; back-off 112,5 − 10 % = 101,25 → 102,5
+    expect(plannedSetLoads(force, 'force', max)).toEqual([80, 112.5, 102.5])
+    // Sans charge de travail connue : pas de calcul
+    expect(plannedSetLoads([set('warmup', { work_pct: 50 }), set('normal')], 'bodybuilding', undefined)).toEqual([null, null])
+  })
+  it('les séries de préparation ne servent pas de résumé ni de référence de back-off', () => {
+    const plan = [set('warmup', { target_weight_kg: 20 }), set('ramp', { rep_min: 3, target_weight_kg: 60 }), set('normal', { rep_min: 8, target_weight_kg: 80 })]
+    expect(planSummary(plan)).toMatchObject({ target_sets: 3, rep_min: 8, target_weight_kg: 80 })
+    expect(backoffReference(['ramp', 'backoff'], 1)).toBeNull()
+  })
+  it('décrit la série', () => {
+    expect(describeSet(set('ramp', { rep_min: 3, work_pct: 85 }), 'force', 85)).toMatch(/^3 à 85 % de la charge de travail, ≈ 85\s?kg$/u)
+  })
+  it('garde le % à la lecture du plan, seulement pour la préparation', () => {
+    const sets = plannedSets({ ...base, set_plan: [set('warmup', { work_pct: 50 }), set('normal', { work_pct: 40 })] })
+    expect(sets.map((s) => s.work_pct)).toEqual([50, null])
+  })
+  it('en séance, la charge de la série de travail entraîne l’échauffement pas encore fait et le back-off', () => {
+    const group = [
+      { id: 'w', set_kind: 'warmup' as const, backoff_pct: null, work_pct: 50, done: true },
+      { id: 'r', set_kind: 'ramp' as const, backoff_pct: null, work_pct: '80', done: false },
+      { id: 'r2', set_kind: 'ramp' as const, backoff_pct: null, work_pct: null, done: false },
+      { id: 't', set_kind: 'top' as const, backoff_pct: null, work_pct: null, done: false },
+      { id: 'b', set_kind: 'backoff' as const, backoff_pct: 10, work_pct: null, done: false },
+    ]
+    expect(followingLoadUpdates(group, 't', 120)).toEqual([{ id: 'r', weight_kg: 95 }, { id: 'b', weight_kg: 107.5 }])
+    expect(followingLoadUpdates(group, 'r', 100)).toEqual([])
   })
 })

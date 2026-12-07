@@ -1,4 +1,5 @@
 import { roundLoad } from './rpe'
+import { isPrepKind } from './setPlan'
 
 interface DropSetSource {
   id: string
@@ -18,19 +19,41 @@ export function dropWeight(weightKg: number): number {
   return Math.max(0, roundLoad(weightKg * DROP_RATIO, step))
 }
 
-/** Numéro affiché de chaque série : les séries « normales » sont numérotées, les drops suivent leur série. */
-export function setLabels<T extends { id: string; set_kind: string }>(group: T[]): Map<string, { number: number; drop: number | null }> {
-  const labels = new Map<string, { number: number; drop: number | null }>()
+/** Repère affiché d'une série */
+export interface SetLabel {
+  /** Numéro de la série de travail, ou de l'échauffement / montée en gamme parmi ceux de l'exercice */
+  number: number
+  /** Drop set : son rang dans la chaîne de sa série ; null sinon */
+  drop: number | null
+  /** Échauffement ou montée en gamme */
+  prep: boolean
+  /** Rang parmi toutes les séries hors drops (pour retrouver la même série la dernière fois) */
+  seq: number
+}
+
+/**
+ * Numéro affiché de chaque série : les séries de travail sont numérotées à partir de 1,
+ * les échauffements et montées en gamme à part, les drops suivent leur série.
+ */
+export function setLabels<T extends { id: string; set_kind: string }>(group: T[]): Map<string, SetLabel> {
+  const labels = new Map<string, SetLabel>()
   let number = 0
+  let prep = 0
+  let seq = 0
   let drop = 0
   for (const s of group) {
     if (s.set_kind === 'drop' && number > 0) {
       drop += 1
-      labels.set(s.id, { number, drop })
+      labels.set(s.id, { number, drop, prep: false, seq })
+    } else if (isPrepKind(s.set_kind)) {
+      prep += 1
+      seq += 1
+      labels.set(s.id, { number: prep, drop: null, prep: true, seq })
     } else {
       number += 1
+      seq += 1
       drop = 0
-      labels.set(s.id, { number, drop: null })
+      labels.set(s.id, { number, drop: null, prep: false, seq })
     }
   }
   return labels
