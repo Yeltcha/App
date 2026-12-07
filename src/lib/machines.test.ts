@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { entryTag, exerciseChoices, groupByMuscle, machinesFor, resolveMachine, searchLibrary, sessionLibrary } from './machines'
+import {
+  entryTag, exerciseChoices, exerciseMuscles, groupByMuscle, machinesFor, matchesExercise, musclesLabel, resolveMachine, searchLibrary, sessionLibrary,
+} from './machines'
 import { MUSCLE_LABELS, MUSCLE_ZONES, type Equipment, type Exercise } from './types'
 
 const eq = (id: string, gym_id: string, brand: string | null): Equipment =>
@@ -111,6 +113,15 @@ describe('sessionLibrary', () => {
     const library = sessionLibrary([ex('a', 'Curl pupitre', false), ex('b', 'Leg curl', false), ex('c', 'Hip thrust', false)], [], [], [], null)
     expect(searchLibrary(library, 'curl').map((e) => e.exercise.name)).toEqual(['Curl pupitre', 'Leg curl'])
   })
+  it('trouve aussi par muscle secondaire, après les exercices dont c’est le muscle principal', () => {
+    const library = sessionLibrary([
+      { ...ex('a', 'Développé couché', false), secondary_muscles: ['triceps', 'epaules'] },
+      ex('b', 'Extension poulie', false, 'triceps'),
+      ex('c', 'Écarté', false),
+    ], [], [], [], null)
+    expect(searchLibrary(library, 'triceps').map((e) => e.exercise.id)).toEqual(['b', 'a'])
+    expect(searchLibrary(library, 'pectoraux').map((e) => e.exercise.id).sort()).toEqual(['a', 'c'])
+  })
 })
 
 describe('MUSCLE_ZONES', () => {
@@ -132,5 +143,32 @@ describe('groupByMuscle', () => {
     ])
     expect(groups.map((g) => g.muscle)).toEqual(['pectoraux', 'quadriceps', 'abdominaux'])
     expect(groups[0].exercises.map((e) => e.name)).toEqual(['Butterfly', 'Développé couché', 'Écarté'])
+  })
+  it('avec les muscles secondaires, range aussi l’exercice sous chacun d’eux', () => {
+    const groups = groupByMuscle([
+      { name: 'Développé couché', muscle_group: 'pectoraux' as const, secondary_muscles: ['triceps' as const, 'epaules' as const] },
+      { name: 'Dips', muscle_group: 'triceps' as const, secondary_muscles: ['pectoraux' as const] },
+    ], { withSecondary: true })
+    expect(groups.map((g) => `${g.muscle}:${g.exercises.map((e) => e.name)}|${g.also.map((e) => e.name)}`)).toEqual([
+      'pectoraux:Développé couché|Dips', 'epaules:|Développé couché', 'triceps:Dips|Développé couché',
+    ])
+    // Sans l'option : seulement le muscle principal
+    expect(groupByMuscle([{ name: 'Dips', muscle_group: 'triceps' as const, secondary_muscles: ['pectoraux' as const] }]).map((g) => g.muscle)).toEqual(['triceps'])
+  })
+})
+
+describe('muscles d’un exercice', () => {
+  const bench = { name: 'Développé couché', muscle_group: 'pectoraux' as const, secondary_muscles: ['triceps' as const, 'pectoraux' as const, 'avant_bras' as const] }
+  it('liste le principal puis les secondaires, sans doublon', () => {
+    expect(exerciseMuscles(bench)).toEqual(['pectoraux', 'triceps', 'avant_bras'])
+    expect(exerciseMuscles({ muscle_group: 'dos' })).toEqual(['dos'])
+  })
+  it('les affiche en une ligne', () => {
+    expect(musclesLabel(bench)).toBe('Pectoraux + triceps, avant-bras')
+    expect(musclesLabel({ muscle_group: 'dos', secondary_muscles: [] })).toBe('Dos')
+  })
+  it('la recherche de la bibliothèque passe par tous les muscles', () => {
+    expect(matchesExercise(bench, 'triceps')).toBe(true)
+    expect(matchesExercise(bench, 'dos')).toBe(false)
   })
 })

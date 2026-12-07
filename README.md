@@ -7,7 +7,7 @@ Application web (PWA installable sur téléphone) pour construire des programmes
 | Partie | Contenu |
 | --- | --- |
 | **Comptes et rôles** | Administrateur et coach : tous les droits. Athlète : ses propres données et les programmes qui lui sont attribués. Pas d'inscription publique : le coach invite ses athlètes par email. Le premier compte créé devient administrateur. |
-| **Bibliothèque** | Exercices (muscle principal, consignes, « machine requise »), salles, machines avec marque et type. Un exercice lié à une machine n'est proposé que dans les salles qui la possèdent. 34 exercices courants sont fournis au départ. |
+| **Bibliothèque** | Exercices (muscle principal et autres muscles sollicités, consignes, « machine requise »), salles, machines avec marque et type. Un exercice lié à une machine n'est proposé que dans les salles qui la possèdent. 34 exercices courants sont fournis au départ. Le filtre et le tri par muscle, comme la recherche d'exercice en séance, tiennent compte des muscles secondaires. |
 | **Programmation** | Programmes attribués à un athlète (ou modèles), séances ordonnées formant un cycle, séances spécifiques à une salle, exercices avec séries, répétitions (fourchette), charge cible, repos et machine. Duplication d'un programme. |
 | **Programmation par blocs** | Sur ordinateur : blocs (mésocycles) avec objectif, durée en semaines, séances par semaine et consignes ; frise des blocs, grille semaines × séances, glisser-déposer (Ctrl ou Alt pour copier), duplication d'une semaine sur la suivante ou tout le bloc avec progression (+ kg, + RPE), duplication de bloc, date de début. L'athlète suit les séances bloc par bloc, semaine par semaine. |
 | **Import depuis un tableur** | Côté coach : le programme s'écrit dans un modèle Google Sheets ou Excel (une ligne par exercice : bloc, semaine, séance, séries, reps, charge, RPE, back-off en %, tempo, superset, repos, consignes). L'app lit le lien du Google Sheets partagé (ou un fichier .xlsx / .csv), signale les erreurs ligne par ligne, montre un aperçu puis crée le programme. Modèle : `public/modele-programme-praug.xlsx`, généré par `scripts/modele_programme.py`. |
@@ -50,6 +50,7 @@ npm run test:e2e:cardio             # programmation cardio, saisie en séance, h
 npm run test:e2e:seance-libre       # séance libre : recherche d’exercice (sans machine + marques de la salle), disques, menu Options
 npm run test:e2e:echauffement       # échauffement et montée en gamme : programme, séance, charges en %
 npm run test:e2e:historique         # séance libre renommée, historique en calendrier filtré par type, profil et stats dépliables
+npm run test:e2e:muscles            # plusieurs muscles par exercice : fiche, bibliothèque (filtre, tri), recherche en séance
 ```
 
 ## Mise en production

@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { byId, useEquipment, useExerciseEquipment, useExercises, useGymBrands, useGyms } from '../lib/queries'
-import { groupByMuscle, machinesFor, matchesExercise } from '../lib/machines'
+import { exerciseMuscles, groupByMuscle, machinesFor, matchesExercise, musclesLabel } from '../lib/machines'
 import {
   EQUIPMENT_LABELS, MUSCLE_LABELS, MUSCLE_ZONES,
   type Equipment, type EquipmentKind, type Exercise, type Gym, type GymBrand, type MuscleGroup,
@@ -51,9 +51,10 @@ function ExercisesSection() {
 
   const q = filter.trim().toLocaleLowerCase('fr')
   const all = exercises.data ?? []
-  const list = all.filter((e) => matchesExercise(e, q) && (!muscle || e.muscle_group === muscle))
+  // Le filtre par muscle retient aussi les exercices qui le sollicitent en secondaire
+  const list = all.filter((e) => matchesExercise(e, q) && (!muscle || exerciseMuscles(e).includes(muscle)))
   // On ne propose que les muscles qui ont au moins un exercice
-  const present = new Set(all.map((e) => e.muscle_group))
+  const present = new Set(all.flatMap(exerciseMuscles))
   const zones = MUSCLE_ZONES.map((z) => ({ ...z, muscles: z.muscles.filter((m) => present.has(m)) })).filter((z) => z.muscles.length > 0)
 
   async function remove(ex: Exercise) {
@@ -68,7 +69,7 @@ function ExercisesSection() {
       <li key={ex.id} className="card row between wrap">
         <span className="item-text">
           <strong>{ex.name}</strong>
-          <span className="muted small">{MUSCLE_LABELS[ex.muscle_group]}{ex.requires_equipment ? ', machine requise' : ''}</span>
+          <span className="muted small">{musclesLabel(ex)}{ex.requires_equipment ? ', machine requise' : ''}</span>
           <MachineList machines={machinesFor(ex.id, equipment.data ?? [], links.data ?? [])} gymName={(id) => gyms.get(id)?.name ?? ''} />
         </span>
         <span className="row">
@@ -115,12 +116,18 @@ function ExercisesSection() {
       {exercises.data?.length === 0 && <Empty>La bibliothèque est vide. Ajoute ton premier exercice.</Empty>}
       {all.length > 0 && list.length === 0 && <Empty>Aucun exercice ne correspond.</Empty>}
       {byMuscle ? (
-        groupByMuscle(list).map((g) => (
+        groupByMuscle(list, { withSecondary: true }).filter((g) => !muscle || g.muscle === muscle).map((g) => (
           <section key={g.muscle} className="stack-sm" aria-labelledby={`muscle-${g.muscle}`}>
             <h2 className="muscle-heading" id={`muscle-${g.muscle}`}>
-              {MUSCLE_LABELS[g.muscle]} <span className="muted">· {g.exercises.length}</span>
+              {MUSCLE_LABELS[g.muscle]} <span className="muted">· {g.exercises.length + g.also.length}</span>
             </h2>
-            <ul className="plain-list stack">{g.exercises.map(card)}</ul>
+            {g.exercises.length > 0 && <ul className="plain-list stack">{g.exercises.map(card)}</ul>}
+            {g.also.length > 0 && (
+              <>
+                <h3 className="muscle-subheading">En muscle secondaire</h3>
+                <ul className="plain-list stack" aria-label={`${MUSCLE_LABELS[g.muscle]} en muscle secondaire`}>{g.also.map(card)}</ul>
+              </>
+            )}
           </section>
         ))
       ) : (
@@ -155,13 +162,22 @@ function ExerciseForm({ exercise, onDone }: { exercise: Exercise | null; onDone:
   const queryClient = useQueryClient()
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const [main, setMain] = useState<MuscleGroup>(exercise?.muscle_group ?? 'pectoraux')
+  const [secondary, setSecondary] = useState<MuscleGroup[]>(exercise ? exerciseMuscles(exercise).slice(1) : [])
+  const others = secondary.filter((m) => m !== main)
+
+  function toggle(m: MuscleGroup) {
+    setSecondary((list) => (list.includes(m) ? list.filter((x) => x !== m) : [...list, m]))
+  }
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
     const values = {
       name: String(f.get('name')).trim(),
-      muscle_group: String(f.get('muscle_group')) as MuscleGroup,
+      muscle_group: main,
+      // Dans l'ordre des zones du corps, sans le muscle principal
+      secondary_muscles: MUSCLE_ZONES.flatMap((z) => z.muscles).filter((m) => others.includes(m)),
       requires_equipment: f.get('requires_equipment') === 'on',
       description: String(f.get('description')).trim() || null,
     }
@@ -186,7 +202,7 @@ function ExerciseForm({ exercise, onDone }: { exercise: Exercise | null; onDone:
       </div>
       <div className="field">
         <label htmlFor="ex-muscle">Muscle principal</label>
-        <select id="ex-muscle" name="muscle_group" defaultValue={exercise?.muscle_group ?? 'pectoraux'}>
+        <select id="ex-muscle" name="muscle_group" value={main} onChange={(e) => setMain(e.target.value as MuscleGroup)}>
           {MUSCLE_ZONES.map((zone) => (
             <optgroup key={zone.label} label={zone.label}>
               {zone.muscles.map((m) => <option key={m} value={m}>{MUSCLE_LABELS[m]}</option>)}
@@ -194,6 +210,26 @@ function ExerciseForm({ exercise, onDone }: { exercise: Exercise | null; onDone:
           ))}
         </select>
       </div>
+      <fieldset className="muscle-picker stack-sm" aria-describedby="ex-secondary-hint">
+        <legend>Autres muscles sollicités <span className="muted">(facultatif)</span></legend>
+        <p className="hint" id="ex-secondary-hint" aria-live="polite">
+          {others.length
+            ? `En plus du principal : ${others.map((m) => MUSCLE_LABELS[m].toLocaleLowerCase('fr')).join(', ')}.`
+            : 'Touche les muscles travaillés en plus du principal.'}
+        </p>
+        {MUSCLE_ZONES.map((zone) => (
+          <div key={zone.label} className="muscle-zone">
+            <span className="muscle-zone-label" id={`zone-${zone.label}`}>{zone.label}</span>
+            <div className="muscle-chips" role="group" aria-labelledby={`zone-${zone.label}`}>
+              {zone.muscles.filter((m) => m !== main).map((m) => (
+                <button key={m} type="button" aria-pressed={others.includes(m)} onClick={() => toggle(m)}>
+                  {MUSCLE_LABELS[m]}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </fieldset>
       <label className="check-row">
         <input type="checkbox" name="requires_equipment" defaultChecked={exercise?.requires_equipment ?? false} />
         Se fait sur une machine ou une poulie
