@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
 import { byId, useEquipment, useExerciseEquipment, useExercises, useGymExercises, useGyms } from '../lib/queries'
-import { ACTIVE_SESSION_KEY, lastSessionSets, useActiveSession } from '../lib/sessions'
+import { ACTIVE_SESSION_KEY, lastSessionSets, sessionSetsKey, useActiveSession, useSessionSets } from '../lib/sessions'
 import { bestSuccessfulBar, isTestStep, loadBlockSteps, nextAttemptWeight, readSteps, type ForceBlock } from '../lib/forceBlocks'
 import type { PreviousSet } from '../lib/lastSession'
 import { MUSCLE_LABELS, type Equipment, type Exercise, type OneRepMax, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
@@ -71,15 +71,8 @@ function SessionRunner({ session }: { session: Session }) {
     setRestEndsAtState(value)
   }, [])
 
-  const setsKey = ['session-sets', session.id]
-  const sets = useQuery({
-    queryKey: setsKey,
-    queryFn: async () =>
-      unwrap(
-        await supabase.from('session_sets').select('*').eq('session_id', session.id)
-          .order('exercise_position').order('set_number'),
-      ) as SessionSet[],
-  })
+  const setsKey = sessionSetsKey(session.id)
+  const sets = useSessionSets(session.id)
 
   // Consignes de la séance programmée, dans l'ordre des exercices
   const plan = useQuery({

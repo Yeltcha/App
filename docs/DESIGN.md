@@ -16,45 +16,51 @@ Notes de design tenues à jour à chaque passe, pour ne pas refaire deux fois la
 - Fond foncé, ton entre sobre et brut/direct.
 - Direction choisie : « Disques calibrés ».
 
-## Inspirations de Youri (passe 6)
+## Inspirations de Youri (passe 9)
 
-- **Typographie « Aveton »** : sans-serif géométrique arrondie et lourde, sur fond noir traversé de volutes de soie cuivre et orange. Elle donne la police, les effets (lueurs, dégradés) et les couleurs.
-- **Application d’entraînement sombre** : tuiles de verre arrondies en grille, anneaux de progression, calendrier en points, boutons ronds, barre d’onglets flottante. On en garde l’esprit, pas le contenu.
-- **Tableau de bord en verre dépoli** : cartes givrées, carte objectif en dégradé avec jauge, bouton « + » central flottant.
+- **Menu « Главная »** : une plaque noire accrochée au bord de l'écran, aux jonctions creusées en arrondi (forme organique), icônes dans des anneaux de progression. C'est la référence du menu.
+- **Dégradés lumineux** (carrousel et formes floues) : lueurs orange, rose, violet et bleu qui se lèvent sur un fond sombre, formes floues, étincelle à quatre branches.
+- **Assistant virtuel** : grand titre d'accueil en deux graisses, tuiles arrondies de couleurs différentes (crème, couleur vive, sombre) imbriquées en grille, boutons noirs, barre du bas flottante.
+- **Typographie Sora** : sans-serif géométrique pensée pour l'écran.
+- On garde l'esprit, sans copier aucune marque.
 
-## Palette
+## Palette « Aurore »
 
 | Nom | Hex | Rôle |
 | --- | --- | --- |
-| Noir | `#0B0A0A` | Fond principal, avec deux lueurs cuivre fixes en arrière-plan |
-| Verre | blanc 4 à 9 % | Cartes et tuiles, flou 24 px, bord blanc 10 %, reflet intérieur |
-| Texte | `#F4F1EE` | Texte principal (blanc chaud) |
-| Texte 2 | `#A9A29C` | Texte secondaire |
-| Cuivre clair | `#F6A65D` | Début du dégradé, liens actifs |
-| Cuivre | `#E8813A` | Accent principal |
-| Cuivre foncé | `#B5461B` | Fin du dégradé |
-| Braise | `#6B250C` | Lueurs de fond |
+| Encre | `#09080F` | Fond, éclairé par deux aurores floues fixes (aube en haut à droite, nuit en bas à gauche) et un grain fin |
+| Nuit | `#050408` | Plaque du menu, boutons noirs posés sur l'aurore |
+| Verre | blanc 5 à 12 % | Cartes et tuiles sombres, flou 28 px, bord blanc 10 % |
+| Crème | `#F4ECE4` | Tuile claire (poids de corps), bouton choisi de la bascule d'espace |
+| Texte | `#F6F3FB` | Texte principal |
+| Texte 2 | `#AAA5BB` | Texte secondaire |
+| Ambre | `#FFC46B` | Début de l'aube |
+| Corail | `#FF6A4D` | Accent principal (`--accent`) |
+| Rose | `#EC4B8C` | Fin de l'aube |
+| Corail clair | `#FFB08A` | Accent en texte sur l'encre (liens, étiquettes) |
+| Violet, bleu, cyan | `#8D5CFF`, `#3F7CFF`, `#4FD6E8` | Lueurs d'ambiance et séance en cours, jamais pour l'action |
 
-Le **dégradé cuivre** (135°, clair → cuivre → foncé) est réservé à l’action et à la progression : bouton principal, bouton séance central, anneaux, jauges, séries faites, jours entraînés.
-Les **objectifs des blocs** (programmation par blocs) ont chacun une teinte douce, utilisée seulement en liseré (frise, bord gauche des cartes de séance, pastille d’objectif), jamais en surface pleine.
+Le **dégradé d'aube** (125°, ambre → corail → rose) est réservé à l'action et à la progression : bouton principal, onglet Séance, anneaux, jauges, séries faites, jours entraînés, tuile du volume.
+Sur une surface d'aurore (carte de la prochaine séance), l'action principale passe en **bouton noir** et le lien en encre, pour garder le contraste.
+Les **objectifs des blocs** (programmation par blocs) ont chacun une teinte douce, utilisée seulement en liseré, jamais en surface pleine.
 Les couleurs des disques calibrés restent **réservées aux charges** (schéma de barre) :
 rouge 25 kg `#E23A2E`, bleu 20 kg `#2F6BF0`, jaune 15 kg `#F4C21B`, vert 10 kg `#23A55A`, blanc 5 kg `#E9E9E6`.
 
 ## Typographie
 
-- **Outfit** (variable, 300 à 800) pour tout : géométrique et arrondie, dans l’esprit de la typographie Aveton. Titres en 700 serrés (approche négative), chiffres d’effort en grand, texte courant en 400.
-- Polices auto-hébergées, licence OFL.
+- **Sora** (variable, 100 à 800) pour tout. Titres en 600 à 700 très serrés (approche négative), grand titre d'accueil en deux graisses (« Bonjour » en 250, le prénom en 700), texte courant en 400, chiffres tabulaires.
+- Police auto-hébergée (`@fontsource-variable/sora`), licence OFL.
 
 ## Motifs
 
-1. **Le verre** : cartes, tuiles, lignes de séance et barre d’onglets sont des plaques de verre dépoli aux angles très arrondis (26 px pour les tuiles, 18 px pour les lignes).
-2. **La grille de tuiles** (accueil) : la séance du jour en grande tuile, puis poids de corps, volume de la semaine et régularité.
-3. **L’anneau de progression** : séance N sur le cycle du programme à l’accueil, séries faites pendant la séance.
-4. **Le calendrier en points** : 13 semaines, un point par jour, allumé en cuivre les jours d’entraînement.
-5. **La barre d’onglets flottante** : une capsule de verre, icônes seules, et le bouton séance au centre en disque cuivre.
+1. **Le menu accroché au bord** : plaque noire avec deux coins de jonction creusés. Téléphone : sortie du bas de l'écran, libellés visibles sous chaque anneau, onglet Séance au centre en disque d'aube qui dépasse. Ordinateur (64rem et plus, coach comme athlète) : rail accroché au bord gauche, centré verticalement, avec une lueur violette derrière.
+2. **Les anneaux** : chaque icône du menu est dans un anneau ; l'onglet actif a son anneau plein en dégradé, et l'anneau de l'onglet Séance suit les séries cochées de la séance en cours.
+3. **La carte aurore** (accueil) : la prochaine séance sur une carte sombre où une aurore se lève sous le bouton (aube ; nuit bleue et violette pour une séance en cours), avec une étincelle.
+4. **Les tuiles imbriquées** : crème pour le poids de corps, aube pour le volume, verre sombre pour la régularité.
+5. **Le calendrier en points** : 13 semaines, un point par jour, allumé en aube les jours d'entraînement.
 6. **La barre chargée** : schéma des disques à mettre de chaque côté pour les mouvements à la barre.
-7. **Boutons en pilules** : verre pour le secondaire, dégradé cuivre lumineux pour l’action principale. Les actions tertiaires restent du texte souligné cuivre.
-8. Pas de chaînes « A · B · C ». Mouvement seulement en réponse à un geste, et coupé si l’utilisateur réduit les animations.
+7. **Boutons en pilules** : verre pour le secondaire, aube lumineuse pour l'action principale, noir sur l'aurore. Les actions tertiaires restent du texte souligné corail.
+8. Pas de chaînes « A · B · C ». Mouvement seulement en réponse à un geste, et coupé si l'utilisateur réduit les animations.
 
 ## Historique des passes
 
@@ -66,3 +72,4 @@ rouge 25 kg `#E23A2E`, bleu 20 kg `#2F6BF0`, jaune 15 kg `#F4C21B`, vert 10 kg `
 - **Passe 6** : d’après trois inspirations fournies par Youri. Outfit, noir et cuivre, verre dépoli, tuiles, anneaux, calendrier en points, barre d’onglets flottante, nouvelle icône.
 - **Passe 7** : connexion et choix du mot de passe alignés sur l’app (marque avec point cuivre, titre en deux tons, barre chargée en signature, carte de verre). Menu coach en menu déroulant sur téléphone. Séances d’un programme et exercices d’une séance repliables. Encadré « Consignes » cuivré en séance.
 - **Passe 8** : espace coach sur ordinateur (64rem et plus) avec menu latéral à libellés et programmation par blocs en pleine largeur : frise des blocs proportionnelle à leur durée, grille semaines × séances en cartes de verre, panneau de détail collant à droite.
+- **Passe 9** : « Aurore », d'après quatre inspirations fournies par Youri. Sora, fond encre éclairé d'aurores floues et de grain, menu en plaque noire accrochée au bord (bas sur téléphone, gauche sur ordinateur) avec icônes dans des anneaux et libellés, anneau de séance qui suit les séries, accueil en grand titre deux graisses, carte aurore, tuiles crème et aube, nouvelle icône.

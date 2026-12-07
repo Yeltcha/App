@@ -20,8 +20,8 @@ export function ProgressRing({ value, max, size = 56, stroke = 5, label, childre
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         <defs>
           <linearGradient id={id} x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="var(--cuivre-clair)" />
-            <stop offset="100%" stopColor="var(--cuivre-fonce)" />
+            <stop offset="0%" stopColor="var(--aube-1)" />
+            <stop offset="100%" stopColor="var(--aube-3)" />
           </linearGradient>
         </defs>
         <circle className="ring-track" cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} />

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router'
 import { useAuth, type Mode } from './lib/auth'
+import { useActiveSession, useSessionSets } from './lib/sessions'
 import { Icon, type IconName } from './components/Icon'
 import { Loading } from './components/Feedback'
 import { LoginPage } from './pages/LoginPage'
@@ -60,6 +61,62 @@ function ModeSwitch() {
   )
 }
 
+/** Progression de la séance en cours (séries cochées sur le total), pour l'anneau de l'onglet Séance. */
+function useSessionRatio(userId: string | undefined, enabled: boolean): number | null {
+  const active = useActiveSession(enabled ? userId : undefined)
+  const sets = useSessionSets(active.data?.id)
+  if (!active.data || !sets.data || sets.data.length === 0) return null
+  return sets.data.filter((s) => s.done).length / sets.data.length
+}
+
+/**
+ * Menu flottant : une plaque noire accrochée au bord de l'écran (en bas sur téléphone,
+ * à gauche sur ordinateur), chaque icône dans un anneau. L'anneau de la séance suit les séries faites.
+ */
+function NavRail({ coach, label }: { coach: boolean; label: string }) {
+  const { profile } = useAuth()
+  const nav = coach ? COACH_NAV : MAIN_NAV
+  const sessionRatio = useSessionRatio(profile?.id, !coach)
+  return (
+    <nav aria-label={label} className={coach ? 'tab-bar coach' : 'tab-bar'}>
+      <svg className="nav-defs" aria-hidden="true" width="0" height="0" focusable="false">
+        <defs>
+          <linearGradient id="nav-aube" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="var(--aube-1)" />
+            <stop offset="50%" stopColor="var(--aube-2)" />
+            <stop offset="100%" stopColor="var(--aube-3)" />
+          </linearGradient>
+        </defs>
+      </svg>
+      {nav.map((item) => {
+        const main = item.to === '/seance'
+        return (
+          <NavLink key={item.to} to={item.to} end={item.to === '/'} className={main ? 'nav-item tab-main' : 'nav-item'}>
+            {({ isActive }) => {
+              const ratio = main && sessionRatio !== null ? sessionRatio : isActive ? 1 : 0
+              return (
+                <>
+                  <span className="nav-ring" aria-hidden="true">
+                    <svg viewBox="0 0 44 44" width="44" height="44">
+                      <circle className="nav-ring-track" cx="22" cy="22" r="20" pathLength="100" />
+                      {ratio > 0 && (
+                        <circle className="nav-ring-fill" cx="22" cy="22" r="20" pathLength="100"
+                          strokeDasharray={`${ratio * 100} 100`} />
+                      )}
+                    </svg>
+                    <Icon name={item.icon} />
+                  </span>
+                  <span className="nav-label">{item.label}</span>
+                </>
+              )
+            }}
+          </NavLink>
+        )
+      })}
+    </nav>
+  )
+}
+
 export function App() {
   const { session, loading, mustSetPassword, profile, mode, isAutonomous } = useAuth()
 
@@ -68,7 +125,6 @@ export function App() {
   if (mustSetPassword) return <SetPasswordPage />
 
   const coach = mode === 'coach'
-  const nav = coach ? COACH_NAV : MAIN_NAV
   const home = coach ? '/athletes' : '/'
 
   return (
@@ -121,14 +177,7 @@ export function App() {
         </Suspense>
       </main>
 
-      <nav aria-label={coach ? 'Espace coach' : 'Navigation principale'} className={coach ? 'tab-bar coach' : 'tab-bar'}>
-        {nav.map((item) => (
-          <NavLink key={item.to} to={item.to} end={item.to === '/'} className={item.to === '/seance' ? 'tab-main' : undefined}>
-            <Icon name={item.icon} />
-            <span className="visually-hidden">{item.label}</span>
-          </NavLink>
-        ))}
-      </nav>
+      <NavRail coach={coach} label={coach ? 'Espace coach' : 'Navigation principale'} />
     </div>
   )
 }

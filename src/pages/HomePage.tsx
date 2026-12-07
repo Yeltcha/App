@@ -28,6 +28,12 @@ function ago(iso: string): string {
   return `il y a ${days} jours`
 }
 
+/** « Aujourd’hui, lundi 7 décembre » */
+function todayLabel(): string {
+  const date = Temporal.Now.plainDateISO().toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })
+  return `Aujourd’hui, ${date}`
+}
+
 export function HomePage() {
   const { profile, isAutonomous } = useAuth()
   const userId = profile?.id
@@ -92,7 +98,10 @@ export function HomePage() {
 
   return (
     <div className="stack-lg">
-      <h1 className="greeting">Bonjour {firstName}</h1>
+      <header className="hello">
+        <h1 className="greeting"><span className="greeting-hi">Bonjour</span> <span className="greeting-name">{firstName}</span></h1>
+        <p className="greeting-date">{todayLabel()}</p>
+      </header>
 
       {active.data ? (
         <section className="card today live" aria-labelledby="active-title">
@@ -180,7 +189,7 @@ export function HomePage() {
       )}
 
       <section aria-label="En bref" className="bento">
-        <Link to="/profil" className="tile">
+        <Link to="/profil" className="tile tile-creme">
           <span className="tile-value">
             {weight.data ? formatNumber(Number(weight.data.weight_kg)) : '–'}<small>kg</small>
           </span>
@@ -189,7 +198,7 @@ export function HomePage() {
             <span>{weight.data ? ago(weight.data.measured_on) : 'Ajoute ta première pesée'}</span>
           </span>
         </Link>
-        <Link to="/stats" className="tile">
+        <Link to="/stats" className="tile tile-aube">
           <span className="tile-value">
             {activity.data ? formatNumber(Math.round(activity.data.weekVolume)) : '–'}<small>kg</small>
           </span>

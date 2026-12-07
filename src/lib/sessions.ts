@@ -28,6 +28,21 @@ export function useActiveSession(userId: string | undefined) {
   })
 }
 
+export const sessionSetsKey = (sessionId: string) => ['session-sets', sessionId]
+
+/** Séries d'une séance, dans l'ordre des exercices (partagé par la séance et la barre de navigation). */
+export function useSessionSets(sessionId: string | undefined) {
+  return useQuery({
+    queryKey: sessionSetsKey(sessionId ?? ''),
+    enabled: Boolean(sessionId),
+    queryFn: async () =>
+      unwrap(
+        await supabase.from('session_sets').select('*').eq('session_id', sessionId!)
+          .order('exercise_position').order('set_number'),
+      ) as SessionSet[],
+  })
+}
+
 interface StartOptions {
   athleteId: string
   gymId: string | null
