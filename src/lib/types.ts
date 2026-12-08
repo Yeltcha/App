@@ -1,9 +1,6 @@
 import type { PlannedSet, SetKind } from './setPlan'
 
 
-export type EquipmentKind =
-  | 'machine' | 'machine_assise' | 'machine_debout' | 'machine_allongee' | 'poulie' | 'barre' | 'halteres' | 'banc' | 'rack' | 'kettlebell' | 'ergometre' | 'autre'
-
 export type MuscleGroup =
   | 'pectoraux' | 'dos' | 'trapezes' | 'lombaires' | 'epaules' | 'biceps' | 'triceps' | 'avant_bras'
   | 'quadriceps' | 'ischios' | 'fessiers' | 'adducteurs' | 'abducteurs' | 'mollets'
@@ -37,21 +34,6 @@ export const MUSCLE_ZONES: { label: string; muscles: MuscleGroup[] }[] = [
   { label: 'Sangle abdominale', muscles: ['abdominaux', 'obliques'] },
   { label: 'Autre', muscles: ['cardio', 'corps_entier'] },
 ]
-
-export const EQUIPMENT_LABELS: Record<EquipmentKind, string> = {
-  machine: 'Machine guidée',
-  machine_assise: 'Machine assise',
-  machine_debout: 'Machine debout',
-  machine_allongee: 'Machine allongée',
-  poulie: 'Poulie',
-  barre: 'Barre',
-  halteres: 'Haltères',
-  banc: 'Banc',
-  rack: 'Rack / cage',
-  kettlebell: 'Kettlebell',
-  ergometre: 'Ergomètre / cardio',
-  autre: 'Autre',
-}
 
 export type Specialty = 'force' | 'bodybuilding' | 'cardio'
 
@@ -112,23 +94,32 @@ export interface Gym {
   address: string | null
 }
 
-/** Marque disponible dans une salle */
-export interface GymBrand {
-  id: string
-  gym_id: string
-  name: string
+/** Position sur une machine */
+export type MachinePosition = 'assis' | 'debout' | 'allonge'
+
+export const POSITION_LABELS: Record<MachinePosition, string> = {
+  assis: 'Assis',
+  debout: 'Debout',
+  allonge: 'Allongé',
 }
 
-export interface Equipment {
-  id: string
-  gym_id: string
-  name: string
-  /** Marque de la salle (gym_brands) */
-  brand_id: string | null
-  /** Nom de la marque, recopié par la base */
-  brand: string | null
-  kind: EquipmentKind
-  notes: string | null
+/** Matériel d'un exercice sans machine */
+export type Material =
+  | 'poulie' | 'halteres' | 'kettlebell' | 'barre_olympique' | 'barre_z' | 'trap_bar'
+  | 'poids_du_corps' | 'elastique' | 'medecine_ball' | 'sangles' | 'autre'
+
+export const MATERIAL_LABELS: Record<Material, string> = {
+  poulie: 'Poulie',
+  halteres: 'Haltères',
+  kettlebell: 'Kettlebell',
+  barre_olympique: 'Barre olympique',
+  barre_z: 'Barre Z',
+  trap_bar: 'Trap bar (barre hexagonale)',
+  poids_du_corps: 'Poids du corps',
+  elastique: 'Élastique',
+  medecine_ball: 'Médecine-ball',
+  sangles: 'Sangles (TRX)',
+  autre: 'Autre',
 }
 
 export interface Exercise {
@@ -136,14 +127,21 @@ export interface Exercise {
   name: string
   muscle_group: MuscleGroup
   secondary_muscles: MuscleGroup[]
+  /** Exercice sur machine (sinon : avec un matériel) */
   requires_equipment: boolean
+  /** Machine : position de l'athlète */
+  machine_position?: MachinePosition | null
+  /** Machine : marque */
+  brand?: string | null
+  /** Sans machine : matériel utilisé */
+  material?: Material | null
   description: string | null
-  /** Salles attachées à l'exercice (vide : toutes) */
-  gym_ids?: string[]
-  /** Marques attachées, par nom (vide : toutes) */
-  equipment_brands?: string[]
-  /** Types de machine attachés (vide : tous) */
-  equipment_kinds?: EquipmentKind[]
+}
+
+/** Salle où se trouve la machine d'un exercice */
+export interface ExerciseGym {
+  exercise_id: string
+  gym_id: string
 }
 
 export interface Program {

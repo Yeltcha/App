@@ -37,10 +37,11 @@ set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 insert into public.gyms (id, name) values ('10000000-0000-0000-0000-000000000001', 'Salle A'), ('10000000-0000-0000-0000-000000000002', 'Salle B');
 insert into public.equipment (id, gym_id, name, brand, kind) values ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Presse à cuisses 45°', 'Technogym', 'machine');
-insert into public.exercises (id, name, muscle_group, requires_equipment) values
-  ('30000000-0000-0000-0000-000000000001', 'Test squat', 'quadriceps', false),
-  ('30000000-0000-0000-0000-000000000002', 'Test presse', 'quadriceps', true);
-insert into public.exercise_equipment values ('30000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001');
+insert into public.exercises (id, name, muscle_group, requires_equipment, material, machine_position, brand) values
+  ('30000000-0000-0000-0000-000000000001', 'Test squat', 'quadriceps', false, 'barre_olympique', null, null),
+  ('30000000-0000-0000-0000-000000000002', 'Test presse', 'quadriceps', true, null, 'allonge', 'Technogym');
+-- La machine est dans la salle A seulement
+insert into public.exercise_gyms values ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001');
 insert into public.programs (id, name, athlete_id) values ('40000000-0000-0000-0000-000000000001', 'Force', '00000000-0000-0000-0000-00000000000b');
 insert into public.workouts (id, program_id, name, position) values
   ('50000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', 'Jambes', 0),
@@ -72,6 +73,44 @@ do $$ begin
   assert (select count(*) from public.gym_exercises where gym_id = '10000000-0000-0000-0000-000000000002' and name like 'Test %') = 1, 'salle B : presse indisponible';
 end $$;
 
+-- Fiche exercice : machine (position, marque, salles) ou matériel, jamais les deux
+do $$ begin
+  begin
+    insert into public.exercises (name, muscle_group, requires_equipment, material) values ('Test incohérent', 'dos', true, 'poulie');
+    assert false, 'une machine n’a pas de matériel';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.exercises (name, muscle_group, requires_equipment, brand) values ('Test incohérent', 'dos', false, 'Matrix');
+    assert false, 'un exercice sans machine n’a pas de marque';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.exercises (name, muscle_group, requires_equipment, machine_position) values ('Test incohérent', 'dos', true, 'couché');
+    assert false, 'position inconnue refusée';
+  exception when check_violation then null;
+  end;
+  -- Même nom pour une autre marque : permis ; même nom et même marque : refusé
+  insert into public.exercises (id, name, muscle_group, requires_equipment, brand) values
+    ('30000000-0000-0000-0000-000000000003', 'Test presse', 'quadriceps', true, 'Hammer Strength');
+  begin
+    insert into public.exercises (name, muscle_group, requires_equipment, brand) values ('test presse', 'quadriceps', true, 'technogym');
+    assert false, 'même nom et même marque refusés';
+  exception when unique_violation then null;
+  end;
+  -- Une machine qui devient « sans machine » perd ses salles
+  insert into public.exercise_gyms values ('30000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000002');
+  assert (select count(*) from public.gym_exercises where gym_id = '10000000-0000-0000-0000-000000000002' and name like 'Test %') = 2, 'salle B : presse Hammer';
+  update public.exercises set requires_equipment = false, brand = null, material = 'autre' where id = '30000000-0000-0000-0000-000000000003';
+  assert (select count(*) from public.exercise_gyms where exercise_id = '30000000-0000-0000-0000-000000000003') = 0, 'plus de salle sans machine';
+  delete from public.exercises where id = '30000000-0000-0000-0000-000000000003';
+  -- Supprimer une salle la retire des exercices
+  insert into public.gyms (id, name) values ('10000000-0000-0000-0000-000000000009', 'Salle éphémère');
+  insert into public.exercise_gyms values ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000009');
+  delete from public.gyms where id = '10000000-0000-0000-0000-000000000009';
+  assert (select count(*) from public.exercise_gyms where exercise_id = '30000000-0000-0000-0000-000000000002') = 1, 'salle supprimée retirée de l’exercice';
+end $$;
+
 -- ----- En tant qu'athlète 1 -----
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
 do $$ begin
@@ -87,6 +126,14 @@ do $$ begin
   begin
     insert into public.exercises (name, muscle_group) values ('Triche', 'dos');
     assert false, 'insertion exercice aurait dû échouer';
+  exception when insufficient_privilege then null;
+  end;
+end $$;
+do $$ begin
+  assert (select count(*) from public.exercise_gyms) >= 1, 'athlète voit les salles des machines';
+  begin
+    insert into public.exercise_gyms values ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000002');
+    assert false, 'rattachement d’une salle aurait dû échouer';
   exception when insufficient_privilege then null;
   end;
 end $$;

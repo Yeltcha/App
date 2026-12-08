@@ -6,9 +6,7 @@ import { referenceMaxes } from './oneRepMax'
 import { plannedSets } from './setPlan'
 import { cardioTarget, sessionCardioColumns } from './cardio'
 import { groupLastSession, prefillWeights, previousSetAt, type LastSessionRow, type PreviousSession } from './lastSession'
-import { resolveMachine, type Link } from './machines'
 import { supersetSlots } from './superset'
-import type { Equipment } from './types'
 
 export const ACTIVE_SESSION_KEY = ['active-session'] as const
 
@@ -78,16 +76,10 @@ export async function startSession({ athleteId, gymId, workout, name }: StartOpt
     const ids = planned.map((p) => p.exercise_id)
     const needsMax = planned.filter((p) => plannedSets(p).some((s) => (s.target_rpe !== null || s.pct_1rm != null) && s.target_weight_kg === null))
       .map((p) => p.exercise_id)
-    // Machines : seulement si l'une est programmée
-    const needsMachines = planned.some((p) => p.equipment_id)
-    const [last, maxes, machines] = await Promise.all([
+    const [last, maxes] = await Promise.all([
       lastSessionSets(athleteId, ids),
       referenceMaxes(athleteId, needsMax),
-      needsMachines ? loadMachines(ids) : Promise.resolve({ equipment: [] as Equipment[], links: [] as Link[] }),
     ])
-    const machineFor = (p: WorkoutExercise) => needsMachines
-      ? resolveMachine({ exerciseId: p.exercise_id, equipmentId: p.equipment_id }, gymId, machines.equipment, machines.links)
-      : null
     const slots = supersetSlots(planned)
     const sets: Partial<SessionSet>[] = planned.flatMap((p, index) => {
       const list = plannedSets(p)
@@ -98,7 +90,6 @@ export async function startSession({ athleteId, gymId, workout, name }: StartOpt
       return list.map((planned, i) => ({
         session_id: session.id,
         exercise_id: p.exercise_id,
-        equipment_id: machineFor(p),
         exercise_position: index,
         set_number: i + 1,
         // Bodybuilding : les reps de la dernière fois, pour chercher à battre sa perf
@@ -124,14 +115,6 @@ export async function startSession({ athleteId, gymId, workout, name }: StartOpt
     if (sets.length > 0) unwrap(await supabase.from('session_sets').insert(sets))
   }
   return session
-}
-
-async function loadMachines(exerciseIds: string[]) {
-  const [equipment, links] = await Promise.all([
-    supabase.from('equipment').select('*'),
-    supabase.from('exercise_equipment').select('*').in('exercise_id', exerciseIds),
-  ])
-  return { equipment: unwrap(equipment) as Equipment[], links: unwrap(links) as Link[] }
 }
 
 /** Séries de la dernière séance terminée de l'athlète, pour chaque exercice. */

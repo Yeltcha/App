@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
 import { useActiveSession } from '../lib/sessions'
-import { byId, useEquipment, useExercises } from '../lib/queries'
+import { byId, useExercises } from '../lib/queries'
 import { blockProgress, useMyProgram, useNextWorkout } from '../lib/program'
 import { BLOCK_GOAL_LABELS } from '../lib/blocks'
 import type { BodyWeight, SessionSummary, Workout, WorkoutExercise } from '../lib/types'
@@ -53,7 +53,6 @@ export function HomePage() {
         .order('position')) as WorkoutExercise[],
   })
   const exerciseMap = byId(useExercises().data)
-  const equipmentMap = byId(useEquipment().data)
 
   const activity = useQuery({
     queryKey: ['summaries', userId, 'activity'],
@@ -128,7 +127,8 @@ export function HomePage() {
           {plan.data && plan.data.length > 0 && (
             <ul className="plan-list" aria-label={`Exercices de ${next.data.name}`}>
               {plan.data.map((item, index) => {
-                const name = exerciseMap.get(item.exercise_id)?.name
+                const exercise = exerciseMap.get(item.exercise_id)
+                const name = exercise?.name
                 return (
                 <li key={item.id}>
                   <span><span className="station" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>{name ?? 'Exercice'}</span>
@@ -136,7 +136,7 @@ export function HomePage() {
                     {item.target_sets} × {item.rep_max ? `${item.rep_min}–${item.rep_max}` : item.rep_min}
                     {item.target_weight_kg ? ` @ ${formatNumber(Number(item.target_weight_kg))} kg` : null}
                   </span>
-                  {item.target_weight_kg && showsBarLoad({ specialty: item.specialty, exerciseName: name, equipmentKind: item.equipment_id ? equipmentMap.get(item.equipment_id)?.kind ?? 'machine' : null }) ? <BarLoad weightKg={Number(item.target_weight_kg)} /> : null}
+                  {item.target_weight_kg && showsBarLoad({ specialty: item.specialty, exercise }) ? <BarLoad weightKg={Number(item.target_weight_kg)} /> : null}
                 </li>
                 )
               })}

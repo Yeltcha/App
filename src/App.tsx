@@ -14,6 +14,7 @@ const SessionDetailPage = lazy(() => import('./pages/SessionDetailPage'))
 const StatsPage = lazy(() => import('./pages/StatsPage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
 const LibraryPage = lazy(() => import('./pages/LibraryPage'))
+const GymsPage = lazy(() => import('./pages/GymsPage'))
 const ProgramsPage = lazy(() => import('./pages/ProgramsPage'))
 const ProgramEditPage = lazy(() => import('./pages/ProgramEditPage'))
 const ProgramPlannerPage = lazy(() => import('./pages/ProgramPlannerPage'))
@@ -33,7 +34,8 @@ const MAIN_NAV: { to: string; label: string; icon: IconName }[] = [
 const COACH_NAV: { to: string; label: string; icon: IconName }[] = [
   { to: '/athletes', label: 'Athlètes', icon: 'users' },
   { to: '/programmes', label: 'Programmes', icon: 'list' },
-  { to: '/bibliotheque', label: 'Bibliothèque', icon: 'book' },
+  { to: '/bibliotheque', label: 'Exercices', icon: 'book' },
+  { to: '/salles', label: 'Salles', icon: 'building' },
   { to: '/stats', label: 'Stats', icon: 'chart' },
   { to: '/profil', label: 'Profil', icon: 'user' },
 ]
@@ -150,6 +152,7 @@ export function App() {
               <Route path="/blocs-force" element={<ForceBlocksPage />} />
               <Route path="/blocs-force/:id" element={<ForceBlockEditPage />} />
               <Route path="/bibliotheque" element={<LibraryPage />} />
+              <Route path="/salles" element={<GymsPage />} />
               <Route path="/stats" element={<StatsPage />} />
               <Route path="/historique" element={<HistoryPage />} />
               <Route path="/historique/:id" element={<SessionDetailPage />} />
