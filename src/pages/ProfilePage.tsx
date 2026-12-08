@@ -13,6 +13,7 @@ import { LineChartCard } from '../components/LineChartCard'
 import { ErrorMessage, Loading } from '../components/Feedback'
 import { FoldSection } from '../components/FoldSection'
 import { useFoldSections } from '../lib/foldSections'
+import { best1RM } from '../lib/rpe'
 import { DeleteButton } from '../components/Icon'
 
 export default function ProfilePage() {
@@ -82,12 +83,10 @@ export default function ProfilePage() {
   // le test d'avant pour comparer, et les objectifs du même mouvement
   const maxesByExercise = new Map<string, OneRepMax[]>()
   for (const m of maxes) maxesByExercise.set(m.exercise_id, [...(maxesByExercise.get(m.exercise_id) ?? []), m])
-  const bestEstimate = new Map<string, number>()
-  for (const p of progress) bestEstimate.set(p.exercise_id, Math.max(bestEstimate.get(p.exercise_id) ?? 0, Number(p.estimated_1rm_kg)))
   const lifts = [...new Set([...maxesByExercise.keys(), ...goals.map((g) => g.exercise_id)])]
     .map((exerciseId) => {
       const [latest, previous] = maxesByExercise.get(exerciseId) ?? []
-      const best = Math.max(0, bestEstimate.get(exerciseId) ?? 0, ...(maxesByExercise.get(exerciseId) ?? []).map((m) => Number(m.weight_kg)))
+      const best = best1RM(exerciseId, progress, maxes)
       return { exerciseId, latest, previous, best, goals: goals.filter((g) => g.exercise_id === exerciseId) }
     })
     .sort((a, b) => (exerciseMap.get(a.exerciseId)?.name ?? '').localeCompare(exerciseMap.get(b.exerciseId)?.name ?? '', 'fr'))

@@ -155,7 +155,7 @@ function SessionRunner({ session }: { session: Session }) {
   async function addAttempt(group: SessionSet[]) {
     const last = group.at(-1)!
     const { error } = await supabase.from('session_sets').insert({
-      session_id: session.id, exercise_id: last.exercise_id, equipment_id: last.equipment_id,
+      session_id: session.id, exercise_id: last.exercise_id,
       exercise_position: last.exercise_position, set_number: last.set_number + 1,
       reps: 1, weight_kg: nextAttemptWeight(group), rest_sec: last.rest_sec, specialty: last.specialty,
       target_rpe: null, tempo: null, set_kind: 'top', superset_group: last.superset_group,
@@ -226,7 +226,6 @@ function SessionRunner({ session }: { session: Session }) {
     const { error } = await supabase.from('session_sets').insert({
       session_id: session.id,
       exercise_id: last.exercise_id,
-      equipment_id: last.equipment_id,
       exercise_position: last.exercise_position,
       set_number: last.set_number + 1,
       reps: before?.reps ?? last.reps,
@@ -268,7 +267,6 @@ function SessionRunner({ session }: { session: Session }) {
     const { error } = await supabase.from('session_sets').insert({
       session_id: session.id,
       exercise_id: chainEnd.exercise_id,
-      equipment_id: chainEnd.equipment_id,
       exercise_position: chainEnd.exercise_position,
       specialty: chainEnd.specialty,
       superset_group: chainEnd.superset_group,
@@ -1048,16 +1046,15 @@ function ExerciseSearch({ onPick, filter }: { onPick: (exercise: Exercise) => vo
   const results = searchLibrary(library, query)
   const searching = searchKey(query) !== ''
   const pending = exercises.isPending
-  const tag = (exercise: Exercise) => setupLabel(exercise)
   const item = (exercise: Exercise) => (
     <li key={exercise.id}>
       <button type="button" className="search-result" onClick={() => onPick(exercise)}
-        aria-label={`${exercise.name}, ${tag(exercise)}`}>
+        aria-label={`${exercise.name}, ${setupLabel(exercise)}`}>
         <span className="search-result-text">
           <strong>{exercise.name}</strong>
           <span className="muted small">{musclesLabel(exercise)}</span>
         </span>
-        <span className={exercise.requires_equipment ? 'search-tag is-machine' : 'search-tag'}>{tag(exercise)}</span>
+        <span className={exercise.requires_equipment ? 'search-tag is-machine' : 'search-tag'}>{setupLabel(exercise)}</span>
       </button>
     </li>
   )

@@ -337,7 +337,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       // Bloc Force : les séries viennent de la séance du bloc de l'athlète ; on garde la 1re en résumé
       const firstStep = block.steps[0]?.set_plan ?? []
       const blockValues = {
-        workout_id: workout.id, exercise_id: block.exercise_id, equipment_id: null, specialty: 'force' as const,
+        workout_id: workout.id, exercise_id: block.exercise_id, specialty: 'force' as const,
         force_block_id: block.id, rest_sec: block.rest_sec,
         ...(firstStep.length ? { ...planSummary(firstStep), set_plan: firstStep } : {}),
         notes: String(f.get('notes')).trim() || null,
@@ -378,7 +378,6 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
     const values = {
       workout_id: workout.id,
       exercise_id: exerciseId,
-      equipment_id: null,
       specialty,
       target_sets: plan ? plan.length : Number(setCount),
       rep_min: first.rep_min,

@@ -59,12 +59,6 @@ export function cardioTarget(set: { rep_min: number } & Partial<Record<CardioMet
 /** Les objectifs renseignés, dans l'ordre d'affichage */
 export const metricsOf = (t: Partial<CardioTarget>): CardioMetric[] => CARDIO_METRICS.filter((m) => t[m] != null)
 
-/** Colonnes à montrer pour plusieurs intervalles : tout objectif présent au moins une fois (le temps sinon). */
-export function metricsUsed(targets: Partial<CardioTarget>[]): CardioMetric[] {
-  const used = CARDIO_METRICS.filter((m) => targets.some((t) => t[m] != null))
-  return used.length > 0 ? used : ['duration_sec']
-}
-
 /**
  * Lit une durée : « 1:30 », « 1:05:00 », « 30 s », « 20 min », « 1 min 30 », « 1 h », « 1h15 ».
  * Un nombre seul est en minutes. null : vide ; undefined : invalide ou hors bornes.

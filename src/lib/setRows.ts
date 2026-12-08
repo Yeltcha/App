@@ -47,23 +47,23 @@ export const previewSet = (r: RowState): PlannedSet => ({
 export function parseRow(r: RowState, index: number, cardio: boolean): PlannedSet | string {
   if (cardio) return parseCardioRow(r, index)
   const min = Number(r.repMin)
-  if (!Number.isInteger(min) || min < 1 || min > 100) return `Série ${index + 1} : nombre de ${cardio ? 'minutes' : 'répétitions'} invalide.`
-  const maxReps = !cardio && r.repMax ? Number(r.repMax) : null
+  if (!Number.isInteger(min) || min < 1 || min > 100) return `Série ${index + 1} : nombre de répétitions invalide.`
+  const maxReps = r.repMax ? Number(r.repMax) : null
   if (maxReps !== null && !(maxReps >= min && maxReps <= 100)) return `Série ${index + 1} : le maximum de répétitions doit être supérieur au minimum.`
-  const pct = !cardio && usesPct(r) ? parseDecimal(r.pct) : null
-  if (!cardio && usesPct(r) && !isValidBackoffPct(pct)) return `Série ${index + 1} : réduction invalide (un pourcentage entre 0 et 100, par exemple 10).`
-  const pct1rm = !cardio && usesPct1rm(r) ? parseDecimal(r.pct1rm) : null
-  if (!cardio && usesPct1rm(r) && !isValidPct1rm(pct1rm)) return `Série ${index + 1} : % du 1RM invalide (entre 20 et 110, par exemple 80).`
-  const workPct = !cardio && usesWorkPct(r) ? parseDecimal(r.work!) : null
-  if (!cardio && usesWorkPct(r) && !isValidWorkPct(workPct)) return `Série ${index + 1} : % de la charge de travail invalide (entre 5 et 100, par exemple 60).`
+  const pct = usesPct(r) ? parseDecimal(r.pct) : null
+  if (usesPct(r) && !isValidBackoffPct(pct)) return `Série ${index + 1} : réduction invalide (un pourcentage entre 0 et 100, par exemple 10).`
+  const pct1rm = usesPct1rm(r) ? parseDecimal(r.pct1rm) : null
+  if (usesPct1rm(r) && !isValidPct1rm(pct1rm)) return `Série ${index + 1} : % du 1RM invalide (entre 20 et 110, par exemple 80).`
+  const workPct = usesWorkPct(r) ? parseDecimal(r.work!) : null
+  if (usesWorkPct(r) && !isValidWorkPct(workPct)) return `Série ${index + 1} : % de la charge de travail invalide (entre 5 et 100, par exemple 60).`
   // Back-off en %, % du 1RM ou % de la charge de travail : la charge se calcule (depuis la top set, le 1RM ou la série de travail)
-  const fixedLoad = !cardio && pct === null && pct1rm === null && workPct === null
+  const fixedLoad = pct === null && pct1rm === null && workPct === null
   const weight = fixedLoad && r.weight.trim() ? parseDecimal(r.weight) : null
   if (fixedLoad && r.weight.trim() && weight === null) return `Série ${index + 1} : charge invalide.`
-  const tempo = cardio ? null : parseTempo(r.tempo)
+  const tempo = parseTempo(r.tempo)
   if (tempo === undefined) return `Série ${index + 1} : tempo invalide (4 temps séparés par des tirets, par exemple 3-1-X-0).`
   return {
-    kind: r.kind, rep_min: min, rep_max: maxReps, target_rpe: !cardio && r.rpe ? Number(r.rpe) : null,
+    kind: r.kind, rep_min: min, rep_max: maxReps, target_rpe: r.rpe ? Number(r.rpe) : null,
     target_weight_kg: weight, tempo, backoff_pct: pct, pct_1rm: pct1rm, work_pct: workPct,
   }
 }
