@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, unwrap } from '../lib/supabase'
-import { byId, useExerciseGyms, useExercises, useGyms } from '../lib/queries'
+import { byId, useExercises } from '../lib/queries'
 import type { Session, SessionExerciseNote, SessionSet } from '../lib/types'
 import { formatDuration, formatLongDate, localDateOf } from '../lib/dates'
 import { estimate1RM, formatKg, formatNumber } from '../lib/numbers'
@@ -10,7 +10,7 @@ import { formatRpe } from '../lib/rpe'
 import { SET_KIND_LABELS } from '../lib/setPlan'
 import { sessionSupersets, slotLabel } from '../lib/superset'
 import { groupByExercise } from '../lib/sessionSets'
-import { brandIn, setupLabel } from '../lib/machines'
+import { setupLabel } from '../lib/machines'
 import { ConfirmDialog } from '../components/Dialog'
 import { describeTempo } from '../lib/tempo'
 import { describeCardio, describeSessionCardio, metricsOf, sessionTarget } from '../lib/cardio'
@@ -22,8 +22,6 @@ export default function SessionDetailPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const exercises = byId(useExercises().data)
-  const gyms = byId(useGyms().data)
-  const exerciseGyms = useExerciseGyms().data ?? []
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
@@ -64,9 +62,6 @@ export default function SessionDetailPage() {
           )}
           <div className="fact"><dt>séries</dt><dd>{sets.length}</dd></div>
           {session.rpe && <div className="fact"><dt>RPE</dt><dd>{session.rpe}/10</dd></div>}
-          {session.gym_id && gyms.get(session.gym_id) && (
-            <div className="fact"><dt>salle</dt><dd>{gyms.get(session.gym_id)!.name}</dd></div>
-          )}
         </dl>
         {session.notes && <p className="notes">{session.notes}</p>}
       </header>
@@ -82,7 +77,7 @@ export default function SessionDetailPage() {
         return (
           <section key={pos} className="card" aria-labelledby={`d-${pos}`}>
             <h2 id={`d-${pos}`}>{slot && <span className="superset-tag" title={`Superset ${slot.letter}`}>{slotLabel(slot)}</span>}{ex?.name}</h2>
-            {ex?.requires_equipment && <p className="muted small">{setupLabel(ex, brandIn(ex, exerciseGyms, session.gym_id))}</p>}
+            {ex?.requires_equipment && <p className="muted small">{setupLabel(ex)}</p>}
             {tempo && <p className="muted small" title={describeTempo(tempo)}><span className="tempo-chip">Tempo {tempo}</span></p>}
             <ol className="set-summary">
               {group.map((s) => (

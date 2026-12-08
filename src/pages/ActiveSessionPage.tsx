@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
-import { byId, useExerciseGyms, useExercises, useGyms } from '../lib/queries'
+import { byId, useExercises } from '../lib/queries'
 import { ACTIVE_SESSION_KEY, lastSessionSets, sessionSetsKey, useActiveSession, useSessionSets } from '../lib/sessions'
 import { bestSuccessfulBar, isTestStep, loadBlockSteps, nextAttemptWeight, readSteps, type ForceBlock } from '../lib/forceBlocks'
 import type { PreviousSet } from '../lib/lastSession'
@@ -11,7 +11,7 @@ import { MUSCLE_LABELS, MUSCLE_ZONES, type Exercise, type OneRepMax, type Sessio
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatDuration, formatShortDate, todayISO } from '../lib/dates'
 import { groupByExercise } from '../lib/sessionSets'
-import { brandIn, musclesLabel, searchKey, searchLibrary, sessionLibrary, setupLabel } from '../lib/machines'
+import { musclesLabel, searchKey, searchLibrary, sessionLibrary, setupLabel } from '../lib/machines'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { StartSessionPicker } from '../components/StartSessionPicker'
 import { WorkoutNameForm } from '../components/WorkoutPlan'
@@ -51,10 +51,7 @@ function SessionRunner({ session }: { session: Session }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const exercises = useExercises()
-  const gyms = useGyms()
   const exerciseMap = byId(exercises.data)
-  const exerciseGyms = useExerciseGyms().data ?? []
-  const gym = gyms.data?.find((g) => g.id === session.gym_id)
   const [error, setError] = useState<unknown>(null)
   const [picking, setPicking] = useState(false)
   const [finishing, setFinishing] = useState(false)
@@ -409,7 +406,6 @@ function SessionRunner({ session }: { session: Session }) {
           </div>
         )}
         <p className="meta">
-          <span>{gym ? gym.name : 'Aucune salle précise'}</span>
           <span>Commencée il y a {formatDuration(Date.parse(session.started_at), now)}</span>
           {plan.data?.force && <span>{plan.data.force}</span>}
         </p>
@@ -427,7 +423,7 @@ function SessionRunner({ session }: { session: Session }) {
         <section className="card session-empty" aria-labelledby="empty-title">
           <h2 id="empty-title">Aucun exercice pour l’instant</h2>
           <p className="hint">
-            {gym ? `Cherche parmi les exercices sans machine et ceux des marques de ${gym.name}.` : 'Cherche parmi les exercices sans machine.'}
+            Cherche parmi tous les exercices, par nom, muscle ou marque.
           </p>
           <button type="button" className="primary" onClick={() => setPicking(true)}>
             <Icon name="search" /> Ajouter un exercice
@@ -495,7 +491,7 @@ function SessionRunner({ session }: { session: Session }) {
               </p>
             )}
             <p className="muted small exercise-meta">
-              {exercise?.requires_equipment && <span>{setupLabel(exercise, brandIn(exercise, exerciseGyms, session.gym_id))}</span>}
+              {exercise?.requires_equipment && <span>{setupLabel(exercise)}</span>}
               {!cardio && <span>{prev?.sets.length
                 ? `Dernière fois${prev.date ? ` (${formatShortDate(prev.date)})` : ''} : ${prev.sets.map((p) => `${formatNumber(p.weight_kg)} × ${p.reps}`).join(' · ')}`
                 : 'Première fois sur cet exercice'}</span>}
@@ -679,7 +675,7 @@ function SessionRunner({ session }: { session: Session }) {
       </Dialog>
 
       <Dialog open={picking} onClose={() => setPicking(false)} title="Ajouter un exercice">
-        <ExerciseSearch gymId={session.gym_id} gymName={gym?.name ?? null} onPick={addExercise} />
+        <ExerciseSearch onPick={addExercise} />
       </Dialog>
 
       <Dialog open={finishing} onClose={() => setFinishing(false)} title="Terminer la séance">
@@ -936,16 +932,10 @@ function CardioRow({ set, metrics, exerciseName, onUpdate, onToggle, onRemove }:
 }
 
 /**
- * Recherche d'un exercice à ajouter à la séance : exercices sans machine,
- * plus les machines rattachées à la salle de la séance.
+ * Recherche d'un exercice à ajouter à la séance, parmi tous les exercices (avec ou sans machine).
  */
-function ExerciseSearch({ gymId, gymName, onPick }: {
-  gymId: string | null
-  gymName: string | null
-  onPick: (exercise: Exercise) => void
-}) {
+function ExerciseSearch({ onPick }: { onPick: (exercise: Exercise) => void }) {
   const exercises = useExercises()
-  const links = useExerciseGyms()
   const [query, setQuery] = useState('')
   const input = useRef<HTMLInputElement>(null)
   // La fenêtre s'ouvre (showModal) après le rendu : on place le focus juste après
@@ -954,15 +944,13 @@ function ExerciseSearch({ gymId, gymName, onPick }: {
     return () => cancelAnimationFrame(frame)
   }, [])
   const library = useMemo(
-    () => sessionLibrary(exercises.data ?? [], links.data ?? [], gymId),
-    [exercises.data, links.data, gymId],
+    () => sessionLibrary(exercises.data ?? []),
+    [exercises.data],
   )
   const results = searchLibrary(library, query)
   const searching = searchKey(query) !== ''
-  const pending = exercises.isPending || (gymId !== null && links.isPending)
-  const machines = library.filter((e) => e.requires_equipment).length
-  // Sur machine : la marque de la salle de la séance
-  const tag = (exercise: Exercise) => setupLabel(exercise, brandIn(exercise, links.data ?? [], gymId))
+  const pending = exercises.isPending
+  const tag = (exercise: Exercise) => setupLabel(exercise)
   const item = (exercise: Exercise) => (
     <li key={exercise.id}>
       <button type="button" className="search-result" onClick={() => onPick(exercise)}
@@ -985,13 +973,6 @@ function ExerciseSearch({ gymId, gymName, onPick }: {
             placeholder="Exercice, muscle ou marque" autoComplete="off" autoCorrect="off" spellCheck={false} />
         </div>
       </search>
-      <p className="hint">
-        {gymId === null
-          ? 'Aucune salle choisie : seuls les exercices sans machine sont proposés.'
-          : machines
-            ? `Exercices sans machine et machines de la salle${gymName ? ` ${gymName}` : ''}.`
-            : 'Aucune machine rattachée à cette salle : seuls les exercices sans machine sont proposés.'}
-      </p>
       {pending ? <Loading /> : (
         <div className="search-results" aria-live="polite">
           {searching ? (

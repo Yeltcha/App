@@ -1,14 +1,14 @@
 import { Fragment, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { supabase } from '../lib/supabase'
-import { byId, useExerciseGyms, useExercises, useGyms } from '../lib/queries'
-import { SPECIALTY_LABELS, type Gym, type Specialty, type Workout, type WorkoutExercise } from '../lib/types'
+import { byId, useExercises } from '../lib/queries'
+import { SPECIALTY_LABELS, type Specialty, type Workout, type WorkoutExercise } from '../lib/types'
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { plannedRpeLoad, type ReferenceMax } from '../lib/oneRepMax'
 import { formatRpe, RPE_VALUES, rirFor } from '../lib/rpe'
 import { describeTempo, parseTempo } from '../lib/tempo'
 import { formatShortDate } from '../lib/dates'
-import { brandIn, exerciseChoices, setupLabel } from '../lib/machines'
+import { exerciseChoices, setupLabel } from '../lib/machines'
 import { restsAfter, slotLabel, supersetSlots, type SupersetSlot } from '../lib/superset'
 import { backoffReference, describeSet, isPrepKind, planSummary, isValidBackoffPct, isValidPct1rm, isValidWorkPct, plannedSetLoad, plannedSetLoads, plannedSets, SET_KIND_LABELS, SET_KINDS, workReference, type PlannedSet, type SetKind } from '../lib/setPlan'
 import { DEFAULT_PREP, parseRow, parseRows, prepRow, previewSet, resizeRows, rowActions, simplePlan, splitPrep, toRow, usesPct, usesPct1rm, usesWorkPct, type RowState } from '../lib/setRows'
@@ -20,13 +20,12 @@ import { CARDIO_LABELS, cardioTarget, emptyCardioFields, parseDuration, parseMet
 import { DeleteButton } from './Icon'
 
 /**
- * Contenu d'une séance du programme : salle, bonus, exercices (ordre,
+ * Contenu d'une séance du programme : bonus, exercices (ordre,
  * supersets, réglages) et ajout d'exercice. Sert à la vue liste et au
  * panneau de la programmation par blocs.
  */
-export function WorkoutBody({ workout, gyms, maxes, assigned, onChanged, onError }: {
+export function WorkoutBody({ workout, maxes, assigned, onChanged, onError }: {
   workout: Workout & { exercises: WorkoutExercise[] }
-  gyms: Gym[]
   maxes: Map<string, ReferenceMax> | undefined
   /** Le programme est attribué à un athlète */
   assigned: boolean
@@ -70,7 +69,6 @@ export function WorkoutBody({ workout, gyms, maxes, assigned, onChanged, onError
   const slots = supersetSlots(list)
   return (
     <>
-      <WorkoutGymField key={`gym-${workout.id}`} workout={workout} gyms={gyms} onSaved={onChanged} />
       <WorkoutBonusField key={`bonus-${workout.id}`} workout={workout} onSaved={onChanged} />
       {list.length === 0 ? <p className="muted small">Aucun exercice.</p> : (
         <ol className="plain-list exercise-plan">
@@ -85,7 +83,7 @@ export function WorkoutBody({ workout, gyms, maxes, assigned, onChanged, onError
                   </button>
                 </li>
               )}
-              <PlanRow item={we} gymId={workout.gym_id} index={ei} count={list.length} max={maxes?.get(we.exercise_id)} slot={slots[ei]}
+              <PlanRow item={we} index={ei} count={list.length} max={maxes?.get(we.exercise_id)} slot={slots[ei]}
                 onEdit={() => setEditing({ item: we })}
                 onMove={(d) => moveExercise(ei, d)}
                 onDelete={() => deleteExercise(ei)} />
@@ -143,33 +141,15 @@ function WorkoutBonusField({ workout, onSaved }: { workout: Workout; onSaved: ()
   )
 }
 
-function WorkoutGymField({ workout, gyms, onSaved }: { workout: Workout; gyms: { id: string; name: string }[]; onSaved: () => unknown }) {
-  return (
-    <div className="field inline">
-      <label htmlFor={`gym-${workout.id}`}>Salle</label>
-      <select id={`gym-${workout.id}`} defaultValue={workout.gym_id ?? ''}
-        onChange={async (e) => {
-          await supabase.from('workouts').update({ gym_id: e.target.value || null }).eq('id', workout.id)
-          onSaved()
-        }}>
-        <option value="">Aucune salle (sans machine)</option>
-        {gyms.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-      </select>
-    </div>
-  )
-}
-
-function PlanRow({ item, gymId, index, count, max, slot, onEdit, onMove, onDelete }: {
-  item: WorkoutExercise; gymId: string | null; index: number; count: number; max: ReferenceMax | undefined
+function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
+  item: WorkoutExercise; index: number; count: number; max: ReferenceMax | undefined
   slot: SupersetSlot | null
   onEdit: () => void; onMove: (d: -1 | 1) => void; onDelete: () => void
 }) {
   const exercises = byId(useExercises().data)
   const exercise = exercises.get(item.exercise_id)
   const name = exercise?.name ?? 'Exercice'
-  const links = useExerciseGyms().data ?? []
-  // Machine : la marque de la salle de la séance
-  const machineText = exercise?.requires_equipment ? setupLabel(exercise, brandIn(exercise, links, gymId)) : ''
+  const machineText = exercise?.requires_equipment ? setupLabel(exercise) : ''
   const sets = plannedSets(item)
   const cardio = item.specialty === 'cardio'
   // Échauffements et montées en gamme suivis de séries identiques : résumé « 3 × 8 » plus la liste de préparation
@@ -264,8 +244,6 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   onDone: () => void
 }) {
   const exercises = useExercises()
-  const links = useExerciseGyms()
-  const gyms = useGyms()
   // Choix = identifiant de l'exercice
   const [choice, setChoice] = useState(item ? (item.force_block_id ? `bloc:${item.force_block_id}` : item.exercise_id) : '')
   // Bloc Force : « bloc:id »
@@ -297,11 +275,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const rpeLoad = targetRpe !== null ? plannedRpeLoad({ specialty, target_rpe: targetRpe, rep_min: Number(repMin) }, max) : null
 
   const allExercises = exercises.data ?? []
-  const choices = exerciseChoices(allExercises, links.data ?? [], workout.gym_id)
-  const gymName = workout.gym_id ? gyms.data?.find((g) => g.id === workout.gym_id)?.name ?? '' : ''
-  const choiceKeys = new Set([...choices.free, ...choices.brands.flatMap((g) => g.items)].map((x) => x.id))
-  // L'exercice déjà programmé reste proposé même s'il n'est plus dans la liste (salle changée…)
-  const current = item && !choice.startsWith('bloc:') && !choiceKeys.has(choice) ? allExercises.find((x) => x.id === item.exercise_id) : undefined
+  const choices = exerciseChoices(allExercises)
 
   const commonRow = (): RowState => ({ kind: 'normal', repMin, repMax, rpe, weight: weightText, tempo: tempoText, pct: '', pct1rm: '', ...cardioFields })
 
@@ -437,26 +411,19 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
               {forceBlocks.data!.map((b) => <option key={b.id} value={`bloc:${b.id}`}>{b.name} (bloc Force)</option>)}
             </optgroup>
           )}
-          {current && (
-            <option value={choice}>{current.requires_equipment ? `${current.name} · ${setupLabel(current, brandIn(current, links.data ?? [], workout.gym_id))}` : current.name} (actuel)</option>
-          )}
           <optgroup label="Sans machine">
             {choices.free.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </optgroup>
           {choices.brands.map((group) => (
             <optgroup key={group.brand} label={group.brand}>
               {group.items.map((exercise) => (
-                <option key={exercise.id} value={exercise.id}>
-                  {`${exercise.name} · ${setupLabel(exercise, brandIn(exercise, links.data ?? [], workout.gym_id))}`}
-                </option>
+                <option key={exercise.id} value={exercise.id}>{`${exercise.name} · ${setupLabel(exercise)}`}</option>
               ))}
             </optgroup>
           ))}
         </select>
         <span className="hint">
-          {workout.gym_id
-            ? `Salle de la séance : ${gymName}. Exercices sans machine, puis les machines de la salle, par marque.`
-            : 'Aucune salle choisie pour cette séance : seuls les exercices sans machine sont proposés. Choisis la salle sur la séance pour voir ses machines.'}
+          Exercices sans machine, puis les machines rangées par marque.
         </span>
       </div>
       {block ? <BlockChoiceInfo block={block} exerciseName={allExercises.find((x) => x.id === block.exercise_id)?.name ?? ''} /> : (<>

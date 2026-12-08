@@ -1,5 +1,5 @@
 // Test de bout en bout de la séance libre : « Ajouter un exercice » ouvre une recherche
-// parmi les exercices sans machine et les machines rattachées à la salle ; l'aide au chargement de la barre ne s'affiche que pour
+// parmi tous les exercices (avec ou sans machine) ; l'aide au chargement de la barre ne s'affiche que pour
 // la force à la barre libre ; les options d'exercice sont dans un menu « Options ».
 // Prérequis : `npx supabase start`, puis `npm run build`.
 // Lance : `npm run test:e2e:seance-libre` (la base locale est réinitialisée).
@@ -41,32 +41,21 @@ const { data: created, error } = await admin.auth.admin.createUser({
 if (error) throw error
 const athleteId = created.user.id
 
-// Machines : chaque exercice sur machine a sa position, sa marque et ses salles
+// Machines : chaque exercice sur machine a ses positions et ses marques
 const exercises = await one(admin.from('exercises').select('id, name'))
 const exerciseId = (name) => {
   const found = exercises.find((e) => e.name === name)
   if (!found) throw new Error(`Exercice introuvable : ${name}`)
   return found.id
 }
-const gym = await one(admin.from('gyms').insert({ name: 'Salle Centre' }).select().single())
-const garage = await one(admin.from('gyms').insert({ name: 'Salle Garage' }).select().single())
 const onMachine = (name, fields) => one(admin.from('exercises').update({ requires_equipment: true, material: null, ...fields }).eq('id', exerciseId(name)))
-await onMachine('Presse à cuisses', { machine_position: 'allonge', brands: ['Technogym'] })
-await onMachine('Pec deck', { machine_position: 'assis', brands: ['Technogym'] })
-await onMachine('Leg curl', { machine_position: 'assis', brands: ['Matrix', 'Technogym'] })
-const [viking, hammer] = await one(admin.from('exercises').insert([
-  { name: 'Viking press', muscle_group: 'epaules', secondary_muscles: ['triceps'], requires_equipment: true, machine_position: 'debout', brands: ['GYM80'] },
-  { name: 'Presse Hammer', muscle_group: 'quadriceps', requires_equipment: true, machine_position: 'allonge', brands: ['Hammer Strength'] },
+await onMachine('Presse à cuisses', { positions: ['allonge'], brands: ['Technogym'] })
+await onMachine('Pec deck', { positions: ['assis'], brands: ['Technogym'] })
+await onMachine('Leg curl', { positions: ['assis', 'allonge'], brands: ['Matrix', 'Technogym'] })
+const [viking] = await one(admin.from('exercises').insert([
+  { name: 'Viking press', muscle_group: 'epaules', secondary_muscles: ['triceps'], requires_equipment: true, positions: ['debout'], brands: ['GYM80'] },
+  { name: 'Presse Hammer', muscle_group: 'quadriceps', requires_equipment: true, positions: ['allonge'], brands: ['Hammer Strength'] },
 ]).select().order('name', { ascending: false }))
-// Salle Centre : presse Technogym, pec deck, Viking press, leg curl Matrix ; Salle Garage : leg curl Technogym et presse Hammer Strength
-await one(admin.from('exercise_gyms').insert([
-  { exercise_id: exerciseId('Presse à cuisses'), gym_id: gym.id, brand: 'Technogym' },
-  { exercise_id: exerciseId('Pec deck'), gym_id: gym.id, brand: 'Technogym' },
-  { exercise_id: viking.id, gym_id: gym.id, brand: 'GYM80' },
-  { exercise_id: exerciseId('Leg curl'), gym_id: gym.id, brand: 'Matrix' },
-  { exercise_id: exerciseId('Leg curl'), gym_id: garage.id, brand: 'Technogym' },
-  { exercise_id: hammer.id, gym_id: garage.id, brand: 'Hammer Strength' },
-]))
 
 const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '5173', '--strictPort'], { stdio: 'ignore' })
 for (let i = 0; i < 50; i++) {
@@ -84,35 +73,35 @@ try {
   athlete.on('pageerror', (e) => errors.push(e.message))
   athlete.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()) })
 
-  step('Séance libre à la Salle Centre : un bouton « Ajouter un exercice », sans catalogue')
+  step('Séance libre : un bouton « Ajouter un exercice », sans catalogue')
   await athlete.goto(APP)
   await athlete.getByLabel('Email').fill(ATHLETE.email)
   await athlete.getByLabel('Mot de passe').fill(ATHLETE.password)
   await athlete.getByRole('button', { name: 'Se connecter' }).click()
   await athlete.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Séance' }).click()
   await athlete.getByRole('button', { name: 'Démarrer une séance libre' }).click()
-  await athlete.getByLabel('Dans quelle salle es-tu ?').selectOption({ label: 'Salle Centre' })
+  assert(await athlete.getByLabel('Dans quelle salle es-tu ?').count() === 0, 'plus de choix de salle au démarrage')
   await athlete.getByRole('button', { name: 'C’est parti' }).click()
   await athlete.getByRole('heading', { name: 'Aucun exercice pour l’instant' }).waitFor()
   assert(await athlete.getByRole('searchbox').count() === 0, 'plus de catalogue ni de recherche affichés d’emblée')
   await shot(athlete, 'libre-vide')
 
-  step('La recherche propose les exercices sans machine et les machines de la salle')
+  step('La recherche propose tous les exercices, avec ou sans machine')
   await athlete.getByRole('button', { name: 'Ajouter un exercice' }).click()
   const dialog = athlete.getByRole('dialog', { name: 'Ajouter un exercice' })
   const search = dialog.getByRole('searchbox', { name: 'Rechercher un exercice' })
   await search.waitFor()
   assert(await search.evaluate((el) => el === document.activeElement), 'le champ de recherche a le focus')
   await dialog.getByRole('region', { name: 'Pectoraux' }).waitFor()
-  assert(await dialog.getByText('Exercices sans machine et machines de la salle Salle Centre.').isVisible(), 'la salle est rappelée')
   await shot(athlete, 'libre-recherche')
   const results = dialog.getByRole('list', { name: 'Résultats' })
   await search.fill('leg curl')
-  await results.getByRole('button', { name: 'Leg curl, Matrix · assis' }).waitFor()
-  assert(true, 'une machine de plusieurs marques montre celle de la salle')
+  await results.getByRole('button', { name: 'Leg curl, Matrix, Technogym · assis ou allongé' }).waitFor()
+  assert(true, 'une machine montre toutes ses marques et positions')
   await search.fill('presse')
   await results.getByRole('button', { name: 'Presse à cuisses, Technogym · allongé' }).waitFor()
-  assert(await results.getByRole('button', { name: /Hammer Strength/ }).count() === 0, 'la presse Hammer Strength de l’autre salle n’est pas proposée')
+  await results.getByRole('button', { name: 'Presse Hammer, Hammer Strength · allongé' }).waitFor()
+  assert(true, 'toutes les machines sont proposées, quelle que soit la marque')
   await search.fill('developpe militaire')
   await results.getByRole('button', { name: 'Développé militaire barre, Barre olympique' }).waitFor()
   const militaire = (await results.getByRole('button').allTextContents()).join('|')
@@ -124,7 +113,7 @@ try {
   await dialog.getByText('Aucun exercice ne correspond.').waitFor()
   assert(true, 'aucun résultat : message clair')
 
-  step('Choisir un exercice sur une machine de la salle')
+  step('Choisir un exercice sur machine')
   await search.fill('pec')
   await shot(athlete, 'libre-resultats')
   await results.getByRole('button', { name: 'Pec deck, Technogym · assis' }).click()
@@ -176,7 +165,7 @@ try {
 
   step('Séance programmée : disques seulement pour la force à la barre libre')
   const program = await one(admin.from('programs').insert({ name: 'Force', athlete_id: athleteId, created_by: athleteId }).select().single())
-  const workout = await one(admin.from('workouts').insert({ program_id: program.id, name: 'Haut et bas', position: 0, gym_id: gym.id }).select().single())
+  const workout = await one(admin.from('workouts').insert({ program_id: program.id, name: 'Haut et bas', position: 0 }).select().single())
   await one(admin.from('workout_exercises').insert([
     { workout_id: workout.id, exercise_id: exerciseId('Squat barre'), position: 0, target_sets: 3, rep_min: 5, target_weight_kg: 100, specialty: 'force' },
     { workout_id: workout.id, exercise_id: exerciseId('Développé couché barre'), position: 1, target_sets: 3, rep_min: 8, target_weight_kg: 80, specialty: 'bodybuilding' },
@@ -189,7 +178,6 @@ try {
   await athlete.getByRole('button', { name: 'Démarrer Haut et bas' }).click()
   await athlete.getByRole('button', { name: 'C’est parti' }).click()
   await athlete.getByRole('region', { name: 'Squat barre' }).waitFor()
-  assert(await athlete.locator('.page-head .meta').getByText('Salle Centre').isVisible(), 'la salle de la séance programmée est bien proposée par défaut')
   assert(await athlete.getByRole('region', { name: 'Squat barre' }).getByRole('img', { name: /Chargement de la barre/ }).count() === 1, 'squat en force à la barre libre : schéma des disques')
   assert(await athlete.getByRole('region', { name: 'Développé couché barre' }).getByRole('img', { name: /Chargement de la barre/ }).count() === 0, 'développé couché en bodybuilding : pas de disques')
   assert(await athlete.getByRole('region', { name: 'Viking press' }).getByRole('img', { name: /Chargement de la barre/ }).count() === 0, 'Viking press (machine) en force : pas de disques')

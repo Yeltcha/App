@@ -38,7 +38,6 @@ const { error } = await admin.auth.admin.createUser({
   email: COACH.email, password: COACH.password, email_confirm: true, user_metadata: { full_name: COACH.name },
 })
 if (error) throw error
-await one(admin.from('gyms').insert({ name: 'Salle Centre' }))
 
 const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '5173', '--strictPort'], { stdio: 'ignore' })
 for (let i = 0; i < 50; i++) {
@@ -125,8 +124,6 @@ try {
   await coach.getByRole('group', { name: 'Espace' }).getByRole('button', { name: 'Athlète' }).click()
   await coach.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Séance', exact: true }).click()
   await coach.getByRole('button', { name: 'Démarrer une séance libre' }).click()
-  await coach.locator('#gym option', { hasText: 'Salle Centre' }).waitFor({ state: 'attached' })
-  await coach.getByLabel('Dans quelle salle es-tu ?').selectOption({ label: 'Salle Centre' })
   await coach.getByRole('button', { name: 'C’est parti' }).click()
   await coach.getByRole('button', { name: 'Ajouter un exercice' }).click()
   const search = coach.getByRole('dialog', { name: 'Ajouter un exercice' })

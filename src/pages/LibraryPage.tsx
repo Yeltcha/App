@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
-import { byId, useExerciseGyms, useExercises, useGyms } from '../lib/queries'
+import { useExercises } from '../lib/queries'
 import { exerciseMuscles, groupByMuscle, matchesExercise, musclesLabel, setupLabel } from '../lib/machines'
 import {
   MATERIAL_LABELS, MUSCLE_LABELS, MUSCLE_ZONES, POSITION_LABELS,
@@ -23,11 +22,9 @@ const COMMON_BRANDS = ['Technogym', 'Matrix', 'Hammer Strength', 'Life Fitness',
 
 type SetupFilter = '' | 'machine' | 'libre'
 
-/** Les exercices de la bibliothèque : chacun dit s'il se fait sur machine (et dans quelles salles) ou avec quel matériel. */
+/** Les exercices de la bibliothèque : chacun dit s'il se fait sur machine (marques, positions) ou avec quel matériel. */
 export default function LibraryPage() {
   const exercises = useExercises()
-  const links = useExerciseGyms()
-  const gyms = byId(useGyms().data)
   const [editing, setEditing] = useState<Exercise | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Exercise | null>(null)
   const [error, setError] = useState<unknown>(null)
@@ -55,13 +52,6 @@ export default function LibraryPage() {
   }
 
   function card(ex: Exercise) {
-    // Salles de la machine, avec la marque de chacune quand la machine en a plusieurs
-    const several = (ex.brands?.length ?? 0) > 1
-    const gymNames = ex.requires_equipment
-      ? (links.data ?? []).filter((l) => l.exercise_id === ex.id && gyms.has(l.gym_id))
-        .map((l) => `${gyms.get(l.gym_id)!.name}${several && l.brand ? ` (${l.brand})` : ''}`)
-        .sort((a, b) => a.localeCompare(b, 'fr'))
-      : []
     return (
       <li key={ex.id} className="card row between wrap">
         <span className="item-text">
@@ -70,9 +60,6 @@ export default function LibraryPage() {
           <span className="exercise-setup small">
             <span className={ex.requires_equipment ? 'setup-tag is-machine' : 'setup-tag'}>{ex.requires_equipment ? 'Machine' : 'Sans machine'}</span>
             <span>{ex.requires_equipment ? setupLabel(ex) : ex.material ? MATERIAL_LABELS[ex.material] : 'Matériel non précisé'}</span>
-            {ex.requires_equipment && (
-              <span className="muted">{gymNames.length ? gymNames.join(', ') : 'Aucune salle'}</span>
-            )}
           </span>
         </span>
         <span className="row">
@@ -91,7 +78,7 @@ export default function LibraryPage() {
       </div>
       <search>
         <label htmlFor="lib-search" className="visually-hidden">Rechercher un exercice</label>
-        <input id="lib-search" type="search" placeholder="Rechercher un exercice ou un muscle…" value={filter} onChange={(e) => setFilter(e.target.value)} />
+        <input id="lib-search" type="search" placeholder="Rechercher un exercice, un muscle ou une marque…" value={filter} onChange={(e) => setFilter(e.target.value)} />
       </search>
       {all.length > 0 && (
         <div className="lib-filters">
@@ -163,42 +150,27 @@ const MATERIALS = Object.keys(MATERIAL_LABELS) as Material[]
 /**
  * Fiche exercice, dans l'ordre :
  * nom → muscle principal → muscles annexes → machine ?
- *   oui : position → marque → salle(s)
- *   non : matériel (pas de salle)
+ *   oui : position(s) → marque(s)
+ *   non : matériel
  */
 function ExerciseForm({ exercise, onDone, onDelete }: { exercise: Exercise | null; onDone: () => void; onDelete?: () => void }) {
   const queryClient = useQueryClient()
-  const gyms = useGyms().data ?? []
   const allExercises = useExercises().data ?? []
-  const links = useExerciseGyms().data ?? []
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [main, setMain] = useState<MuscleGroup>(exercise?.muscle_group ?? 'pectoraux')
   const [secondary, setSecondary] = useState<MuscleGroup[]>(exercise ? exerciseMuscles(exercise).slice(1) : [])
   // null : pas encore répondu (nouvel exercice)
   const [machine, setMachine] = useState<boolean | null>(exercise ? exercise.requires_equipment : null)
-  const [position, setPosition] = useState<MachinePosition | null>(exercise?.machine_position ?? null)
+  const [positions, setPositions] = useState<MachinePosition[]>(exercise?.positions ?? [])
   const [brands, setBrands] = useState<string[]>(exercise?.brands ?? [])
   const [brandDraft, setBrandDraft] = useState('')
-  const savedLinks = exercise ? links.filter((l) => l.exercise_id === exercise.id) : []
-  const savedGyms = savedLinks.map((l) => l.gym_id)
-  const [gymIds, setGymIds] = useState<string[] | null>(null)
-  const pickedGyms = (gymIds ?? savedGyms).filter((id) => gyms.some((g) => g.id === id))
-  // Marque de la machine dans chaque salle (choisie quand la machine a plusieurs marques)
-  const [gymBrands, setGymBrands] = useState<Record<string, string>>(() =>
-    Object.fromEntries(savedLinks.filter((l) => l.brand).map((l) => [l.gym_id, l.brand!])))
   const [material, setMaterial] = useState<Material | null>(exercise?.material ?? null)
   const others = secondary.filter((m) => m !== main)
   const sameBrand = (a: string, b: string) => a.trim().toLocaleLowerCase('fr') === b.trim().toLocaleLowerCase('fr')
   const knownBrands = [...new Set([...allExercises.flatMap((e) => e.brands ?? []), ...COMMON_BRANDS])]
     .filter((b) => !brands.some((x) => sameBrand(x, b)))
     .sort((a, b) => a.localeCompare(b, 'fr'))
-  /** Marque retenue dans une salle : celle choisie, ou la seule marque de la machine. */
-  const brandAt = (gymId: string) => {
-    const chosen = gymBrands[gymId]
-    if (chosen && brands.some((b) => sameBrand(b, chosen))) return brands.find((b) => sameBrand(b, chosen))!
-    return brands.length === 1 ? brands[0] : null
-  }
 
   /** Ajoute la marque saisie (sans doublon). Renvoie la liste à jour. */
   function addBrand(): string[] {
@@ -213,31 +185,24 @@ function ExerciseForm({ exercise, onDone, onDelete }: { exercise: Exercise | nul
   const removeBrand = (name: string) => setBrands(brands.filter((b) => b !== name))
 
   const toggleMuscle = (m: MuscleGroup) => setSecondary((list) => (list.includes(m) ? list.filter((x) => x !== m) : [...list, m]))
-  const toggleGym = (id: string) => setGymIds(pickedGyms.includes(id) ? pickedGyms.filter((x) => x !== id) : [...pickedGyms, id])
+  const togglePosition = (p: MachinePosition) => setPositions((list) => (list.includes(p) ? list.filter((x) => x !== p) : [...list, p]))
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
     if (machine === null) return setError('Indique si l’exercice se fait sur une machine.')
-    if (machine && !position) return setError('Choisis la position sur la machine : assis, debout ou allongé.')
-    if (machine && gyms.length > 0 && pickedGyms.length === 0) return setError('Choisis au moins une salle où se trouve la machine.')
+    if (machine && positions.length === 0) return setError('Choisis au moins une position sur la machine : assis, debout ou allongé.')
     if (!machine && !material) return setError('Choisis le matériel utilisé.')
     // Une marque encore dans le champ compte aussi
     const finalBrands = machine ? addBrand() : []
-    const brandOf = (gymId: string) => {
-      const chosen = gymBrands[gymId]
-      const found = chosen ? finalBrands.find((b) => sameBrand(b, chosen)) : undefined
-      return found ?? (finalBrands.length === 1 ? finalBrands[0] : null)
-    }
-    const missing = machine && finalBrands.length > 1 ? pickedGyms.find((g) => !brandOf(g)) : undefined
-    if (missing) return setError(`Choisis la marque de la machine à ${gyms.find((g) => g.id === missing)?.name ?? 'cette salle'}.`)
     const values = {
       name: String(f.get('name')).trim(),
       muscle_group: main,
       // Dans l'ordre des zones du corps, sans le muscle principal
       secondary_muscles: MUSCLE_ZONES.flatMap((z) => z.muscles).filter((m) => others.includes(m)),
       requires_equipment: machine,
-      machine_position: machine ? position : null,
+      // Dans l'ordre assis, debout, allongé
+      positions: machine ? POSITIONS.filter((p) => positions.includes(p)) : [],
       brands: finalBrands,
       material: machine ? null : material,
       description: String(f.get('description')).trim() || null,
@@ -250,21 +215,6 @@ function ExerciseForm({ exercise, onDone, onDelete }: { exercise: Exercise | nul
     if (result.error) {
       setPending(false)
       return setError(friendlyError(result.error.message))
-    }
-    // Salles de la machine (un exercice sans machine n'en a pas : la base les retire d'elle-même)
-    const id = (result.data as Exercise).id
-    const wanted = machine ? pickedGyms : []
-    const removed = savedGyms.filter((g) => !wanted.includes(g))
-    const results = await Promise.all([
-      wanted.length
-        ? supabase.from('exercise_gyms').upsert(wanted.map((gym_id) => ({ exercise_id: id, gym_id, brand: brandOf(gym_id) })), { onConflict: 'exercise_id,gym_id' })
-        : null,
-      removed.length ? supabase.from('exercise_gyms').delete().eq('exercise_id', id).in('gym_id', removed) : null,
-    ])
-    const failed = results.find((r) => r?.error)
-    if (failed?.error) {
-      setPending(false)
-      return setError(failed.error.message)
     }
     await queryClient.invalidateQueries()
     onDone()
@@ -321,18 +271,19 @@ function ExerciseForm({ exercise, onDone, onDelete }: { exercise: Exercise | nul
 
       {machine === true && (
         <div className="setup-branch stack" role="group" aria-label="Machine">
-          <fieldset className="segmented">
-            <legend>Position</legend>
+          <fieldset className="segmented" aria-describedby="ex-positions-hint">
+            <legend>Position(s)</legend>
             {POSITIONS.map((p) => (
               <label key={p}>
-                <input type="radio" name="position" checked={position === p} onChange={() => setPosition(p)} />
+                <input type="checkbox" name="positions" value={p} checked={positions.includes(p)} onChange={() => togglePosition(p)} />
                 {POSITION_LABELS[p]}
               </label>
             ))}
           </fieldset>
+          <p className="hint" id="ex-positions-hint">Plusieurs choix possibles, par exemple un leg curl assis et allongé.</p>
           <fieldset className="muscle-picker stack-sm" aria-describedby="ex-brands-hint">
             <legend>Marque(s) <span className="muted">(facultatif)</span></legend>
-            <p className="hint" id="ex-brands-hint">Une même machine peut exister en plusieurs marques selon la salle (ex. Matrix chez Basic-Fit, Technogym chez Fitness Park).</p>
+            <p className="hint" id="ex-brands-hint">Une même machine peut exister en plusieurs marques (ex. adducteurs Matrix et Technogym).</p>
             {brands.length > 0 && (
               <ul className="plain-list brand-chips" aria-label="Marques de la machine">
                 {brands.map((b) => (
@@ -354,43 +305,12 @@ function ExerciseForm({ exercise, onDone, onDelete }: { exercise: Exercise | nul
               <button type="button" onClick={() => addBrand()} disabled={!brandDraft.trim()}>Ajouter la marque</button>
             </div>
           </fieldset>
-          <fieldset className="muscle-picker stack-sm" aria-describedby="ex-gyms-hint">
-            <legend>Salle(s) attachée(s)</legend>
-            {gyms.length === 0 ? (
-              <p className="hint" id="ex-gyms-hint">
-                Aucune salle pour l’instant. Ajoute-les dans l’onglet <Link to="/salles">Salles</Link>, puis reviens les attacher.
-              </p>
-            ) : (
-              <>
-                <p className="hint" id="ex-gyms-hint">La machine n’est proposée en séance que dans les salles choisies.</p>
-                <div className="muscle-chips" role="group" aria-label="Salles">
-                  {gyms.map((g) => (
-                    <button key={g.id} type="button" aria-pressed={pickedGyms.includes(g.id)} onClick={() => toggleGym(g.id)}>{g.name}</button>
-                  ))}
-                </div>
-                {brands.length > 1 && pickedGyms.length > 0 && (
-                  <div className="gym-brands stack-sm">
-                    {gyms.filter((g) => pickedGyms.includes(g.id)).map((g) => (
-                      <div key={g.id} className="field inline">
-                        <label htmlFor={`ex-gym-brand-${g.id}`}>Marque à {g.name}</label>
-                        <select id={`ex-gym-brand-${g.id}`} value={brandAt(g.id) ?? ''}
-                          onChange={(e) => setGymBrands({ ...gymBrands, [g.id]: e.target.value })}>
-                          <option value="" disabled>Choisir…</option>
-                          {brands.map((b) => <option key={b} value={b}>{b}</option>)}
-                        </select>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-          </fieldset>
         </div>
       )}
 
       {machine === false && (
         <div className="setup-branch stack" role="group" aria-label="Sans machine">
-          <fieldset className="segmented" aria-describedby="ex-material-hint">
+          <fieldset className="segmented">
             <legend>Matériel</legend>
             {MATERIALS.map((m) => (
               <label key={m}>
@@ -399,7 +319,6 @@ function ExerciseForm({ exercise, onDone, onDelete }: { exercise: Exercise | nul
               </label>
             ))}
           </fieldset>
-          <p className="hint" id="ex-material-hint">Pas de salle attachée : l’exercice est proposé dans toutes les salles.</p>
         </div>
       )}
 
