@@ -4,7 +4,7 @@ import {
 
 type Setup = Pick<Exercise, 'requires_equipment'> & Partial<Pick<Exercise, 'positions' | 'brands' | 'material'>>
 
-const POSITION_ORDER = Object.keys(POSITION_LABELS) as MachinePosition[]
+export const POSITION_ORDER = Object.keys(POSITION_LABELS) as MachinePosition[]
 
 /** « assis ou allongé » : positions possibles, dans l'ordre assis, debout, allongé. */
 export function positionsLabel(positions: MachinePosition[] | undefined): string {
@@ -12,13 +12,21 @@ export function positionsLabel(positions: MachinePosition[] | undefined): string
   return list.length > 1 ? `${list.slice(0, -1).join(', ')} ou ${list.at(-1)}` : list[0] ?? ''
 }
 
+/** Position et marque choisies en séance, à la place de celles de la fiche. */
+export interface SetupChoice {
+  position?: MachinePosition | null
+  brand?: string | null
+}
+
 /**
  * Comment se fait l'exercice, en quelques mots :
  * « Technogym · assis ou allongé » ou « Machine · debout » sur machine, sinon le matériel (« Haltères »), ou « Sans machine ».
+ * `chosen` : la position et la marque retenues en séance.
  */
-export function setupLabel(e: Setup): string {
+export function setupLabel(e: Setup, chosen?: SetupChoice): string {
   if (e.requires_equipment) {
-    return [(e.brands ?? []).join(', ') || 'Machine', positionsLabel(e.positions)].filter(Boolean).join(' · ')
+    const brands = chosen?.brand?.trim() || (e.brands ?? []).join(', ') || 'Machine'
+    return [brands, positionsLabel(chosen?.position ? [chosen.position] : e.positions)].filter(Boolean).join(' · ')
   }
   return e.material ? MATERIAL_LABELS[e.material] : 'Sans machine'
 }
