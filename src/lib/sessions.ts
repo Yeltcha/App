@@ -100,7 +100,7 @@ export async function startSession({ athleteId, workout, name }: StartOptions): 
         target_rpe: p.specialty === 'cardio' ? null : planned.target_rpe,
         tempo: p.specialty === 'cardio' ? null : planned.tempo ?? null,
         set_kind: planned.kind,
-        // Seulement s'il y en a un : la séance démarre même si la base n'a pas encore la colonne
+        // Back-off en % : sa charge suivra celle de sa top set
         ...(p.specialty !== 'cardio' && planned.backoff_pct != null ? { backoff_pct: planned.backoff_pct } : {}),
         // Échauffement ou montée en gamme en % : sa charge suivra celle de la série de travail
         ...(p.specialty !== 'cardio' && planned.work_pct != null ? { work_pct: planned.work_pct } : {}),

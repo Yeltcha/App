@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { loadFromRpe, percentOf1RM, rirFor, roundLoad } from './rpe'
+import { best1RM, loadFromRpe, percentOf1RM, rirFor, roundLoad } from './rpe'
+
+describe('best1RM', () => {
+  const estimates = [
+    { exercise_id: 'squat', estimated_1rm_kg: '118.5' },
+    { exercise_id: 'squat', estimated_1rm_kg: null },
+    { exercise_id: 'bench', estimated_1rm_kg: 90 },
+  ]
+  it('le plus haut des estimés et des testés, pour cet exercice seulement', () => {
+    expect(best1RM('squat', estimates, [{ exercise_id: 'squat', weight_kg: '115' }])).toBe(118.5)
+    expect(best1RM('squat', estimates, [{ exercise_id: 'squat', weight_kg: 125 }, { exercise_id: 'bench', weight_kg: 200 }])).toBe(125)
+  })
+  it('0 sans aucune donnée', () => {
+    expect(best1RM('deadlift', estimates, [])).toBe(0)
+  })
+})
 
 describe('percentOf1RM', () => {
   it('reprend la table de référence', () => {

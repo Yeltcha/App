@@ -14,11 +14,6 @@ export function formatMonth(yearMonth: string): string {
     .toLocaleString('fr-FR', { month: 'long', year: 'numeric' })
 }
 
-/** « novembre » */
-export function formatMonthName(yearMonth: string): string {
-  return Temporal.PlainYearMonth.from(yearMonth).toPlainDate({ day: 1 }).toLocaleString('fr-FR', { month: 'long' })
-}
-
 /**
  * Grille d'un mois, semaine par semaine du lundi au dimanche : la date (AAAA-MM-JJ)
  * de chaque jour du mois, null pour les cases avant le 1er et après le dernier jour.

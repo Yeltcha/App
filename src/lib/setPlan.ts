@@ -226,7 +226,6 @@ interface SessionBackoffSource {
   id: string
   set_kind: SetKind
   backoff_pct: number | string | null
-  /** Absent si la base n'a pas encore la colonne */
   work_pct?: number | string | null
   done: boolean
 }

@@ -3,17 +3,14 @@ import { sessionKinds, sessionNames } from './sessionKinds'
 
 describe('types de séance', () => {
   it('séance libre de bodybuilding', () => {
-    expect(sessionKinds({ workout_id: null, specialties: ['bodybuilding'] })).toEqual(['libre', 'bodybuilding'])
+    expect(sessionKinds({ workout_id: null, is_bonus: false, specialties: ['bodybuilding'], has_1rm_test: false })).toEqual(['libre', 'bodybuilding'])
   })
   it('séance du programme avec force, cardio et test 1RM', () => {
     expect(sessionKinds({ workout_id: 'w1', is_bonus: false, specialties: ['cardio', 'force'], has_1rm_test: true }))
       .toEqual(['programme', 'force', 'cardio', 'test-1rm'])
   })
   it('séance bonus', () => {
-    expect(sessionKinds({ workout_id: 'w2', is_bonus: true, specialties: [] })).toEqual(['bonus'])
-  })
-  it('sans la migration, seule l’origine est connue', () => {
-    expect(sessionKinds({ workout_id: 'w1' })).toEqual(['programme'])
+    expect(sessionKinds({ workout_id: 'w2', is_bonus: true, specialties: [], has_1rm_test: false })).toEqual(['bonus'])
   })
   it('liste les noms des séances, sans doublon, par ordre alphabétique', () => {
     expect(sessionNames([{ name: 'Séance libre' }, { name: 'Push Ascending' }, { name: 'Séance libre' }, { name: 'platz SQUAT' }])).toEqual([

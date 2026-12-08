@@ -181,7 +181,6 @@ export interface WorkoutExercise {
   id: string
   workout_id: string
   exercise_id: string
-  equipment_id: string | null
   position: number
   target_sets: number
   rep_min: number
@@ -219,7 +218,6 @@ export interface SessionSet {
   id: string
   session_id: string
   exercise_id: string
-  equipment_id: string | null
   exercise_position: number
   set_number: number
   reps: number
@@ -276,12 +274,12 @@ export interface SessionSummary {
   duration_sec: number
   sets_done: number
   volume_kg: number
-  /** Type de séance (absent tant que la base n'a pas la migration « historique_types ») */
-  is_bonus?: boolean
+  /** Séance bonus du programme */
+  is_bonus: boolean
   /** Spécialités des séries faites ; une série sans spécialité compte comme du bodybuilding */
-  specialties?: Specialty[]
+  specialties: Specialty[]
   /** Un 1RM a été validé pendant la séance */
-  has_1rm_test?: boolean
+  has_1rm_test: boolean
 }
 
 export interface ExerciseProgress {

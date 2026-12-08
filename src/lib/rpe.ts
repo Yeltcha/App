@@ -52,3 +52,19 @@ export function loadFromRpe(oneRepMaxKg: number, reps: number, rpe: number, step
 
 /** Affichage français : 8 → « 8 », 7,5 → « 7,5 ». */
 export const formatRpe = (rpe: number) => decimalText(rpe)
+
+/**
+ * Meilleur 1RM connu d'un exercice (stats, profil) : le plus haut des 1RM estimés
+ * sur les séances et des 1RM testés ; 0 sans aucune donnée.
+ */
+export function best1RM(
+  exerciseId: string,
+  estimates: { exercise_id: string; estimated_1rm_kg: number | string | null }[],
+  tests: { exercise_id: string; weight_kg: number | string }[],
+): number {
+  return Math.max(
+    0,
+    ...estimates.filter((p) => p.exercise_id === exerciseId).map((p) => Number(p.estimated_1rm_kg ?? 0)),
+    ...tests.filter((m) => m.exercise_id === exerciseId).map((m) => Number(m.weight_kg)),
+  )
+}

@@ -12,6 +12,7 @@ import { LineChartCard } from '../components/LineChartCard'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { FoldSection } from '../components/FoldSection'
 import { useFoldSections } from '../lib/foldSections'
+import { best1RM } from '../lib/rpe'
 
 type Metric = 'estimated_1rm_kg' | 'top_weight_kg' | 'volume_kg'
 const METRICS: { value: Metric; label: string }[] = [
@@ -82,11 +83,7 @@ export default function StatsPage() {
   const avgRpe = average(summaries.flatMap((s) => (s.rpe ? [Number(s.rpe)] : [])))
   const avgVolume = average(summaries.map((s) => Number(s.volume_kg)))
 
-  function bestFor(exerciseId: string) {
-    const fromSessions = progress.filter((p) => p.exercise_id === exerciseId).map((p) => Number(p.estimated_1rm_kg ?? 0))
-    const fromTests = maxes.filter((m) => m.exercise_id === exerciseId).map((m) => Number(m.weight_kg))
-    return Math.max(0, ...fromSessions, ...fromTests)
-  }
+  const bestFor = (exerciseId: string) => best1RM(exerciseId, progress, maxes)
 
   const points = progress
     .filter((p) => p.exercise_id === selectedId && p[metric] !== null)

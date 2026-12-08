@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bestSuccessfulBar, nextAttemptWeight, defaultStep, forcePlanLines, isTestStep, readSteps, stepAfter, stepToDo, testStep, withBlockSteps } from './forceBlockSteps'
+import { bestSuccessfulBar, nextAttemptWeight, defaultStep, forcePlanLines, isTestStep, readSteps, stepToDo, testStep, withBlockSteps } from './forceBlockSteps'
 
 const block = (n: number, loops: boolean) => ({ steps: Array.from({ length: n }, defaultStep), loops })
 
@@ -8,12 +8,6 @@ describe('blocs Force réutilisables', () => {
     expect(stepToDo(block(7, false), null)).toBe(1)
     expect(stepToDo(block(7, false), { next_step: 4 })).toBe(4)
     expect(stepToDo(block(3, false), { next_step: 9 })).toBe(3)
-  })
-
-  it('après la dernière : boucle vers la 1re, ou répète la dernière', () => {
-    expect(stepAfter(block(7, true), 3)).toEqual({ next: 4, lapDone: false })
-    expect(stepAfter(block(7, true), 7)).toEqual({ next: 1, lapDone: true })
-    expect(stepAfter(block(7, false), 7)).toEqual({ next: 7, lapDone: false })
   })
 
   it('lit les séances de la base et garde le % du 1RM', () => {

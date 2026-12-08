@@ -57,16 +57,6 @@ export function stepToDo(block: Pick<ForceBlock, 'steps'>, progress: Pick<ForceB
   return Math.min(Math.max(progress?.next_step ?? 1, 1), total)
 }
 
-/**
- * Séance suivante après avoir fait la séance `step` (même règle que la base) :
- * retour à 1 si le bloc boucle, sinon la dernière se répète.
- */
-export function stepAfter(block: Pick<ForceBlock, 'steps' | 'loops'>, step: number): { next: number; lapDone: boolean } {
-  const total = block.steps.length
-  if (step < total) return { next: step + 1, lapDone: false }
-  return block.loops ? { next: 1, lapDone: true } : { next: Math.max(total, 1), lapDone: false }
-}
-
 /** Séance par défaut d'un nouveau bloc : 3 × 5 à 75 % du 1RM */
 export function defaultStep(): ForceBlockStep {
   const set: PlannedSet = { kind: 'normal', rep_min: 5, rep_max: null, target_rpe: null, target_weight_kg: null, tempo: null, backoff_pct: null, pct_1rm: 75 }
@@ -147,14 +137,6 @@ export function forcePlanLines(plan: PlannedSet[]): string[] {
     if (set.kind === 'backoff' && set.backoff_pct != null) text += ` −${formatNumber(set.backoff_pct)} %`
     return text
   })
-}
-
-/**
- * Bloc Force d'un exercice importé d'un tableur : ses séances dans l'ordre
- * (onglet Bloc Force, blocs à la suite).
- */
-export function stepsFromPlans(plans: { set_plan: PlannedSet[]; notes: string | null }[]): ForceBlockStep[] {
-  return plans.map((p) => ({ set_plan: p.set_plan, notes: p.notes, test_1rm: false }))
 }
 
 /**

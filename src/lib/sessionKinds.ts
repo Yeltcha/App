@@ -22,7 +22,7 @@ export const SESSION_KIND_LABELS = Object.fromEntries(SESSION_KINDS.map((k) => [
 export function sessionKinds(s: Pick<SessionSummary, 'workout_id' | 'is_bonus' | 'specialties' | 'has_1rm_test'>): SessionKind[] {
   const kinds: SessionKind[] = [s.workout_id ? (s.is_bonus ? 'bonus' : 'programme') : 'libre']
   for (const specialty of ['force', 'bodybuilding', 'cardio'] as const) {
-    if (s.specialties?.includes(specialty)) kinds.push(specialty)
+    if (s.specialties.includes(specialty)) kinds.push(specialty)
   }
   if (s.has_1rm_test) kinds.push('test-1rm')
   return kinds
