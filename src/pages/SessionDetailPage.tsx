@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, unwrap } from '../lib/supabase'
-import { byId, useEquipment, useExercises, useGyms } from '../lib/queries'
+import { byId, useExercises, useGyms } from '../lib/queries'
 import type { Session, SessionExerciseNote, SessionSet } from '../lib/types'
 import { formatDuration, formatLongDate, localDateOf } from '../lib/dates'
 import { estimate1RM, formatKg, formatNumber } from '../lib/numbers'
@@ -10,7 +10,7 @@ import { formatRpe } from '../lib/rpe'
 import { SET_KIND_LABELS } from '../lib/setPlan'
 import { sessionSupersets, slotLabel } from '../lib/superset'
 import { groupByExercise } from '../lib/sessionSets'
-import { machineLabel } from '../lib/machines'
+import { setupLabel } from '../lib/machines'
 import { ConfirmDialog } from '../components/Dialog'
 import { describeTempo } from '../lib/tempo'
 import { describeCardio, describeSessionCardio, metricsOf, sessionTarget } from '../lib/cardio'
@@ -22,7 +22,6 @@ export default function SessionDetailPage() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const exercises = byId(useExercises().data)
-  const equipment = byId(useEquipment().data)
   const gyms = byId(useGyms().data)
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -75,7 +74,6 @@ export default function SessionDetailPage() {
       {groups.map(([pos, group]) => {
         const slot = supersets.get(pos)
         const ex = exercises.get(group[0].exercise_id)
-        const eq = group[0].equipment_id ? equipment.get(group[0].equipment_id) : undefined
         // Même tempo partout : affiché une fois sur l'exercice, sinon série par série
         const sameTempo = group.every((s) => s.tempo === group[0].tempo)
         const tempo = sameTempo ? group[0].tempo : null
@@ -83,7 +81,7 @@ export default function SessionDetailPage() {
         return (
           <section key={pos} className="card" aria-labelledby={`d-${pos}`}>
             <h2 id={`d-${pos}`}>{slot && <span className="superset-tag" title={`Superset ${slot.letter}`}>{slotLabel(slot)}</span>}{ex?.name}</h2>
-            {eq && <p className="muted small">{machineLabel(eq)}</p>}
+            {ex?.requires_equipment && <p className="muted small">{setupLabel(ex)}</p>}
             {tempo && <p className="muted small" title={describeTempo(tempo)}><span className="tempo-chip">Tempo {tempo}</span></p>}
             <ol className="set-summary">
               {group.map((s) => (

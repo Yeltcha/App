@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase, unwrap } from './supabase'
-import type { Equipment, Exercise, Gym, GymBrand, Profile } from './types'
+import type { Exercise, ExerciseGym, Gym, Profile } from './types'
 
 export function useExercises() {
   return useQuery({
@@ -19,49 +19,11 @@ export function useGyms() {
   })
 }
 
-export function useEquipment() {
+/** Salles de chaque exercice sur machine. */
+export function useExerciseGyms() {
   return useQuery({
-    queryKey: ['equipment'],
-    queryFn: async () =>
-      unwrap(await supabase.from('equipment').select('*').order('name')) as Equipment[],
-    staleTime: 5 * 60_000,
-  })
-}
-
-export function useGymBrands() {
-  return useQuery({
-    queryKey: ['gym_brands'],
-    queryFn: async () =>
-      unwrap(await supabase.from('gym_brands').select('*').order('name')) as GymBrand[],
-    staleTime: 5 * 60_000,
-  })
-}
-
-export function useExerciseEquipment() {
-  return useQuery({
-    queryKey: ['exercise_equipment'],
-    queryFn: async () =>
-      unwrap(await supabase.from('exercise_equipment').select('*')) as {
-        exercise_id: string
-        equipment_id: string
-      }[],
-    staleTime: 5 * 60_000,
-  })
-}
-
-/**
- * Exercices disponibles dans une salle (selon ses machines).
- * Sans salle : seulement les exercices sans machine, comme à la programmation.
- */
-export function useGymExercises(gymId: string | null | undefined) {
-  return useQuery({
-    queryKey: ['gym_exercises', gymId],
-    queryFn: async () => {
-      if (!gymId) return unwrap(await supabase.from('exercises').select('*').eq('requires_equipment', false).order('name')) as Exercise[]
-      return unwrap(
-        await supabase.from('gym_exercises').select('*').eq('gym_id', gymId).order('name'),
-      ) as Exercise[]
-    },
+    queryKey: ['exercise_gyms'],
+    queryFn: async () => unwrap(await supabase.from('exercise_gyms').select('*')) as ExerciseGym[],
     staleTime: 5 * 60_000,
   })
 }

@@ -1,14 +1,14 @@
 import { Fragment, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { supabase } from '../lib/supabase'
-import { byId, useEquipment, useExerciseEquipment, useExercises, useGyms } from '../lib/queries'
+import { byId, useExerciseGyms, useExercises, useGyms } from '../lib/queries'
 import { SPECIALTY_LABELS, type Gym, type Specialty, type Workout, type WorkoutExercise } from '../lib/types'
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { plannedRpeLoad, type ReferenceMax } from '../lib/oneRepMax'
 import { formatRpe, RPE_VALUES, rirFor } from '../lib/rpe'
 import { describeTempo, parseTempo } from '../lib/tempo'
 import { formatShortDate } from '../lib/dates'
-import { exerciseChoices, machineLabel } from '../lib/machines'
+import { exerciseChoices, setupLabel } from '../lib/machines'
 import { restsAfter, slotLabel, supersetSlots, type SupersetSlot } from '../lib/superset'
 import { backoffReference, describeSet, isPrepKind, planSummary, isValidBackoffPct, isValidPct1rm, isValidWorkPct, plannedSetLoad, plannedSetLoads, plannedSets, SET_KIND_LABELS, SET_KINDS, workReference, type PlannedSet, type SetKind } from '../lib/setPlan'
 import { DEFAULT_PREP, parseRow, parseRows, prepRow, previewSet, resizeRows, rowActions, simplePlan, splitPrep, toRow, usesPct, usesPct1rm, usesWorkPct, type RowState } from '../lib/setRows'
@@ -165,10 +165,9 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
   onEdit: () => void; onMove: (d: -1 | 1) => void; onDelete: () => void
 }) {
   const exercises = byId(useExercises().data)
-  const equipment = byId(useEquipment().data)
-  const name = exercises.get(item.exercise_id)?.name ?? 'Exercice'
-  const machine = item.equipment_id ? equipment.get(item.equipment_id) : undefined
-  const machineText = machine ? machineLabel(machine) : ''
+  const exercise = exercises.get(item.exercise_id)
+  const name = exercise?.name ?? 'Exercice'
+  const machineText = exercise?.requires_equipment ? setupLabel(exercise) : ''
   const sets = plannedSets(item)
   const cardio = item.specialty === 'cardio'
   // Échauffements et montées en gamme suivis de séries identiques : résumé « 3 × 8 » plus la liste de préparation
@@ -263,15 +262,14 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   onDone: () => void
 }) {
   const exercises = useExercises()
-  const equipment = useEquipment()
-  const links = useExerciseEquipment()
+  const links = useExerciseGyms()
   const gyms = useGyms()
-  // Choix = exercice + machine éventuelle, encodé « exerciceId|machineId »
-  const [choice, setChoice] = useState(item ? (item.force_block_id ? `bloc:${item.force_block_id}` : `${item.exercise_id}|${item.equipment_id ?? ''}`) : '')
+  // Choix = identifiant de l'exercice
+  const [choice, setChoice] = useState(item ? (item.force_block_id ? `bloc:${item.force_block_id}` : item.exercise_id) : '')
   // Bloc Force : « bloc:id »
   const forceBlocks = useForceBlocks()
   const block = choice.startsWith('bloc:') ? forceBlocks.data?.find((b) => b.id === choice.slice(5)) : undefined
-  const [exerciseId, equipmentId] = block ? [block.exercise_id, ''] : choice ? choice.split('|') : ['', '']
+  const exerciseId = block ? block.exercise_id : choice.startsWith('bloc:') ? '' : choice
   const [specialty, setSpecialty] = useState<Specialty>(item?.specialty ?? 'bodybuilding')
   const savedCardio = item?.specialty === 'cardio'
   const savedSets = item ? plannedSets(item) : []
@@ -297,12 +295,11 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const rpeLoad = targetRpe !== null ? plannedRpeLoad({ specialty, target_rpe: targetRpe, rep_min: Number(repMin) }, max) : null
 
   const allExercises = exercises.data ?? []
-  const choices = exerciseChoices(allExercises, equipment.data ?? [], links.data ?? [], workout.gym_id)
+  const choices = exerciseChoices(allExercises, links.data ?? [], workout.gym_id)
   const gymName = workout.gym_id ? gyms.data?.find((g) => g.id === workout.gym_id)?.name ?? '' : ''
-  const choiceKeys = new Set([...choices.free.map((x) => `${x.id}|`), ...choices.brands.flatMap((g) => g.items.map((i) => `${i.exercise.id}|${i.machine.id}`))])
+  const choiceKeys = new Set([...choices.free, ...choices.brands.flatMap((g) => g.items)].map((x) => x.id))
   // L'exercice déjà programmé reste proposé même s'il n'est plus dans la liste (salle changée…)
   const current = item && !choice.startsWith('bloc:') && !choiceKeys.has(choice) ? allExercises.find((x) => x.id === item.exercise_id) : undefined
-  const currentMachine = current && item?.equipment_id ? equipment.data?.find((eq) => eq.id === item.equipment_id) : undefined
 
   const commonRow = (): RowState => ({ kind: 'normal', repMin, repMax, rpe, weight: weightText, tempo: tempoText, pct: '', pct1rm: '', ...cardioFields })
 
@@ -317,7 +314,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   /** Nouvel exercice du groupe Cardio (rameur, SkiErg…) : spécialité Cardio d'office */
   function pickExercise(value: string) {
     setChoice(value)
-    const picked = allExercises.find((x) => x.id === value.split('|')[0])
+    const picked = allExercises.find((x) => x.id === value)
     if (!item && picked) {
       if (picked.muscle_group === 'cardio' && specialty !== 'cardio') changeSpecialty('cardio')
       else if (picked.muscle_group !== 'cardio' && specialty === 'cardio') changeSpecialty('bodybuilding')
@@ -405,7 +402,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
     const values = {
       workout_id: workout.id,
       exercise_id: exerciseId,
-      equipment_id: equipmentId || null,
+      equipment_id: null,
       specialty,
       target_sets: plan ? plan.length : Number(setCount),
       rep_min: first.rep_min,
@@ -439,16 +436,16 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
             </optgroup>
           )}
           {current && (
-            <option value={choice}>{[current.name, currentMachine?.name, currentMachine?.brand].filter(Boolean).join(' · ')} (actuel)</option>
+            <option value={choice}>{current.requires_equipment ? `${current.name} · ${setupLabel(current)}` : current.name} (actuel)</option>
           )}
           <optgroup label="Sans machine">
-            {choices.free.map((x) => <option key={x.id} value={`${x.id}|`}>{x.name}</option>)}
+            {choices.free.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </optgroup>
           {choices.brands.map((group) => (
             <optgroup key={group.brand} label={group.brand}>
-              {group.items.map(({ exercise, machine }) => (
-                <option key={`${exercise.id}|${machine.id}`} value={`${exercise.id}|${machine.id}`}>
-                  {[exercise.name, machine.name !== exercise.name ? machine.name : null, machine.brand].filter(Boolean).join(' · ')}
+              {group.items.map((exercise) => (
+                <option key={exercise.id} value={exercise.id}>
+                  {`${exercise.name} · ${setupLabel(exercise)}`}
                 </option>
               ))}
             </optgroup>
@@ -456,7 +453,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
         </select>
         <span className="hint">
           {workout.gym_id
-            ? `Salle de la séance : ${gymName}. Exercices sans machine, puis ceux des machines de la salle, par marque.`
+            ? `Salle de la séance : ${gymName}. Exercices sans machine, puis les machines de la salle, par marque.`
             : 'Aucune salle choisie pour cette séance : seuls les exercices sans machine sont proposés. Choisis la salle sur la séance pour voir ses machines.'}
         </span>
       </div>

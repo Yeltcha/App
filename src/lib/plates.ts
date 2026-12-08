@@ -1,4 +1,4 @@
-import type { EquipmentKind, Specialty } from './types'
+import type { Exercise, Specialty } from './types'
 
 /** Disques calibrés disponibles, du plus lourd au plus léger (kg). */
 export const PLATES = [25, 20, 15, 10, 5, 2.5, 2, 1.5, 1, 0.5] as const
@@ -48,18 +48,15 @@ export function isBarbellExercise(name: string | undefined): boolean {
   return BARBELL.test(name) && !/haltère|barre au front|guidée|smith/i.test(name)
 }
 
-/** Matériel compatible avec une barre libre (pas une machine ni une barre guidée). */
-const FREE_BAR_EQUIPMENT: readonly EquipmentKind[] = ['barre', 'rack', 'banc']
-
 /**
  * Le schéma de chargement des disques ne concerne que la force à la barre libre :
- * exercice en spécialité Force, mouvement à la barre, sans machine (ou sur une barre, un rack, un banc).
+ * exercice en spécialité Force, sans machine, à la barre olympique
+ * (matériel de la fiche ; s'il n'est pas précisé, d'après le nom).
  */
-export function showsBarLoad({ specialty, exerciseName, equipmentKind }: {
+export function showsBarLoad({ specialty, exercise }: {
   specialty: Specialty | null | undefined
-  exerciseName: string | undefined
-  /** Type de la machine associée ; absent = pas de machine */
-  equipmentKind?: EquipmentKind | null
+  exercise: Pick<Exercise, 'name' | 'requires_equipment'> & Partial<Pick<Exercise, 'material'>> | undefined
 }): boolean {
-  return specialty === 'force' && isBarbellExercise(exerciseName) && (!equipmentKind || FREE_BAR_EQUIPMENT.includes(equipmentKind))
+  if (specialty !== 'force' || !exercise || exercise.requires_equipment) return false
+  return exercise.material ? exercise.material === 'barre_olympique' : isBarbellExercise(exercise.name)
 }

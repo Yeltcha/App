@@ -3,15 +3,15 @@ import { useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
-import { byId, useEquipment, useExerciseEquipment, useExercises, useGymBrands, useGyms } from '../lib/queries'
+import { byId, useExerciseGyms, useExercises, useGyms } from '../lib/queries'
 import { ACTIVE_SESSION_KEY, lastSessionSets, sessionSetsKey, useActiveSession, useSessionSets } from '../lib/sessions'
 import { bestSuccessfulBar, isTestStep, loadBlockSteps, nextAttemptWeight, readSteps, type ForceBlock } from '../lib/forceBlocks'
 import type { PreviousSet } from '../lib/lastSession'
-import { MUSCLE_LABELS, MUSCLE_ZONES, type Equipment, type Exercise, type OneRepMax, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
+import { MUSCLE_LABELS, MUSCLE_ZONES, type Exercise, type OneRepMax, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatDuration, formatShortDate, todayISO } from '../lib/dates'
 import { groupByExercise } from '../lib/sessionSets'
-import { entryTag, machineLabel, musclesLabel, searchKey, searchLibrary, sessionLibrary, type LibraryEntry } from '../lib/machines'
+import { musclesLabel, searchKey, searchLibrary, sessionLibrary, setupLabel } from '../lib/machines'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { StartSessionPicker } from '../components/StartSessionPicker'
 import { WorkoutNameForm } from '../components/WorkoutPlan'
@@ -52,9 +52,7 @@ function SessionRunner({ session }: { session: Session }) {
   const navigate = useNavigate()
   const exercises = useExercises()
   const gyms = useGyms()
-  const equipment = useEquipment()
   const exerciseMap = byId(exercises.data)
-  const equipmentMap = byId(equipment.data)
   const gym = gyms.data?.find((g) => g.id === session.gym_id)
   const [error, setError] = useState<unknown>(null)
   const [picking, setPicking] = useState(false)
@@ -335,7 +333,7 @@ function SessionRunner({ session }: { session: Session }) {
     }
   }
 
-  async function addExercise(exercise: Exercise, machine?: Equipment) {
+  async function addExercise(exercise: Exercise) {
     setPicking(false)
     const position = groups.length ? groups[groups.length - 1][0] + 1 : 0
     // On reprend les séries de la dernière fois (charges et répétitions), modifiables
@@ -346,7 +344,6 @@ function SessionRunner({ session }: { session: Session }) {
     const { error } = await supabase.from('session_sets').insert(model.map((s, i) => ({
       session_id: session.id,
       exercise_id: exercise.id,
-      equipment_id: machine?.id ?? null,
       exercise_position: position,
       set_number: i + 1,
       reps: s.reps,
@@ -444,7 +441,6 @@ function SessionRunner({ session }: { session: Session }) {
 
       {groups.map(([position, group], index) => {
         const exercise = exerciseMap.get(group[0].exercise_id)
-        const eq = group[0].equipment_id ? equipmentMap.get(group[0].equipment_id) : undefined
         const prev = previous.data?.get(group[0].exercise_id)
         const nextSet = group.find((s) => !s.done) ?? group.at(-1)!
         const headingId = `ex-${position}`
@@ -498,7 +494,7 @@ function SessionRunner({ session }: { session: Session }) {
               </p>
             )}
             <p className="muted small exercise-meta">
-              {eq && <span>{machineLabel(eq)}</span>}
+              {exercise?.requires_equipment && <span>{setupLabel(exercise)}</span>}
               {!cardio && <span>{prev?.sets.length
                 ? `Dernière fois${prev.date ? ` (${formatShortDate(prev.date)})` : ''} : ${prev.sets.map((p) => `${formatNumber(p.weight_kg)} × ${p.reps}`).join(' · ')}`
                 : 'Première fois sur cet exercice'}</span>}
@@ -560,7 +556,7 @@ function SessionRunner({ session }: { session: Session }) {
                 </span>
               </div>
             )}
-            {showsBarLoad({ specialty, exerciseName: exercise?.name, equipmentKind: eq?.kind }) && <BarLoad weightKg={Number(nextSet.weight_kg)} />}
+            {showsBarLoad({ specialty, exercise }) && <BarLoad weightKg={Number(nextSet.weight_kg)} />}
             {cardio ? (
               <CardioTable group={group} exerciseName={exercise?.name ?? ''}
                 onUpdate={(id, patch) => updateSet(id, patch)}
@@ -939,18 +935,16 @@ function CardioRow({ set, metrics, exerciseName, onUpdate, onToggle, onRemove }:
 }
 
 /**
- * Recherche d'un exercice à ajouter à la séance : exercices sans machine, plus ceux
- * des marques présentes dans la salle. Choisir un exercice sur machine l'enregistre avec la machine.
+ * Recherche d'un exercice à ajouter à la séance : exercices sans machine,
+ * plus les machines rattachées à la salle de la séance.
  */
 function ExerciseSearch({ gymId, gymName, onPick }: {
   gymId: string | null
   gymName: string | null
-  onPick: (exercise: Exercise, machine?: Equipment) => void
+  onPick: (exercise: Exercise) => void
 }) {
   const exercises = useExercises()
-  const equipment = useEquipment()
-  const links = useExerciseEquipment()
-  const brands = useGymBrands()
+  const links = useExerciseGyms()
   const [query, setQuery] = useState('')
   const input = useRef<HTMLInputElement>(null)
   // La fenêtre s'ouvre (showModal) après le rendu : on place le focus juste après
@@ -959,22 +953,22 @@ function ExerciseSearch({ gymId, gymName, onPick }: {
     return () => cancelAnimationFrame(frame)
   }, [])
   const library = useMemo(
-    () => sessionLibrary(exercises.data ?? [], equipment.data ?? [], links.data ?? [], brands.data ?? [], gymId),
-    [exercises.data, equipment.data, links.data, brands.data, gymId],
+    () => sessionLibrary(exercises.data ?? [], links.data ?? [], gymId),
+    [exercises.data, links.data, gymId],
   )
   const results = searchLibrary(library, query)
   const searching = searchKey(query) !== ''
-  const pending = exercises.isPending || (gymId !== null && (equipment.isPending || links.isPending || brands.isPending))
-  const gymBrands = [...new Set(library.flatMap((e) => (e.brand ? [e.brand] : [])))].sort((a, b) => a.localeCompare(b, 'fr'))
-  const item = (entry: LibraryEntry) => (
-    <li key={entry.key}>
-      <button type="button" className="search-result" onClick={() => onPick(entry.exercise, entry.machine ?? undefined)}
-        aria-label={`${entry.exercise.name}, ${entry.machine ? entryTag(entry) : 'sans machine'}`}>
+  const pending = exercises.isPending || (gymId !== null && links.isPending)
+  const machines = library.filter((e) => e.requires_equipment).length
+  const item = (exercise: Exercise) => (
+    <li key={exercise.id}>
+      <button type="button" className="search-result" onClick={() => onPick(exercise)}
+        aria-label={`${exercise.name}, ${setupLabel(exercise)}`}>
         <span className="search-result-text">
-          <strong>{entry.exercise.name}</strong>
-          <span className="muted small">{musclesLabel(entry.exercise)}</span>
+          <strong>{exercise.name}</strong>
+          <span className="muted small">{musclesLabel(exercise)}</span>
         </span>
-        <span className={entry.machine ? 'search-tag is-machine' : 'search-tag'}>{entryTag(entry)}</span>
+        <span className={exercise.requires_equipment ? 'search-tag is-machine' : 'search-tag'}>{setupLabel(exercise)}</span>
       </button>
     </li>
   )
@@ -991,9 +985,9 @@ function ExerciseSearch({ gymId, gymName, onPick }: {
       <p className="hint">
         {gymId === null
           ? 'Aucune salle choisie : seuls les exercices sans machine sont proposés.'
-          : gymBrands.length
-            ? `Exercices sans machine et sur machines ${gymBrands.join(', ')}${gymName ? ` (${gymName})` : ''}.`
-            : 'Aucune marque de machine dans cette salle : seuls les exercices sans machine sont proposés.'}
+          : machines
+            ? `Exercices sans machine et machines de la salle${gymName ? ` ${gymName}` : ''}.`
+            : 'Aucune machine rattachée à cette salle : seuls les exercices sans machine sont proposés.'}
       </p>
       {pending ? <Loading /> : (
         <div className="search-results" aria-live="polite">
@@ -1006,7 +1000,7 @@ function ExerciseSearch({ gymId, gymName, onPick }: {
             ) : <Empty>Aucun exercice ne correspond.</Empty>
           ) : (
             MUSCLE_ZONES.flatMap((z) => z.muscles).map((muscle) => {
-              const list = library.filter((e) => e.exercise.muscle_group === muscle)
+              const list = library.filter((e) => e.muscle_group === muscle)
               return list.length === 0 ? null : (
                 <section key={muscle} className="search-group" aria-label={MUSCLE_LABELS[muscle]}>
                   <h3 className="search-group-title">{MUSCLE_LABELS[muscle]}</h3>

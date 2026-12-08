@@ -25,13 +25,17 @@ describe('isBarbellExercise', () => {
 })
 
 describe('showsBarLoad', () => {
+  const ex = (name: string, extra: Partial<{ requires_equipment: boolean; material: 'barre_olympique' | 'halteres' | null }> = {}) =>
+    ({ name, requires_equipment: false, ...extra })
   it('ne montre les disques que pour la force à la barre libre', () => {
-    expect(showsBarLoad({ specialty: 'force', exerciseName: 'Squat barre' })).toBe(true)
-    expect(showsBarLoad({ specialty: 'force', exerciseName: 'Squat barre', equipmentKind: 'rack' })).toBe(true)
-    expect(showsBarLoad({ specialty: 'bodybuilding', exerciseName: 'Squat barre' })).toBe(false)
-    expect(showsBarLoad({ specialty: null, exerciseName: 'Squat barre' })).toBe(false)
-    expect(showsBarLoad({ specialty: 'force', exerciseName: 'Presse à cuisses' })).toBe(false)
-    expect(showsBarLoad({ specialty: 'force', exerciseName: 'Développé militaire barre', equipmentKind: 'machine' })).toBe(false)
-    expect(showsBarLoad({ specialty: 'force', exerciseName: 'Squat barre guidée' })).toBe(false)
+    expect(showsBarLoad({ specialty: 'force', exercise: ex('Squat barre') })).toBe(true)
+    expect(showsBarLoad({ specialty: 'force', exercise: ex('Hip thrust', { material: 'barre_olympique' }) })).toBe(true)
+    expect(showsBarLoad({ specialty: 'bodybuilding', exercise: ex('Squat barre') })).toBe(false)
+    expect(showsBarLoad({ specialty: null, exercise: ex('Squat barre') })).toBe(false)
+    expect(showsBarLoad({ specialty: 'force', exercise: ex('Presse à cuisses') })).toBe(false)
+    expect(showsBarLoad({ specialty: 'force', exercise: ex('Développé militaire barre', { requires_equipment: true }) })).toBe(false)
+    expect(showsBarLoad({ specialty: 'force', exercise: ex('Squat barre guidée') })).toBe(false)
+    expect(showsBarLoad({ specialty: 'force', exercise: ex('Développé barre', { material: 'halteres' }) })).toBe(false)
+    expect(showsBarLoad({ specialty: 'force', exercise: undefined })).toBe(false)
   })
 })

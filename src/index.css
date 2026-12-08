@@ -475,7 +475,8 @@ legend { font-weight: 500; padding-inline: 0.25rem; }
   inset-block-end: max(0.75rem, env(safe-area-inset-bottom, 0px));
   z-index: 10;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
   align-items: center;
   inline-size: min(calc(100% - 1.5rem), 23rem);
   margin-inline: auto;
@@ -486,6 +487,8 @@ legend { font-weight: 500; padding-inline: 0.25rem; }
   background: var(--nuit);
   box-shadow: 0 14px 40px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.06);
 }
+/* Coach : six onglets, la gélule s'élargit un peu sur téléphone */
+@media (max-width: 63.99rem) { .tab-bar.coach { inline-size: min(calc(100% - 1rem), 26rem); } }
 .nav-defs { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; }
 
 .nav-item {
@@ -1273,43 +1276,23 @@ progress { inline-size: 100%; accent-color: var(--accent); }
 .sets-table tbody td, .sets-table tbody th { vertical-align: top; }
 .sets-table tbody th { padding-block-start: 0.85rem; }
 
-/* Salles : marques et machines */
-.brand-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.brand-chips li {
-  display: inline-flex; align-items: center; gap: 0.2rem;
-  padding: 0.1rem 0.2rem 0.1rem 0.75rem;
-  border-radius: 999px;
+/* Bibliothèque : machine (marque, position, salles) ou matériel */
+.exercise-setup { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.2rem 0.5rem; margin-block-start: 0.3rem; }
+.setup-tag {
+  display: inline-block;
+  padding: 0.05rem 0.55rem;
   border: 1px solid var(--bord);
+  border-radius: 999px;
   background: var(--champ);
+  font-size: 0.75rem;
   font-weight: 600;
 }
-.brand-chips .icon-button { min-block-size: 1.9rem; min-inline-size: 1.9rem; padding: 0; }
-.machine-group { padding-inline-start: 0.75rem; border-inline-start: 2px solid var(--bord); }
-.machine-row { padding-block: 0.45rem; border-block-end: 1px solid var(--line); }
-.machine-row:last-child { border-block-end: 0; }
-/* Petit dépliant dans une carte (machines d'une salle, machines d'une fiche exercice) */
-.sub-fold { border: 1px solid var(--line); border-radius: var(--r-ligne); background: rgb(255 255 255 / 0.03); }
-.sub-fold.open { border-color: var(--bord); background: rgb(255 255 255 / 0.05); }
-.sub-fold-head { margin: 0; font-size: inherit; letter-spacing: normal; }
-.sub-fold-toggle {
-  inline-size: 100%;
-  justify-content: space-between;
-  gap: 0.75rem;
-  padding: 0.35rem 0.4rem 0.35rem 0.9rem;
-  border: 0; border-radius: var(--r-ligne);
-  background: none; box-shadow: none;
-  text-align: start; font-weight: 600;
-}
-.sub-fold-toggle:hover:not(:disabled) { background: rgb(255 255 255 / 0.04); }
-.sub-fold-name { flex: 1; min-inline-size: 0; display: flex; align-items: baseline; gap: 0.5rem; }
-.sub-fold-name .muted { font-weight: 500; }
-.sub-fold-toggle .fold-section-chevron { inline-size: 2rem; block-size: 2rem; }
-.sub-fold.open > .sub-fold-head .fold-section-chevron, .sub-fold.open > .sub-fold-toggle .fold-section-chevron { border-color: transparent; background: var(--degrade); color: var(--sur-accent); }
-.sub-fold.open > .sub-fold-head .fold-section-chevron svg, .sub-fold.open > .sub-fold-toggle .fold-section-chevron svg { transform: none; }
-.sub-fold-body { padding: 0.25rem 0.9rem 0.9rem; }
-.machine-picks { border: 0; padding: 0; margin: 0; display: grid; gap: 0.1rem; }
-.machine-picks legend { padding: 0; margin-block-end: 0.2rem; }
-.add-machine { padding-block-start: 0.5rem; border-block-start: 1px solid var(--bord); }
+.setup-tag.is-machine { border-color: rgb(255 106 77 / 0.5); color: var(--accent-clair); }
+/* Fiche exercice : la branche « machine » ou « sans machine » qui suit la réponse */
+.setup-branch { padding-inline-start: 0.9rem; border-inline-start: 2px solid rgb(255 106 77 / 0.45); }
+/* Salles : machines rattachées */
+.gym-machines summary { font-size: var(--step--1); color: var(--texte-2); }
+.gym-machines .machine-list { margin-block-start: 0.5rem; }
 .machine-exercises { border: 0; padding: 0; margin: 0; max-block-size: 55vh; overflow-y: auto; }
 
 /* ==========================================================================
