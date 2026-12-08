@@ -51,7 +51,6 @@ export default function ProgramsPage() {
         <h1>{own ? 'Ma programmation' : 'Programmes'}</h1>
         <div className="row wrap">
           {!own && <Link to="/blocs-force" className="button">Blocs Force</Link>}
-          {!own && <Link to="/programmes/import" className="button">Importer depuis un tableur</Link>}
           <button type="button" className="primary" onClick={() => setCreating(true)}>+ Nouveau programme</button>
         </div>
       </div>

@@ -17,7 +17,6 @@ const LibraryPage = lazy(() => import('./pages/LibraryPage'))
 const ProgramsPage = lazy(() => import('./pages/ProgramsPage'))
 const ProgramEditPage = lazy(() => import('./pages/ProgramEditPage'))
 const ProgramPlannerPage = lazy(() => import('./pages/ProgramPlannerPage'))
-const ProgramImportPage = lazy(() => import('./pages/ProgramImportPage'))
 const ForceBlocksPage = lazy(() => import('./pages/ForceBlocksPage'))
 const ForceBlockEditPage = lazy(() => import('./pages/ForceBlockEditPage'))
 const AthletesPage = lazy(() => import('./pages/AthletesPage'))
@@ -144,7 +143,6 @@ export function App() {
             <Routes>
               <Route path="/athletes" element={<AthletesPage />} />
               <Route path="/programmes" element={<ProgramsPage />} />
-              <Route path="/programmes/import" element={<ProgramImportPage />} />
               <Route path="/programmes/:id" element={<ProgramEditPage />} />
               <Route path="/programmes/:id/blocs" element={<ProgramPlannerPage />} />
               <Route path="/blocs-force" element={<ForceBlocksPage />} />
