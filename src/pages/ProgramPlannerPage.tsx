@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, unwrap } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { byId, useExercises, useGyms, useProfiles } from '../lib/queries'
+import { byId, useExercises, useProfiles } from '../lib/queries'
 import { useNextWorkout } from '../lib/program'
 import { formatShortDate, formatShortDateYear } from '../lib/dates'
 import { parseDecimal } from '../lib/numbers'
@@ -40,7 +40,6 @@ export default function ProgramPlannerPage() {
   const { mode } = useAuth()
   const coachView = mode === 'coach'
   const profiles = useProfiles(coachView)
-  const gyms = useGyms()
   const exerciseNames = byId(useExercises().data)
   const data = useProgramData(id)
   const [chosenBlock, setChosenBlock] = useState<string | null>(null)
@@ -157,7 +156,7 @@ export default function ProgramPlannerPage() {
     const { block: b, week, position } = newWorkout
     const { data: row, error: err } = await supabase.from('workouts').insert({
       program_id: program.id, block_id: b.id, week, position,
-      name: String(f.get('name')).trim(), gym_id: String(f.get('gym')) || null,
+      name: String(f.get('name')).trim(),
     }).select('id').single()
     if (err) return setError(err.message)
     setNewWorkout(null)
@@ -302,7 +301,6 @@ export default function ProgramPlannerPage() {
   const weekDate = (b: ProgramBlock, week: number) => weekStartDate(program.start_date, (offsets.get(b.id) ?? 0) + week - 1)
 
   function card(w: WorkoutWithExercises) {
-    const gym = w.gym_id ? gyms.data?.find((g) => g.id === w.gym_id)?.name : null
     const doneAt = done.data?.get(w.id)
     const names = w.exercises.map((x) => exerciseNames.get(x.exercise_id)?.name ?? 'Exercice')
     const classes = ['plan-card', selected === w.id && 'selected', doneAt && 'done', next.data?.id === w.id && 'next'].filter(Boolean).join(' ')
@@ -315,7 +313,7 @@ export default function ProgramPlannerPage() {
         <span className="plan-card-main">
           <span className="plan-card-name">{w.is_bonus && <span className="bonus-tag">Bonus</span>}{w.name}</span>
           <span className="plan-card-meta">
-            {w.exercises.length} exercice{w.exercises.length > 1 ? 's' : ''}{gym ? ` · ${gym}` : ''}
+            {w.exercises.length} exercice{w.exercises.length > 1 ? 's' : ''}
           </span>
           {names.length > 0 && (
             <span className="plan-card-list">{names.slice(0, 4).join(', ')}{names.length > 4 ? `, +${names.length - 4}` : ''}</span>
@@ -468,7 +466,7 @@ export default function ProgramPlannerPage() {
             {current ? (
               <WorkoutPanel key={current.id} workout={current} blocks={blocks} workouts={workouts} programId={program.id}
                 renaming={renaming} setRenaming={setRenaming}
-                gyms={gyms.data ?? []} maxes={maxes.data} assigned={Boolean(athleteId)}
+                maxes={maxes.data} assigned={Boolean(athleteId)}
                 onRename={async (name) => { if (await run(() => q(supabase.from('workouts').update({ name }).eq('id', current.id)))) setRenaming(false) }}
                 onPlace={(slot, copy) => place(current, slot, copy)}
                 onDelete={() => setConfirm({
@@ -540,13 +538,6 @@ export default function ProgramPlannerPage() {
               <label htmlFor="nw-name">Nom de la séance</label>
               <input id="nw-name" name="name" required autoFocus placeholder="Haut du corps" maxLength={80} />
             </div>
-            <div className="field">
-              <label htmlFor="nw-gym">Salle de la séance</label>
-              <select id="nw-gym" name="gym" defaultValue="">
-                <option value="">Aucune salle (sans machine)</option>
-                {gyms.data?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-              </select>
-            </div>
             <button type="submit" className="primary">Créer et ajouter les exercices</button>
           </form>
         )}
@@ -610,10 +601,10 @@ function BlockForm({ block, index, previous, onSubmit }: {
 }
 
 /** Panneau de la séance choisie : nom, exercices, copie ou déplacement, suppression. */
-function WorkoutPanel({ workout, blocks, workouts, programId, renaming, setRenaming, gyms, maxes, assigned, onRename, onPlace, onDelete, onClose, onChanged, onError }: {
+function WorkoutPanel({ workout, blocks, workouts, programId, renaming, setRenaming, maxes, assigned, onRename, onPlace, onDelete, onClose, onChanged, onError }: {
   workout: WorkoutWithExercises; blocks: ProgramBlock[]; workouts: WorkoutWithExercises[]; programId: string
   renaming: boolean; setRenaming: (v: boolean) => void
-  gyms: Parameters<typeof WorkoutBody>[0]['gyms']; maxes: Parameters<typeof WorkoutBody>[0]['maxes']; assigned: boolean
+  maxes: Parameters<typeof WorkoutBody>[0]['maxes']; assigned: boolean
   onRename: (name: string) => void
   onPlace: (slot: Slot, copy: boolean) => void
   onDelete: () => void; onClose: () => void
@@ -647,7 +638,7 @@ function WorkoutPanel({ workout, blocks, workouts, programId, renaming, setRenam
             onClick={() => setRenaming(true)}><span aria-hidden="true">✎</span></button>
         </div>
       )}
-      <WorkoutBody workout={workout} gyms={gyms} maxes={maxes} assigned={assigned} onChanged={onChanged} onError={onError} />
+      <WorkoutBody workout={workout} maxes={maxes} assigned={assigned} onChanged={onChanged} onError={onError} />
 
       {blocks.length > 0 && (
         <details className="panel-move">

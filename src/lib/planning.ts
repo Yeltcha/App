@@ -71,7 +71,7 @@ export interface Slot {
 export async function copyWorkout(w: WorkoutWithExercises, slot: Slot, step: Progression = NO_PROGRESSION, times = 1,
   exerciseIds?: Map<string, string>): Promise<string | null> {
   const { data, error } = await supabase.from('workouts').insert({
-    ...slot, name: w.name, gym_id: w.gym_id, notes: w.notes, is_bonus: w.is_bonus,
+    ...slot, name: w.name, notes: w.notes, is_bonus: w.is_bonus,
   }).select('id').single()
   if (error) return error.message
   if (w.exercises.length) {

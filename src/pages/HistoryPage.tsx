@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { supabase, unwrap } from '../lib/supabase'
-import { byId, useGyms } from '../lib/queries'
 import { useViewedAthlete } from '../lib/athletes'
 import { AthletePicker } from '../components/AthletePicker'
 import type { SessionSummary } from '../lib/types'
@@ -31,7 +30,6 @@ const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? 's' : ''}`
 export default function HistoryPage() {
   const view = useViewedAthlete()
   const { athleteId } = view
-  const gyms = byId(useGyms().data)
   const [params, setParams] = useSearchParams()
   // Cartes de séance dépliées (repliées par défaut : nom, date, durée et séries suffisent)
   const [opened, setOpened] = useState<Set<string>>(() => new Set())
@@ -179,7 +177,6 @@ export default function HistoryPage() {
                 {shown.map((s) => (
                   <li key={s.session_id}>
                     <SessionFoldCard summary={s} kinds={s.kinds.map((k) => SESSION_KIND_LABELS[k])}
-                      gymName={s.gym_id ? gyms.get(s.gym_id)?.name : undefined}
                       open={opened.has(s.session_id)} onToggle={() => toggleOpen(s.session_id)} />
                   </li>
                 ))}

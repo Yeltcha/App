@@ -155,7 +155,7 @@ try {
   assert(/60 min/.test(forceText) && /1 série/.test(forceText) && !/durée/.test(forceText), `durée en minutes sans « durée », nombre de séries (${forceText})`)
   const setsColor = await recentList.locator('.session-fold-sets b').first().evaluate((el) => getComputedStyle(el).color)
   assert(setsColor === 'rgb(255, 176, 138)', `nombre de séries en couleur d’accent (${setsColor})`)
-  assert(await recentList.locator('.kind-tag').first().isHidden(), 'types, volume et salle cachés tant que la carte est repliée')
+  assert(await recentList.locator('.kind-tag').first().isHidden(), 'types et volume cachés tant que la carte est repliée')
   await shot(athlete, 'historique-calendrier')
   await athlete.getByRole('button', { name: 'Afficher 2 séances de plus' }).click()
   await athlete.getByText('8 sur 8 séances').waitFor()

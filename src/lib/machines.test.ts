@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  availableIn, brandIn, exerciseChoices, exerciseMuscles, groupByMuscle, matchesExercise, musclesLabel, searchLibrary, sessionLibrary, setupLabel,
+  exerciseChoices, exerciseMuscles, groupByMuscle, matchesExercise, musclesLabel, positionsLabel, searchLibrary, sessionLibrary, setupLabel,
 } from './machines'
 import { MUSCLE_LABELS, MUSCLE_ZONES, type Exercise, type MuscleGroup } from './types'
 
@@ -8,43 +8,45 @@ const ex = (id: string, name: string, extra: Partial<Exercise> = {}, muscle: Mus
   id, name, muscle_group: muscle, secondary_muscles: [], requires_equipment: false, description: null, ...extra,
 })
 
-const peck = ex('peck', 'Pec deck', { requires_equipment: true, machine_position: 'assis', brands: ['Technogym'] })
-const presse = ex('presse', 'Presse à cuisses', { requires_equipment: true, machine_position: 'allonge', brands: ['Hammer Strength'] }, 'quadriceps')
+const peck = ex('peck', 'Pec deck', { requires_equipment: true, positions: ['assis'], brands: ['Technogym'] })
+const presse = ex('presse', 'Presse à cuisses', { requires_equipment: true, positions: ['allonge'], brands: ['Hammer Strength'] }, 'quadriceps')
 const curl = ex('curl', 'Leg curl', { requires_equipment: true }, 'ischios')
 const pompes = ex('pompes', 'Pompes', { material: 'poids_du_corps' })
 const militaire = ex('militaire', 'Développé militaire', { material: 'barre_olympique' }, 'epaules')
 const exercises = [peck, presse, curl, pompes, militaire]
-const links = [
-  { exercise_id: 'peck', gym_id: 'centre' },
-  { exercise_id: 'peck', gym_id: 'nord' },
-  { exercise_id: 'presse', gym_id: 'nord' },
-  { exercise_id: 'curl', gym_id: 'centre' },
-]
 
 describe('setupLabel', () => {
-  it('machine : marque et position ; sinon le matériel', () => {
+  it('machine : marques et positions ; sinon le matériel', () => {
     expect(setupLabel(peck)).toBe('Technogym · assis')
     expect(setupLabel(curl)).toBe('Machine')
-    expect(setupLabel({ requires_equipment: true, machine_position: 'debout' })).toBe('Machine · debout')
+    expect(setupLabel({ requires_equipment: true, positions: ['debout'] })).toBe('Machine · debout')
     expect(setupLabel(pompes)).toBe('Poids du corps')
     expect(setupLabel({ requires_equipment: false })).toBe('Sans machine')
   })
 })
 
-describe('plusieurs marques', () => {
-  const adducteurs = ex('add', 'Adducteurs', { requires_equipment: true, machine_position: 'assis', brands: ['Matrix', 'Technogym'] }, 'adducteurs')
-  const addLinks = [{ exercise_id: 'add', gym_id: 'basic', brand: 'Matrix' }, { exercise_id: 'add', gym_id: 'fp', brand: 'Technogym' }]
-  it('la marque de la salle, sinon toutes les marques', () => {
-    expect(brandIn(adducteurs, addLinks, 'basic')).toBe('Matrix')
-    expect(setupLabel(adducteurs, brandIn(adducteurs, addLinks, 'fp'))).toBe('Technogym · assis')
-    expect(setupLabel(adducteurs)).toBe('Matrix, Technogym · assis')
-    expect(brandIn(adducteurs, addLinks, null)).toBe(null)
-    expect(brandIn(peck, [], 'centre')).toBe('Technogym')
-    expect(brandIn(pompes, addLinks, 'basic')).toBe(null)
+describe('plusieurs positions', () => {
+  it('dans l’ordre assis, debout, allongé, quel que soit l’ordre choisi', () => {
+    expect(positionsLabel(['allonge', 'assis'])).toBe('assis ou allongé')
+    expect(positionsLabel(['allonge', 'debout', 'assis'])).toBe('assis, debout ou allongé')
+    expect(positionsLabel([])).toBe('')
+    expect(positionsLabel(undefined)).toBe('')
   })
-  it('programmation : rangée sous la marque de la salle', () => {
-    expect(exerciseChoices([adducteurs], addLinks, 'basic').brands.map((g) => g.brand)).toEqual(['Matrix'])
-    expect(exerciseChoices([adducteurs], addLinks, 'fp').brands.map((g) => g.brand)).toEqual(['Technogym'])
+  it('leg curl Technogym assis et allongé', () => {
+    const legCurl = ex('lc', 'Leg curl', { requires_equipment: true, positions: ['allonge', 'assis'], brands: ['Technogym'] }, 'ischios')
+    expect(setupLabel(legCurl)).toBe('Technogym · assis ou allongé')
+    expect(searchLibrary([legCurl], 'allonge').map((e) => e.id)).toEqual(['lc'])
+    expect(searchLibrary([legCurl], 'assis').map((e) => e.id)).toEqual(['lc'])
+  })
+})
+
+describe('plusieurs marques', () => {
+  const adducteurs = ex('add', 'Adducteurs', { requires_equipment: true, positions: ['assis'], brands: ['Matrix', 'Technogym'] }, 'adducteurs')
+  it('toutes les marques dans le libellé', () => {
+    expect(setupLabel(adducteurs)).toBe('Matrix, Technogym · assis')
+  })
+  it('programmation : rangée sous chacune de ses marques', () => {
+    expect(exerciseChoices([adducteurs]).brands.map((g) => `${g.brand}:${g.items.map((e) => e.id)}`)).toEqual(['Matrix:add', 'Technogym:add'])
   })
   it('recherche par l’une ou l’autre marque', () => {
     expect(searchLibrary([adducteurs], 'matrix').map((e) => e.id)).toEqual(['add'])
@@ -52,38 +54,20 @@ describe('plusieurs marques', () => {
   })
 })
 
-describe('availableIn', () => {
-  it('sans machine partout ; une machine seulement dans ses salles', () => {
-    expect(availableIn(pompes, links, null)).toBe(true)
-    expect(availableIn(pompes, links, 'centre')).toBe(true)
-    expect(availableIn(peck, links, 'centre')).toBe(true)
-    expect(availableIn(presse, links, 'centre')).toBe(false)
-    expect(availableIn(peck, links, null)).toBe(false)
-  })
-})
-
 describe('exerciseChoices', () => {
-  it('sans salle : seulement les exercices sans machine', () => {
-    const { free, brands } = exerciseChoices(exercises, links, null)
+  it('sans machine, puis toutes les machines par marque (sans marque en dernier)', () => {
+    const { free, brands } = exerciseChoices(exercises)
     expect(free.map((e) => e.id)).toEqual(['militaire', 'pompes'])
-    expect(brands).toEqual([])
-  })
-  it('avec une salle : sans machine, puis les machines de la salle par marque (sans marque en dernier)', () => {
-    const { free, brands } = exerciseChoices(exercises, links, 'centre')
-    expect(free.map((e) => e.id)).toEqual(['militaire', 'pompes'])
-    expect(brands.map((g) => `${g.brand}:${g.items.map((e) => e.id)}`)).toEqual(['Technogym:peck', 'Sans marque:curl'])
+    expect(brands.map((g) => `${g.brand}:${g.items.map((e) => e.id)}`)).toEqual(['Hammer Strength:presse', 'Technogym:peck', 'Sans marque:curl'])
   })
 })
 
 describe('sessionLibrary', () => {
-  it('sans salle : seulement les exercices sans machine', () => {
-    expect(sessionLibrary(exercises, links, null).map((e) => e.id)).toEqual(['militaire', 'pompes'])
-  })
-  it('avec une salle : sans machine + les machines rattachées à la salle', () => {
-    expect(sessionLibrary(exercises, links, 'nord').map((e) => e.id)).toEqual(['militaire', 'peck', 'pompes', 'presse'])
+  it('tous les exercices, par ordre alphabétique', () => {
+    expect(sessionLibrary(exercises).map((e) => e.id)).toEqual(['militaire', 'curl', 'peck', 'pompes', 'presse'])
   })
   it('recherche sans accents, par nom, muscle, marque, position ou matériel, plusieurs mots', () => {
-    const library = sessionLibrary(exercises, links, 'nord')
+    const library = sessionLibrary(exercises)
     const ids = (q: string) => searchLibrary(library, q).map((e) => e.id)
     expect(ids('developpe')).toEqual(['militaire'])
     expect(ids('ÉPAULES')).toEqual(['militaire'])
@@ -97,7 +81,7 @@ describe('sessionLibrary', () => {
     expect(searchLibrary(library, '  ')).toBe(library)
   })
   it('les noms qui commencent par la recherche passent en premier', () => {
-    const library = sessionLibrary([ex('a', 'Curl pupitre'), ex('b', 'Leg curl'), ex('c', 'Hip thrust')], [], null)
+    const library = sessionLibrary([ex('a', 'Curl pupitre'), ex('b', 'Leg curl'), ex('c', 'Hip thrust')])
     expect(searchLibrary(library, 'curl').map((e) => e.name)).toEqual(['Curl pupitre', 'Leg curl'])
   })
   it('trouve aussi par muscle secondaire, après les exercices dont c’est le muscle principal', () => {
@@ -105,7 +89,7 @@ describe('sessionLibrary', () => {
       ex('a', 'Développé couché', { secondary_muscles: ['triceps', 'epaules'] }),
       ex('b', 'Extension poulie', {}, 'triceps'),
       ex('c', 'Écarté'),
-    ], [], null)
+    ])
     expect(searchLibrary(library, 'triceps').map((e) => e.id)).toEqual(['b', 'a'])
     expect(searchLibrary(library, 'pectoraux').map((e) => e.id).sort()).toEqual(['a', 'c'])
   })

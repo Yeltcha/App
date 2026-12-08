@@ -1,37 +1,27 @@
 import {
-  MATERIAL_LABELS, MUSCLE_LABELS, MUSCLE_ZONES, POSITION_LABELS, type Exercise, type ExerciseGym, type MuscleGroup,
+  MATERIAL_LABELS, MUSCLE_LABELS, MUSCLE_ZONES, POSITION_LABELS, type Exercise, type MachinePosition, type MuscleGroup,
 } from './types'
 
-type Setup = Pick<Exercise, 'requires_equipment'> & Partial<Pick<Exercise, 'machine_position' | 'brands' | 'material'>>
+type Setup = Pick<Exercise, 'requires_equipment'> & Partial<Pick<Exercise, 'positions' | 'brands' | 'material'>>
+
+const POSITION_ORDER = Object.keys(POSITION_LABELS) as MachinePosition[]
+
+/** « assis ou allongé » : positions possibles, dans l'ordre assis, debout, allongé. */
+export function positionsLabel(positions: MachinePosition[] | undefined): string {
+  const list = POSITION_ORDER.filter((p) => positions?.includes(p)).map((p) => POSITION_LABELS[p].toLocaleLowerCase('fr'))
+  return list.length > 1 ? `${list.slice(0, -1).join(', ')} ou ${list.at(-1)}` : list[0] ?? ''
+}
 
 /**
  * Comment se fait l'exercice, en quelques mots :
- * « Technogym · assis » ou « Machine · debout » sur machine, sinon le matériel (« Haltères »), ou « Sans machine ».
- * `brand` : la marque de la machine dans la salle ; sans elle, toutes les marques de la machine.
+ * « Technogym · assis ou allongé » ou « Machine · debout » sur machine, sinon le matériel (« Haltères »), ou « Sans machine ».
  */
-export function setupLabel(e: Setup, brand?: string | null): string {
+export function setupLabel(e: Setup): string {
   if (e.requires_equipment) {
-    const position = e.machine_position ? POSITION_LABELS[e.machine_position].toLocaleLowerCase('fr') : null
-    const brands = brand?.trim() || (e.brands ?? []).join(', ')
-    return [brands || 'Machine', position].filter(Boolean).join(' · ')
+    return [(e.brands ?? []).join(', ') || 'Machine', positionsLabel(e.positions)].filter(Boolean).join(' · ')
   }
   return e.material ? MATERIAL_LABELS[e.material] : 'Sans machine'
 }
-
-/** Marque de la machine dans la salle (la seule marque de la machine si la salle n'en précise pas). */
-export function brandIn(e: Pick<Exercise, 'id' | 'requires_equipment'> & Partial<Pick<Exercise, 'brands'>>, links: ExerciseGym[], gymId: string | null | undefined): string | null {
-  if (!e.requires_equipment) return null
-  const here = gymId ? links.find((l) => l.exercise_id === e.id && l.gym_id === gymId)?.brand?.trim() : null
-  if (here) return here
-  return e.brands?.length === 1 ? e.brands[0] : null
-}
-
-/**
- * L'exercice se fait dans la salle : sans machine, partout ; sur machine, dans les salles de la machine.
- * Sans salle, seulement les exercices sans machine.
- */
-export const availableIn = (e: Pick<Exercise, 'id' | 'requires_equipment'>, links: ExerciseGym[], gymId: string | null) =>
-  !e.requires_equipment || (gymId !== null && links.some((l) => l.exercise_id === e.id && l.gym_id === gymId))
 
 type MuscleInfo = Pick<Exercise, 'muscle_group'> & Partial<Pick<Exercise, 'secondary_muscles'>>
 
@@ -85,18 +75,17 @@ export const searchKey = (text: string) =>
 
 /**
  * Exercices proposés à la création d'une séance : ceux sans machine,
- * puis les machines de la salle rangées par marque. Sans salle, seulement les exercices sans machine.
+ * puis les machines rangées par marque (une machine de deux marques apparaît sous chacune).
  */
 export function exerciseChoices(
-  exercises: Exercise[], links: ExerciseGym[], gymId: string | null,
+  exercises: Exercise[],
 ): { free: Exercise[]; brands: { brand: string; items: Exercise[] }[] } {
   const byName = (a: Exercise, b: Exercise) => a.name.localeCompare(b.name, 'fr')
   const free = exercises.filter((e) => !e.requires_equipment).sort(byName)
   const groups = new Map<string, Exercise[]>()
   for (const e of exercises) {
-    if (!e.requires_equipment || !availableIn(e, links, gymId)) continue
-    const brand = brandIn(e, links, gymId) || 'Sans marque'
-    groups.set(brand, [...(groups.get(brand) ?? []), e])
+    if (!e.requires_equipment) continue
+    for (const brand of e.brands?.length ? e.brands : ['Sans marque']) groups.set(brand, [...(groups.get(brand) ?? []), e])
   }
   const brands = [...groups.entries()]
     .sort(([a], [b]) => (a === 'Sans marque' ? 1 : b === 'Sans marque' ? -1 : a.localeCompare(b, 'fr')))
@@ -104,9 +93,9 @@ export function exerciseChoices(
   return { free, brands }
 }
 
-/** Exercices proposés en séance dans la salle, par ordre alphabétique (sans machine d'abord à nom égal). */
-export function sessionLibrary(exercises: Exercise[], links: ExerciseGym[], gymId: string | null): Exercise[] {
-  return exercises.filter((e) => availableIn(e, links, gymId)).sort((a, b) =>
+/** Exercices proposés en séance, par ordre alphabétique (sans machine d'abord à nom égal). */
+export function sessionLibrary(exercises: Exercise[]): Exercise[] {
+  return [...exercises].sort((a, b) =>
     a.name.localeCompare(b.name, 'fr')
     || Number(a.requires_equipment) - Number(b.requires_equipment)
     || setupLabel(a).localeCompare(setupLabel(b), 'fr'))

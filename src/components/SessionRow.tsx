@@ -6,13 +6,12 @@ import { Icon } from './Icon'
 
 interface Props {
   summary: SessionSummary
-  gymName?: string
   detailed?: boolean
 }
 
 /** Une séance terminée, en ligne : nom et date à gauche, durée et séries à droite. */
-export function SessionRow({ summary: s, gymName, detailed = false }: Props) {
-  const showExtra = detailed && (Number(s.volume_kg) > 0 || s.rpe || gymName)
+export function SessionRow({ summary: s, detailed = false }: Props) {
+  const showExtra = detailed && (Number(s.volume_kg) > 0 || s.rpe)
   return (
     <Link to={`/historique/${s.session_id}`} className="session-row">
       <span className="name">{s.name}</span>
@@ -31,7 +30,6 @@ export function SessionRow({ summary: s, gymName, detailed = false }: Props) {
         <span className="extra">
           {Number(s.volume_kg) > 0 && <span>{formatKg(Number(s.volume_kg))} soulevés</span>}
           {s.rpe && <span>RPE {s.rpe}</span>}
-          {gymName && <span>{gymName}</span>}
         </span>
       )}
     </Link>
@@ -40,7 +38,6 @@ export function SessionRow({ summary: s, gymName, detailed = false }: Props) {
 
 interface FoldCardProps {
   summary: SessionSummary
-  gymName?: string
   kinds?: string[]
   open: boolean
   onToggle: () => void
@@ -48,9 +45,9 @@ interface FoldCardProps {
 
 /**
  * Séance de l'historique en carte dépliable : nom, date, durée et séries toujours visibles ;
- * types, volume, RPE, salle et lien vers le détail au dépliage.
+ * types, volume, RPE et lien vers le détail au dépliage.
  */
-export function SessionFoldCard({ summary: s, gymName, kinds = [], open, onToggle }: FoldCardProps) {
+export function SessionFoldCard({ summary: s, kinds = [], open, onToggle }: FoldCardProps) {
   const bodyId = `seance-${s.session_id}`
   return (
     <article className={`session-row session-fold${open ? ' open' : ''}`}>
@@ -74,7 +71,6 @@ export function SessionFoldCard({ summary: s, gymName, kinds = [], open, onToggl
         <span className="extra">
           {Number(s.volume_kg) > 0 && <span>{formatKg(Number(s.volume_kg))} soulevés</span>}
           {s.rpe && <span>RPE {s.rpe}</span>}
-          {gymName && <span>{gymName}</span>}
         </span>
         <Link to={`/historique/${s.session_id}`} className="button session-fold-link"
           aria-label={`Voir la séance ${s.name} du ${formatLongDate(localDateOf(s.started_at))}`}>Voir la séance</Link>

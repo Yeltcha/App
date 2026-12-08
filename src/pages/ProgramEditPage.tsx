@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../lib/auth'
-import { useGyms, useProfiles } from '../lib/queries'
+import { useProfiles } from '../lib/queries'
 import type { Program, Workout } from '../lib/types'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { CollapseButton, DeleteButton } from '../components/Icon'
@@ -20,7 +20,6 @@ export default function ProgramEditPage() {
   // Espace athlète (autonome) : le programme est forcément pour soi
   const own = mode === 'athlete'
   const profiles = useProfiles(!own)
-  const gyms = useGyms()
   const folded = useCollapsed(`praug:programme-replie:${id}`)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState('')
@@ -76,7 +75,7 @@ export default function ProgramEditPage() {
     const f = new FormData(e.currentTarget)
     const position = loose.length ? Math.max(...loose.map((w) => w.position)) + 1 : 0
     if (await check(supabase.from('workouts').insert({
-      program_id: program.id, name: String(f.get('w_name')).trim(), gym_id: String(f.get('w_gym')) || null, position,
+      program_id: program.id, name: String(f.get('w_name')).trim(), position,
       is_bonus: f.get('w_bonus') === 'on',
     }))) {
       setAddingWorkout(false)
@@ -186,7 +185,6 @@ export default function ProgramEditPage() {
                   {folded.isCollapsed(w.id) && (
                     <span className="muted small">
                       {w.exercises.length} exercice{w.exercises.length > 1 ? 's' : ''}
-                      {w.gym_id ? ` · ${gyms.data?.find((g) => g.id === w.gym_id)?.name ?? ''}` : ''}
                     </span>
                   )}
                 </div>
@@ -210,7 +208,7 @@ export default function ProgramEditPage() {
                 </div>
               </div>
               <div id={`workout-body-${w.id}`} className="stack" hidden={folded.isCollapsed(w.id)}>
-                <WorkoutBody workout={w} gyms={gyms.data ?? []} maxes={maxes.data} assigned={Boolean(athleteId)}
+                <WorkoutBody workout={w} maxes={maxes.data} assigned={Boolean(athleteId)}
                   onChanged={refresh} onError={setError} />
               </div>
             </li>
@@ -223,13 +221,6 @@ export default function ProgramEditPage() {
           <div className="field">
             <label htmlFor="w_name">Nom de la séance</label>
             <input id="w_name" name="w_name" required autoFocus placeholder="Push" />
-          </div>
-          <div className="field">
-            <label htmlFor="w_gym">Salle de la séance</label>
-            <select id="w_gym" name="w_gym" defaultValue="">
-              <option value="">Aucune salle (sans machine)</option>
-              {gyms.data?.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
-            </select>
           </div>
           <label className="check-row">
             <input type="checkbox" name="w_bonus" />

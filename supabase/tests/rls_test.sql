@@ -37,9 +37,9 @@ set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 insert into public.gyms (id, name) values ('10000000-0000-0000-0000-000000000001', 'Salle A'), ('10000000-0000-0000-0000-000000000002', 'Salle B');
 insert into public.equipment (id, gym_id, name, brand, kind) values ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Presse à cuisses 45°', 'Technogym', 'machine');
-insert into public.exercises (id, name, muscle_group, requires_equipment, material, machine_position, brands) values
-  ('30000000-0000-0000-0000-000000000001', 'Test squat', 'quadriceps', false, 'barre_olympique', null, '{}'),
-  ('30000000-0000-0000-0000-000000000002', 'Test presse', 'quadriceps', true, null, 'allonge', '{Technogym,Matrix}');
+insert into public.exercises (id, name, muscle_group, requires_equipment, material, positions, brands) values
+  ('30000000-0000-0000-0000-000000000001', 'Test squat', 'quadriceps', false, 'barre_olympique', '{}', '{}'),
+  ('30000000-0000-0000-0000-000000000002', 'Test presse', 'quadriceps', true, null, '{assis,allonge}', '{Technogym,Matrix}');
 -- La machine est dans la salle A seulement
 insert into public.exercise_gyms (exercise_id, gym_id, brand) values ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Technogym');
 insert into public.programs (id, name, athlete_id) values ('40000000-0000-0000-0000-000000000001', 'Force', '00000000-0000-0000-0000-00000000000b');
@@ -68,12 +68,7 @@ do $$ declare b uuid; begin
   assert (select brand from public.equipment where id = '20000000-0000-0000-0000-000000000001') is null, 'supprimer la marque garde la machine, sans marque';
 end $$;
 
-do $$ begin
-  assert (select count(*) from public.gym_exercises where gym_id = '10000000-0000-0000-0000-000000000001' and name like 'Test %') = 2, 'salle A : 2 exercices';
-  assert (select count(*) from public.gym_exercises where gym_id = '10000000-0000-0000-0000-000000000002' and name like 'Test %') = 1, 'salle B : presse indisponible';
-end $$;
-
--- Fiche exercice : machine (position, marque, salles) ou matériel, jamais les deux
+-- Fiche exercice : machine (positions, marques) ou matériel, jamais les deux
 do $$ begin
   begin
     insert into public.exercises (name, muscle_group, requires_equipment, material) values ('Test incohérent', 'dos', true, 'poulie');
@@ -86,8 +81,13 @@ do $$ begin
   exception when check_violation then null;
   end;
   begin
-    insert into public.exercises (name, muscle_group, requires_equipment, machine_position) values ('Test incohérent', 'dos', true, 'couché');
+    insert into public.exercises (name, muscle_group, requires_equipment, positions) values ('Test incohérent', 'dos', true, '{assis,couché}');
     assert false, 'position inconnue refusée';
+  exception when check_violation then null;
+  end;
+  begin
+    insert into public.exercises (name, muscle_group, requires_equipment, material, positions) values ('Test incohérent', 'dos', false, 'poulie', '{debout}');
+    assert false, 'un exercice sans machine n’a pas de position';
   exception when check_violation then null;
   end;
   -- Un nom par exercice : les marques vivent sur la même fiche
@@ -100,13 +100,10 @@ do $$ begin
   insert into public.exercise_gyms (exercise_id, gym_id, brand) values ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000002', 'Matrix');
   assert (select brand from public.exercise_gyms where exercise_id = '30000000-0000-0000-0000-000000000002' and gym_id = '10000000-0000-0000-0000-000000000002') = 'Matrix', 'Matrix en salle B';
   delete from public.exercise_gyms where exercise_id = '30000000-0000-0000-0000-000000000002' and gym_id = '10000000-0000-0000-0000-000000000002';
-  -- Une machine qui devient « sans machine » perd ses salles
-  insert into public.exercises (id, name, muscle_group, requires_equipment, brands) values
-    ('30000000-0000-0000-0000-000000000003', 'Test presse Hammer', 'quadriceps', true, '{Hammer Strength}');
-  insert into public.exercise_gyms (exercise_id, gym_id) values ('30000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000002');
-  assert (select count(*) from public.gym_exercises where gym_id = '10000000-0000-0000-0000-000000000002' and name like 'Test %') = 2, 'salle B : presse Hammer';
-  update public.exercises set requires_equipment = false, brands = '{}', material = 'autre' where id = '30000000-0000-0000-0000-000000000003';
-  assert (select count(*) from public.exercise_gyms where exercise_id = '30000000-0000-0000-0000-000000000003') = 0, 'plus de salle sans machine';
+  -- Une machine peut devenir « sans machine » (positions et marques vidées)
+  insert into public.exercises (id, name, muscle_group, requires_equipment, positions, brands) values
+    ('30000000-0000-0000-0000-000000000003', 'Test leg curl', 'ischios', true, '{assis,allonge}', '{Technogym}');
+  update public.exercises set requires_equipment = false, positions = '{}', brands = '{}', material = 'autre' where id = '30000000-0000-0000-0000-000000000003';
   delete from public.exercises where id = '30000000-0000-0000-0000-000000000003';
   -- Supprimer une salle la retire des exercices
   insert into public.gyms (id, name) values ('10000000-0000-0000-0000-000000000009', 'Salle éphémère');

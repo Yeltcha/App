@@ -46,20 +46,18 @@ export function useSessionSets(sessionId: string | undefined) {
 
 interface StartOptions {
   athleteId: string
-  gymId: string | null
   workout?: Workout | null
   /** Nom choisi pour une séance libre (vide = « Séance libre ») */
   name?: string
 }
 
 /** Démarre une séance (programmée ou libre) et prépare ses séries. */
-export async function startSession({ athleteId, gymId, workout, name }: StartOptions): Promise<Session> {
+export async function startSession({ athleteId, workout, name }: StartOptions): Promise<Session> {
   const session = unwrap(
     await supabase
       .from('sessions')
       .insert({
         athlete_id: athleteId,
-        gym_id: gymId,
         workout_id: workout?.id ?? null,
         name: workout?.name ?? (name?.trim() || FREE_SESSION_NAME),
       })
