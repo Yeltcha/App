@@ -32,6 +32,14 @@ describe('plusieurs positions', () => {
     expect(positionsLabel([])).toBe('')
     expect(positionsLabel(undefined)).toBe('')
   })
+  it('en séance, la position et la marque choisies remplacent celles de la fiche', () => {
+    const legCurl = ex('lc', 'Leg curl', { requires_equipment: true, positions: ['assis', 'allonge'], brands: ['Matrix', 'Technogym'] }, 'ischios')
+    expect(setupLabel(legCurl, { position: 'allonge', brand: 'Technogym' })).toBe('Technogym · allongé')
+    expect(setupLabel(legCurl, { position: 'assis' })).toBe('Matrix, Technogym · assis')
+    expect(setupLabel(legCurl, { brand: 'Matrix' })).toBe('Matrix · assis ou allongé')
+    expect(setupLabel(legCurl, { position: null, brand: null })).toBe('Matrix, Technogym · assis ou allongé')
+    expect(setupLabel(pompes, { position: 'assis', brand: 'Matrix' })).toBe('Poids du corps')
+  })
   it('leg curl Technogym assis et allongé', () => {
     const legCurl = ex('lc', 'Leg curl', { requires_equipment: true, positions: ['allonge', 'assis'], brands: ['Technogym'] }, 'ischios')
     expect(setupLabel(legCurl)).toBe('Technogym · assis ou allongé')

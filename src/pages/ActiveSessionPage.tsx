@@ -7,11 +7,11 @@ import { byId, useExercises } from '../lib/queries'
 import { ACTIVE_SESSION_KEY, lastSessionSets, sessionSetsKey, useActiveSession, useSessionSets } from '../lib/sessions'
 import { bestSuccessfulBar, isTestStep, loadBlockSteps, nextAttemptWeight, readSteps, type ForceBlock } from '../lib/forceBlocks'
 import type { PreviousSet } from '../lib/lastSession'
-import { MUSCLE_LABELS, MUSCLE_ZONES, type Exercise, type OneRepMax, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
+import { MUSCLE_LABELS, MUSCLE_ZONES, POSITION_LABELS, type Exercise, type MachinePosition, type OneRepMax, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatDuration, formatShortDate, todayISO } from '../lib/dates'
 import { groupByExercise } from '../lib/sessionSets'
-import { musclesLabel, searchKey, searchLibrary, sessionLibrary, setupLabel } from '../lib/machines'
+import { musclesLabel, POSITION_ORDER, searchKey, searchLibrary, sessionLibrary, setupLabel } from '../lib/machines'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { StartSessionPicker } from '../components/StartSessionPicker'
 import { WorkoutNameForm } from '../components/WorkoutPlan'
@@ -106,6 +106,9 @@ function SessionRunner({ session }: { session: Session }) {
   })
   const [reordering, setReordering] = useState(false)
   const [removing, setRemoving] = useState<{ position: number; name: string } | null>(null)
+  // Options d'un exercice : position ou marque à choisir, exercice à remplacer (par sa place dans la séance)
+  const [choosing, setChoosing] = useState<{ kind: 'position' | 'brand'; position: number } | null>(null)
+  const [replacing, setReplacing] = useState<number | null>(null)
   // Exercice dont on règle le tempo (position)
   const [editingTempo, setEditingTempo] = useState<number | null>(null)
   // Exercices dont le commentaire a été ouvert depuis le menu Options (position)
@@ -156,7 +159,7 @@ function SessionRunner({ session }: { session: Session }) {
       exercise_position: last.exercise_position, set_number: last.set_number + 1,
       reps: 1, weight_kg: nextAttemptWeight(group), rest_sec: last.rest_sec, specialty: last.specialty,
       target_rpe: null, tempo: null, set_kind: 'top', superset_group: last.superset_group,
-      force_block_id: last.force_block_id, force_step: last.force_step,
+      force_block_id: last.force_block_id, force_step: last.force_step, ...setupOf(last),
     })
     if (error) setError(error.message)
     await sets.refetch()
@@ -236,6 +239,7 @@ function SessionRunner({ session }: { session: Session }) {
       set_kind: kind,
       ...(pct !== null ? { backoff_pct: pct } : {}),
       superset_group: last.superset_group,
+      ...setupOf(last),
       ...(last.specialty === 'cardio' ? copySessionCardio(last) : {}),
     })
     if (error) setError(error.message)
@@ -270,6 +274,7 @@ function SessionRunner({ session }: { session: Session }) {
       superset_group: chainEnd.superset_group,
       tempo: chainEnd.tempo,
       set_kind: 'drop',
+      ...setupOf(chainEnd),
       ...drop,
     })
     if (error) setError(error.message)
@@ -293,6 +298,39 @@ function SessionRunner({ session }: { session: Session }) {
     ])
     const failed = del.error ?? delNote.error
     if (failed) setError(failed.message)
+    await Promise.all([sets.refetch(), notes.refetch()])
+  }
+
+  /** Position ou marque de la machine choisie en séance, pour toutes les séries de l'exercice. null : celle de la fiche. */
+  async function saveSetup(position: number, patch: Pick<SessionSet, 'machine_position'> | Pick<SessionSet, 'machine_brand'>) {
+    setChoosing(null)
+    queryClient.setQueryData<SessionSet[]>(setsKey, (old) => old?.map((s) => (s.exercise_position === position ? { ...s, ...patch } : s)))
+    const { error } = await supabase.from('session_sets').update(patch).eq('session_id', session.id).eq('exercise_position', position)
+    if (error) {
+      setError(error.message)
+      await sets.refetch()
+    }
+  }
+
+  /**
+   * Remplace l'exercice à cette place. Les séries déjà faites restent à l'ancien exercice ;
+   * les autres passent au nouveau, avec les charges et répétitions de la dernière fois.
+   */
+  async function replaceExercise(position: number, exercise: Exercise) {
+    setReplacing(null)
+    setError(null)
+    const { data: target, error } = await supabase.rpc('replace_session_exercise', { p_session: session.id, p_position: position, p_exercise: exercise.id })
+    if (error) {
+      setError(error.message)
+      return Promise.all([sets.refetch(), notes.refetch()])
+    }
+    const before = exercise.muscle_group === 'cardio' ? undefined : (await lastSessionSets(session.athlete_id, [exercise.id])).get(exercise.id)?.sets
+    const moved = unwrap(await supabase.from('session_sets').select('*').eq('session_id', session.id)
+      .eq('exercise_position', target as number).eq('done', false).order('set_number')) as SessionSet[]
+    const results = await Promise.all(moved.map((s, i) => supabase.from('session_sets')
+      .update({ weight_kg: before?.[i]?.weight_kg ?? 0, ...(before?.[i] ? { reps: before[i].reps } : {}) }).eq('id', s.id)))
+    const failed = results.find((r) => r.error)
+    if (failed?.error) setError(failed.error.message)
     await Promise.all([sets.refetch(), notes.refetch()])
   }
 
@@ -491,7 +529,7 @@ function SessionRunner({ session }: { session: Session }) {
               </p>
             )}
             <p className="muted small exercise-meta">
-              {exercise?.requires_equipment && <span>{setupLabel(exercise)}</span>}
+              {exercise?.requires_equipment && <span>{setupLabel(exercise, { position: group[0].machine_position, brand: group[0].machine_brand })}</span>}
               {!cardio && <span>{prev?.sets.length
                 ? `Dernière fois${prev.date ? ` (${formatShortDate(prev.date)})` : ''} : ${prev.sets.map((p) => `${formatNumber(p.weight_kg)} × ${p.reps}`).join(' · ')}`
                 : 'Première fois sur cet exercice'}</span>}
@@ -596,6 +634,26 @@ function SessionRunner({ session }: { session: Session }) {
             <div className="set-actions">
               <button type="button" className="add-set" onClick={() => addSet(group)}>{cardio ? '+ Ajouter un intervalle' : '+ Ajouter une série'}</button>
               <ExerciseOptions exerciseName={exercise?.name ?? 'exercice'} position={position} items={[
+                ...(exercise?.requires_equipment && (exercise.positions?.length ?? 0) > 1 ? [{
+                  label: 'Changer de position', ariaLabel: `Changer de position, ${exercise.name}`,
+                  onSelect: () => setChoosing({ kind: 'position', position }),
+                }] : []),
+                ...(exercise?.requires_equipment && (exercise.brands?.length ?? 0) > 1 ? [{
+                  label: 'Changer de marque', ariaLabel: `Changer de marque, ${exercise.name}`,
+                  onSelect: () => setChoosing({ kind: 'brand', position }),
+                }] : []),
+                {
+                  label: 'Changer d’exercice', ariaLabel: `Changer d’exercice, ${exercise?.name ?? 'exercice'}`,
+                  onSelect: () => setReplacing(position),
+                },
+                ...(index > 0 ? [{
+                  label: 'Monter', ariaLabel: `Monter dans la séance, ${exercise?.name ?? 'exercice'}`,
+                  onSelect: () => moveExercise(index, -1),
+                }] : []),
+                ...(index < groups.length - 1 ? [{
+                  label: 'Descendre', ariaLabel: `Descendre dans la séance, ${exercise?.name ?? 'exercice'}`,
+                  onSelect: () => moveExercise(index, 1),
+                }] : []),
                 ...(notes.data?.get(position) || openNotes.has(position) ? [] : [{
                   label: 'Commentaire', ariaLabel: `Ajouter un commentaire, ${exercise?.name ?? 'exercice'}`,
                   onSelect: () => toggleNote(position, true),
@@ -609,7 +667,7 @@ function SessionRunner({ session }: { session: Session }) {
                   onSelect: () => manualTests.toggle(String(position)),
                 }] : []),
                 {
-                  label: 'Retirer l’exercice', ariaLabel: `Retirer l’exercice, ${exercise?.name ?? 'exercice'}`, danger: true,
+                  label: 'Supprimer l’exercice', ariaLabel: `Supprimer l’exercice, ${exercise?.name ?? 'exercice'}`, danger: true,
                   onSelect: () => setRemoving({ position, name: exercise?.name ?? 'Exercice' }),
                 },
               ]} />
@@ -676,6 +734,46 @@ function SessionRunner({ session }: { session: Session }) {
 
       <Dialog open={picking} onClose={() => setPicking(false)} title="Ajouter un exercice">
         <ExerciseSearch onPick={addExercise} />
+      </Dialog>
+
+      <Dialog open={choosing !== null} onClose={() => setChoosing(null)}
+        title={choosing?.kind === 'brand' ? 'Marque de la machine' : 'Position sur la machine'}>
+        {choosing && (() => {
+          const group = groups.find(([p]) => p === choosing.position)?.[1]
+          const exercise = group && exerciseMap.get(group[0].exercise_id)
+          if (!group || !exercise) return null
+          return choosing.kind === 'position' ? (
+            <SetupChoice legend={`Position pour ${exercise.name}`} options={POSITION_ORDER.filter((p) => exercise.positions?.includes(p)).map((p) => ({ value: p, label: POSITION_LABELS[p] }))}
+              value={group[0].machine_position ?? null}
+              onPick={(value) => saveSetup(choosing.position, { machine_position: value as MachinePosition | null })} />
+          ) : (
+            <SetupChoice legend={`Marque pour ${exercise.name}`} options={(exercise.brands ?? []).map((b) => ({ value: b, label: b }))}
+              value={group[0].machine_brand ?? null}
+              onPick={(value) => saveSetup(choosing.position, { machine_brand: value })} />
+          )
+        })()}
+      </Dialog>
+
+      <Dialog open={replacing !== null} onClose={() => setReplacing(null)}
+        title={`Remplacer ${exerciseMap.get(groups.find(([p]) => p === replacing)?.[1][0].exercise_id ?? '')?.name ?? 'l’exercice'}`}>
+        {replacing !== null && (() => {
+          const group = groups.find(([p]) => p === replacing)?.[1]
+          if (!group) return null
+          const current = exerciseMap.get(group[0].exercise_id)
+          const done = group.filter((s) => s.done).length
+          const cardio = group[0].specialty === 'cardio'
+          return (
+            <>
+              <p className="hint">
+                {done
+                  ? `${done > 1 ? `Tes ${done} séries déjà faites restent` : 'Ta série déjà faite reste'} à ${current?.name ?? 'l’exercice actuel'} ; les suivantes passent au nouvel exercice, juste après.`
+                  : 'Les séries passent au nouvel exercice, avec tes charges de la dernière fois.'}
+              </p>
+              <ExerciseSearch onPick={(exercise) => replaceExercise(replacing, exercise)}
+                filter={(e) => e.id !== group[0].exercise_id && (e.muscle_group === 'cardio') === cardio} />
+            </>
+          )
+        })()}
       </Dialog>
 
       <Dialog open={finishing} onClose={() => setFinishing(false)} title="Terminer la séance">
@@ -934,7 +1032,7 @@ function CardioRow({ set, metrics, exerciseName, onUpdate, onToggle, onRemove }:
 /**
  * Recherche d'un exercice à ajouter à la séance, parmi tous les exercices (avec ou sans machine).
  */
-function ExerciseSearch({ onPick }: { onPick: (exercise: Exercise) => void }) {
+function ExerciseSearch({ onPick, filter }: { onPick: (exercise: Exercise) => void; filter?: (exercise: Exercise) => boolean }) {
   const exercises = useExercises()
   const [query, setQuery] = useState('')
   const input = useRef<HTMLInputElement>(null)
@@ -944,8 +1042,8 @@ function ExerciseSearch({ onPick }: { onPick: (exercise: Exercise) => void }) {
     return () => cancelAnimationFrame(frame)
   }, [])
   const library = useMemo(
-    () => sessionLibrary(exercises.data ?? []),
-    [exercises.data],
+    () => sessionLibrary((exercises.data ?? []).filter((e) => !filter || filter(e))),
+    [exercises.data, filter],
   )
   const results = searchLibrary(library, query)
   const searching = searchKey(query) !== ''
@@ -995,6 +1093,37 @@ function ExerciseSearch({ onPick }: { onPick: (exercise: Exercise) => void }) {
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+/** Position et marque choisies en séance, recopiées sur une nouvelle série (seulement si choisies). */
+function setupOf(set: SessionSet): Partial<Pick<SessionSet, 'machine_position' | 'machine_brand'>> {
+  return {
+    ...(set.machine_position ? { machine_position: set.machine_position } : {}),
+    ...(set.machine_brand ? { machine_brand: set.machine_brand } : {}),
+  }
+}
+
+/** Choix de la position ou de la marque de la machine pour la séance ; « Comme la fiche » revient au choix par défaut. */
+function SetupChoice({ legend, options, value, onPick }: {
+  legend: string
+  options: { value: string; label: string }[]
+  value: string | null
+  onPick: (value: string | null) => void
+}) {
+  return (
+    <div className="stack">
+      <fieldset className="segmented">
+        <legend>{legend}</legend>
+        {options.map((o) => (
+          <label key={o.value}>
+            <input type="radio" name="setup-choice" checked={value === o.value} onChange={() => onPick(o.value)} />
+            {o.label}
+          </label>
+        ))}
+      </fieldset>
+      {value !== null && <button type="button" className="link" onClick={() => onPick(null)}>Ne pas préciser (comme la fiche)</button>}
     </div>
   )
 }

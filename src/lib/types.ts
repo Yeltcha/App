@@ -250,6 +250,9 @@ export interface SessionSet {
   /** Bloc Force suivi et séance du bloc faite (1 à N) */
   force_block_id?: string | null
   force_step?: number | null
+  /** Machine : position et marque choisies en séance (null = celles de la fiche) */
+  machine_position?: MachinePosition | null
+  machine_brand?: string | null
   rest_sec: number
   done: boolean
   completed_at: string | null

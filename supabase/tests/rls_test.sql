@@ -228,6 +228,49 @@ do $$ begin
   end;
 end $$;
 update public.session_sets set tempo = null where session_id = '60000000-0000-0000-0000-000000000001';
+-- Options d'un exercice en séance : position et marque choisies, remplacement d'exercice
+insert into public.sessions (id, name, started_at) values ('60000000-0000-0000-0000-000000000009', 'Libre', now());
+insert into public.session_sets (session_id, exercise_id, exercise_position, set_number, reps, weight_kg, done) values
+  ('60000000-0000-0000-0000-000000000009', '30000000-0000-0000-0000-000000000002', 0, 1, 10, 100, false),
+  ('60000000-0000-0000-0000-000000000009', '30000000-0000-0000-0000-000000000002', 0, 2, 10, 100, false),
+  ('60000000-0000-0000-0000-000000000009', '30000000-0000-0000-0000-000000000001', 1, 1, 5, 80, true),
+  ('60000000-0000-0000-0000-000000000009', '30000000-0000-0000-0000-000000000001', 1, 2, 5, 80, false),
+  ('60000000-0000-0000-0000-000000000009', '30000000-0000-0000-0000-000000000002', 2, 1, 12, 60, false);
+insert into public.session_exercise_notes (session_id, exercise_position, note) values
+  ('60000000-0000-0000-0000-000000000009', 1, 'Squat lourd'),
+  ('60000000-0000-0000-0000-000000000009', 2, 'Presse en finition');
+update public.session_sets set machine_position = 'allonge', machine_brand = 'Technogym'
+where session_id = '60000000-0000-0000-0000-000000000009' and exercise_position = 0;
+do $$ declare p integer; begin
+  begin
+    update public.session_sets set machine_position = 'couché' where session_id = '60000000-0000-0000-0000-000000000009';
+    raise exception 'une position inconnue aurait dû être refusée';
+  exception when check_violation then null;
+  end;
+  -- Aucune série faite : tout l'exercice change, à la même place, sans la position ni la marque de l'ancien
+  p := public.replace_session_exercise('60000000-0000-0000-0000-000000000009', 0, '30000000-0000-0000-0000-000000000001');
+  assert p = 0, 'remplacé à la même place';
+  assert (select count(*) from public.session_sets where session_id = '60000000-0000-0000-0000-000000000009'
+          and exercise_position = 0 and exercise_id = '30000000-0000-0000-0000-000000000001' and machine_position is null and machine_brand is null) = 2,
+    'les deux séries passent au nouvel exercice, sans position ni marque';
+  -- Une série déjà faite : elle reste à l'ancien exercice, le reste passe juste après
+  p := public.replace_session_exercise('60000000-0000-0000-0000-000000000009', 1, '30000000-0000-0000-0000-000000000002');
+  assert p = 2, 'nouvel exercice juste après';
+  assert (select count(*) from public.session_sets where session_id = '60000000-0000-0000-0000-000000000009'
+          and exercise_position = 1 and exercise_id = '30000000-0000-0000-0000-000000000001' and done) = 1, 'la série faite reste à l’ancien exercice';
+  assert (select count(*) from public.session_sets where session_id = '60000000-0000-0000-0000-000000000009'
+          and exercise_position = 2 and exercise_id = '30000000-0000-0000-0000-000000000002' and not done) = 1, 'la série restante passe au nouvel exercice';
+  assert (select count(*) from public.session_sets where session_id = '60000000-0000-0000-0000-000000000009' and exercise_position = 3) = 1, 'l’exercice suivant recule d’une place';
+  assert (select note from public.session_exercise_notes where session_id = '60000000-0000-0000-0000-000000000009' and exercise_position = 1) = 'Squat lourd', 'le commentaire reste à l’ancien exercice';
+  assert (select note from public.session_exercise_notes where session_id = '60000000-0000-0000-0000-000000000009' and exercise_position = 3) = 'Presse en finition', 'le commentaire suivant recule avec son exercice';
+  begin
+    perform public.replace_session_exercise('60000000-0000-0000-0000-000000000009', 9, '30000000-0000-0000-0000-000000000002');
+    raise exception 'une place vide aurait dû être refusée';
+  exception when raise_exception then
+    if sqlerrm <> 'Exercice introuvable dans la séance' then raise; end if;
+  end;
+end $$;
+delete from public.sessions where id = '60000000-0000-0000-0000-000000000009';
 -- Cardio : l'athlète saisit son réalisé (temps, distance, calories, watts) à côté de l'objectif
 insert into public.session_sets (session_id, exercise_id, exercise_position, set_number, reps, weight_kg, specialty,
   target_distance_m, target_duration_sec, distance_m, duration_sec, done)
@@ -270,6 +313,12 @@ do $$ begin
     insert into public.sessions (athlete_id, name) values ('00000000-0000-0000-0000-00000000000b', 'Usurpation');
     assert false, 'usurpation aurait dû échouer';
   exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.replace_session_exercise('60000000-0000-0000-0000-000000000001', 0, '30000000-0000-0000-0000-000000000002');
+    raise exception 'athlète 2 a remplacé un exercice de la séance de 1';
+  exception when raise_exception then
+    if sqlerrm <> 'Exercice introuvable dans la séance' then raise; end if;
   end;
 end $$;
 

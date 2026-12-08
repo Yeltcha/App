@@ -77,7 +77,7 @@ export default function SessionDetailPage() {
         return (
           <section key={pos} className="card" aria-labelledby={`d-${pos}`}>
             <h2 id={`d-${pos}`}>{slot && <span className="superset-tag" title={`Superset ${slot.letter}`}>{slotLabel(slot)}</span>}{ex?.name}</h2>
-            {ex?.requires_equipment && <p className="muted small">{setupLabel(ex)}</p>}
+            {ex?.requires_equipment && <p className="muted small">{setupLabel(ex, { position: group[0].machine_position, brand: group[0].machine_brand })}</p>}
             {tempo && <p className="muted small" title={describeTempo(tempo)}><span className="tempo-chip">Tempo {tempo}</span></p>}
             <ol className="set-summary">
               {group.map((s) => (

@@ -1838,7 +1838,10 @@ dialog:has(.exercise-search) { inline-size: min(36rem, calc(100dvw - 1.5rem)); }
 .options-menu {
   margin: auto;
   padding: 0.35rem;
-  min-inline-size: 12rem;
+  min-inline-size: 14rem;
+  max-block-size: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   border: 1px solid var(--bord);
   border-radius: var(--r-ligne);
   background: var(--surface-raised);
@@ -1855,6 +1858,7 @@ dialog:has(.exercise-search) { inline-size: min(36rem, calc(100dvw - 1.5rem)); }
   background: transparent;
   box-shadow: none;
   text-align: start;
+  white-space: nowrap;
 }
 .options-menu button:hover:not(:disabled) { background: var(--verre-haut); }
 .options-menu button.danger-item { color: var(--danger); }
@@ -1865,6 +1869,9 @@ dialog:has(.exercise-search) { inline-size: min(36rem, calc(100dvw - 1.5rem)); }
     margin: 0.35rem 0;
     position-area: block-end span-inline-end;
     position-try-fallbacks: flip-block, flip-inline;
+    /* Long menu : du côté où il y a le plus de place, avec défilement s'il dépasse */
+    position-try-order: most-block-size;
+    max-block-size: calc(100% - 0.7rem);
   }
   .options-menu::backdrop { background: transparent; }
 }
