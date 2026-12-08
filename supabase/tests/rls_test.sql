@@ -35,13 +35,9 @@ end $$;
 -- ----- En tant qu'admin -----
 set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
-insert into public.gyms (id, name) values ('10000000-0000-0000-0000-000000000001', 'Salle A'), ('10000000-0000-0000-0000-000000000002', 'Salle B');
-insert into public.equipment (id, gym_id, name, brand, kind) values ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Presse à cuisses 45°', 'Technogym', 'machine');
 insert into public.exercises (id, name, muscle_group, requires_equipment, material, positions, brands) values
   ('30000000-0000-0000-0000-000000000001', 'Test squat', 'quadriceps', false, 'barre_olympique', '{}', '{}'),
   ('30000000-0000-0000-0000-000000000002', 'Test presse', 'quadriceps', true, null, '{assis,allonge}', '{Technogym,Matrix}');
--- La machine est dans la salle A seulement
-insert into public.exercise_gyms (exercise_id, gym_id, brand) values ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'Technogym');
 insert into public.programs (id, name, athlete_id) values ('40000000-0000-0000-0000-000000000001', 'Force', '00000000-0000-0000-0000-00000000000b');
 insert into public.workouts (id, program_id, name, position) values
   ('50000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', 'Jambes', 0),
@@ -50,23 +46,6 @@ insert into public.workouts (id, program_id, name, position) values
 insert into public.workouts (id, program_id, name, position, is_bonus) values
   ('50000000-0000-0000-0000-000000000003', '40000000-0000-0000-0000-000000000001', 'Bras bonus', 2, true);
 insert into public.workout_exercises (workout_id, exercise_id, position) values ('50000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 0);
-
--- Marques de salle : la marque saisie sur une machine est rattachée à la salle
-do $$ declare b uuid; begin
-  select brand_id into b from public.equipment where id = '20000000-0000-0000-0000-000000000001';
-  assert b is not null, 'la marque de la machine est rattachée à la salle';
-  assert (select gym_id from public.gym_brands where id = b) = '10000000-0000-0000-0000-000000000001', 'marque dans la salle A';
-  update public.gym_brands set name = 'TechnoGym' where id = b;
-  assert (select brand from public.equipment where id = '20000000-0000-0000-0000-000000000001') = 'TechnoGym', 'renommer la marque met à jour la machine';
-  insert into public.gym_brands (id, gym_id, name) values ('60000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002', 'GYM80');
-  begin
-    update public.equipment set brand_id = '60000000-0000-0000-0000-000000000001' where id = '20000000-0000-0000-0000-000000000001';
-    assert false, 'une marque d’une autre salle aurait dû être refusée';
-  exception when raise_exception then null;
-  end;
-  delete from public.gym_brands where id = b;
-  assert (select brand from public.equipment where id = '20000000-0000-0000-0000-000000000001') is null, 'supprimer la marque garde la machine, sans marque';
-end $$;
 
 -- Fiche exercice : machine (positions, marques) ou matériel, jamais les deux
 do $$ begin
@@ -96,20 +75,11 @@ do $$ begin
     assert false, 'même nom refusé';
   exception when unique_violation then null;
   end;
-  -- Une même machine, une marque par salle
-  insert into public.exercise_gyms (exercise_id, gym_id, brand) values ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000002', 'Matrix');
-  assert (select brand from public.exercise_gyms where exercise_id = '30000000-0000-0000-0000-000000000002' and gym_id = '10000000-0000-0000-0000-000000000002') = 'Matrix', 'Matrix en salle B';
-  delete from public.exercise_gyms where exercise_id = '30000000-0000-0000-0000-000000000002' and gym_id = '10000000-0000-0000-0000-000000000002';
   -- Une machine peut devenir « sans machine » (positions et marques vidées)
   insert into public.exercises (id, name, muscle_group, requires_equipment, positions, brands) values
     ('30000000-0000-0000-0000-000000000003', 'Test leg curl', 'ischios', true, '{assis,allonge}', '{Technogym}');
   update public.exercises set requires_equipment = false, positions = '{}', brands = '{}', material = 'autre' where id = '30000000-0000-0000-0000-000000000003';
   delete from public.exercises where id = '30000000-0000-0000-0000-000000000003';
-  -- Supprimer une salle la retire des exercices
-  insert into public.gyms (id, name) values ('10000000-0000-0000-0000-000000000009', 'Salle éphémère');
-  insert into public.exercise_gyms (exercise_id, gym_id) values ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000009');
-  delete from public.gyms where id = '10000000-0000-0000-0000-000000000009';
-  assert (select count(*) from public.exercise_gyms where exercise_id = '30000000-0000-0000-0000-000000000002') = 1, 'salle supprimée retirée de l’exercice';
 end $$;
 
 -- ----- En tant qu'athlète 1 -----
@@ -127,22 +97,6 @@ do $$ begin
   begin
     insert into public.exercises (name, muscle_group) values ('Triche', 'dos');
     assert false, 'insertion exercice aurait dû échouer';
-  exception when insufficient_privilege then null;
-  end;
-end $$;
-do $$ begin
-  assert (select count(*) from public.exercise_gyms) >= 1, 'athlète voit les salles des machines';
-  begin
-    insert into public.exercise_gyms (exercise_id, gym_id) values ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000002');
-    assert false, 'rattachement d’une salle aurait dû échouer';
-  exception when insufficient_privilege then null;
-  end;
-end $$;
-do $$ begin
-  assert (select count(*) from public.gym_brands) >= 1, 'athlète voit les marques des salles';
-  begin
-    insert into public.gym_brands (gym_id, name) values ('10000000-0000-0000-0000-000000000001', 'Triche');
-    assert false, 'insertion marque aurait dû échouer';
   exception when insufficient_privilege then null;
   end;
 end $$;
@@ -166,8 +120,8 @@ do $$ begin
 end $$;
 
 -- L'athlète enregistre une séance
-insert into public.sessions (id, workout_id, gym_id, name, started_at, ended_at, rpe)
-values ('60000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'Jambes', now() - interval '70 minutes', now() - interval '5 minutes', 8);
+insert into public.sessions (id, workout_id, name, started_at, ended_at, rpe)
+values ('60000000-0000-0000-0000-000000000001', '50000000-0000-0000-0000-000000000001', 'Jambes', now() - interval '70 minutes', now() - interval '5 minutes', 8);
 insert into public.session_sets (session_id, exercise_id, set_number, reps, weight_kg, done) values
   ('60000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 1, 5, 100, true),
   ('60000000-0000-0000-0000-000000000001', '30000000-0000-0000-0000-000000000001', 2, 5, 105, true),
@@ -457,55 +411,6 @@ do $$ begin
     update public.profiles set is_admin = false where id = auth.uid();
     assert false, 'il faut garder un administrateur';
   exception when raise_exception then null;
-  end;
-end $$;
-
--- ----- Bloc Force sur des séances fixes (admin, coach de l'athlète 1) -----
-insert into public.program_blocks (id, program_id, name, goal, weeks, sessions_per_week) values
-  ('70000000-0000-0000-0000-000000000010', '40000000-0000-0000-0000-000000000001', 'Force 1', 'force', 3, 2);
-do $$ declare we uuid; begin
-  select id into we from public.workout_exercises where workout_id = '50000000-0000-0000-0000-000000000001' limit 1;
-  insert into public.force_plans (program_id, block_id, workout_exercise_id, week, set_plan) values
-    ('40000000-0000-0000-0000-000000000001', '70000000-0000-0000-0000-000000000010', we, 1,
-     '[{"kind":"top","rep_min":3,"rep_max":null,"target_rpe":null,"target_weight_kg":null,"pct_1rm":85}]');
-  begin
-    insert into public.force_plans (program_id, block_id, workout_exercise_id, week, set_plan) values
-      ('40000000-0000-0000-0000-000000000001', '70000000-0000-0000-0000-000000000010', we, 1, '[{"kind":"normal","rep_min":5}]');
-    assert false, 'une seule fois chaque semaine par exercice';
-  exception when unique_violation then null;
-  end;
-  begin
-    insert into public.force_plans (program_id, block_id, workout_exercise_id, week, set_plan) values
-      ('40000000-0000-0000-0000-000000000001', '70000000-0000-0000-0000-000000000010', we, 2, '[]');
-    assert false, 'un plan a au moins une série';
-  exception when check_violation then null;
-  end;
-end $$;
-set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
-do $$ declare n int; begin
-  assert (select count(*) from public.force_plans) = 1, 'l''athlète voit le plan Force de son programme';
-  update public.force_plans set week = 2;
-  get diagnostics n = row_count;
-  assert n = 0, 'l''athlète ne modifie pas le plan Force';
-end $$;
-set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
-do $$ declare we uuid; begin
-  assert (select count(*) from public.force_plans) = 0, 'un autre coach ne voit pas le plan Force';
-  -- Son propre bloc (programme de l'athlète 2) avec l'exercice d'un autre programme : refusé
-  insert into public.workouts (id, program_id, name, position) values ('50000000-0000-0000-0000-000000000020', '40000000-0000-0000-0000-000000000002', 'Fixe', 0);
-  insert into public.workout_exercises (id, workout_id, exercise_id, position, specialty) values
-    ('51000000-0000-0000-0000-000000000020', '50000000-0000-0000-0000-000000000020', '30000000-0000-0000-0000-000000000001', 0, 'force');
-  insert into public.force_plans (program_id, block_id, workout_exercise_id, week, set_plan) values
-    ('40000000-0000-0000-0000-000000000002', '70000000-0000-0000-0000-000000000003', '51000000-0000-0000-0000-000000000020', 1, '[{"kind":"normal","rep_min":5}]');
-  assert (select count(*) from public.force_plans) = 1, 'le coach programme le bloc Force de son athlète';
-end $$;
-set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
-do $$ begin
-  begin
-    insert into public.force_plans (program_id, block_id, workout_exercise_id, week, set_plan) values
-      ('40000000-0000-0000-0000-000000000001', '70000000-0000-0000-0000-000000000010', '51000000-0000-0000-0000-000000000020', 3, '[{"kind":"normal","rep_min":5}]');
-    assert false, 'l''exercice doit être du même programme que le bloc';
-  exception when check_violation then null;
   end;
 end $$;
 
