@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { byId, useExerciseGyms, useExercises, useGyms } from '../lib/queries'
-import { setupLabel } from '../lib/machines'
+import { brandIn, setupLabel } from '../lib/machines'
 import type { Gym } from '../lib/types'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
@@ -98,7 +98,7 @@ export default function GymsPage() {
                   <summary>{machines.length} machine{machines.length > 1 ? 's' : ''}</summary>
                   <ul className="plain-list machine-list" aria-label={`Machines de ${gym.name}`}>
                     {machines.map((e) => (
-                      <li key={e.id}><span>{e.name}</span><span className="muted">{setupLabel(e)}</span></li>
+                      <li key={e.id}><span>{e.name}</span><span className="muted">{setupLabel(e, brandIn(e, links.data ?? [], gym.id))}</span></li>
                     ))}
                   </ul>
                 </details>

@@ -131,8 +131,8 @@ export interface Exercise {
   requires_equipment: boolean
   /** Machine : position de l'athlète */
   machine_position?: MachinePosition | null
-  /** Machine : marque */
-  brand?: string | null
+  /** Machine : marques (une par salle, ex. Matrix chez Basic-Fit, Technogym chez Fitness Park) */
+  brands?: string[]
   /** Sans machine : matériel utilisé */
   material?: Material | null
   description: string | null
@@ -142,6 +142,8 @@ export interface Exercise {
 export interface ExerciseGym {
   exercise_id: string
   gym_id: string
+  /** Marque de la machine dans cette salle */
+  brand?: string | null
 }
 
 export interface Program {

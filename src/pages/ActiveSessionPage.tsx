@@ -11,7 +11,7 @@ import { MUSCLE_LABELS, MUSCLE_ZONES, type Exercise, type OneRepMax, type Sessio
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatDuration, formatShortDate, todayISO } from '../lib/dates'
 import { groupByExercise } from '../lib/sessionSets'
-import { musclesLabel, searchKey, searchLibrary, sessionLibrary, setupLabel } from '../lib/machines'
+import { brandIn, musclesLabel, searchKey, searchLibrary, sessionLibrary, setupLabel } from '../lib/machines'
 import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { StartSessionPicker } from '../components/StartSessionPicker'
 import { WorkoutNameForm } from '../components/WorkoutPlan'
@@ -53,6 +53,7 @@ function SessionRunner({ session }: { session: Session }) {
   const exercises = useExercises()
   const gyms = useGyms()
   const exerciseMap = byId(exercises.data)
+  const exerciseGyms = useExerciseGyms().data ?? []
   const gym = gyms.data?.find((g) => g.id === session.gym_id)
   const [error, setError] = useState<unknown>(null)
   const [picking, setPicking] = useState(false)
@@ -494,7 +495,7 @@ function SessionRunner({ session }: { session: Session }) {
               </p>
             )}
             <p className="muted small exercise-meta">
-              {exercise?.requires_equipment && <span>{setupLabel(exercise)}</span>}
+              {exercise?.requires_equipment && <span>{setupLabel(exercise, brandIn(exercise, exerciseGyms, session.gym_id))}</span>}
               {!cardio && <span>{prev?.sets.length
                 ? `Dernière fois${prev.date ? ` (${formatShortDate(prev.date)})` : ''} : ${prev.sets.map((p) => `${formatNumber(p.weight_kg)} × ${p.reps}`).join(' · ')}`
                 : 'Première fois sur cet exercice'}</span>}
@@ -960,15 +961,17 @@ function ExerciseSearch({ gymId, gymName, onPick }: {
   const searching = searchKey(query) !== ''
   const pending = exercises.isPending || (gymId !== null && links.isPending)
   const machines = library.filter((e) => e.requires_equipment).length
+  // Sur machine : la marque de la salle de la séance
+  const tag = (exercise: Exercise) => setupLabel(exercise, brandIn(exercise, links.data ?? [], gymId))
   const item = (exercise: Exercise) => (
     <li key={exercise.id}>
       <button type="button" className="search-result" onClick={() => onPick(exercise)}
-        aria-label={`${exercise.name}, ${setupLabel(exercise)}`}>
+        aria-label={`${exercise.name}, ${tag(exercise)}`}>
         <span className="search-result-text">
           <strong>{exercise.name}</strong>
           <span className="muted small">{musclesLabel(exercise)}</span>
         </span>
-        <span className={exercise.requires_equipment ? 'search-tag is-machine' : 'search-tag'}>{setupLabel(exercise)}</span>
+        <span className={exercise.requires_equipment ? 'search-tag is-machine' : 'search-tag'}>{tag(exercise)}</span>
       </button>
     </li>
   )

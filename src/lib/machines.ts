@@ -2,23 +2,29 @@ import {
   MATERIAL_LABELS, MUSCLE_LABELS, MUSCLE_ZONES, POSITION_LABELS, type Exercise, type ExerciseGym, type MuscleGroup,
 } from './types'
 
-type Setup = Pick<Exercise, 'requires_equipment'> & Partial<Pick<Exercise, 'machine_position' | 'brand' | 'material'>>
+type Setup = Pick<Exercise, 'requires_equipment'> & Partial<Pick<Exercise, 'machine_position' | 'brands' | 'material'>>
 
 /**
  * Comment se fait l'exercice, en quelques mots :
  * « Technogym · assis » ou « Machine · debout » sur machine, sinon le matériel (« Haltères »), ou « Sans machine ».
+ * `brand` : la marque de la machine dans la salle ; sans elle, toutes les marques de la machine.
  */
-export function setupLabel(e: Setup): string {
+export function setupLabel(e: Setup, brand?: string | null): string {
   if (e.requires_equipment) {
     const position = e.machine_position ? POSITION_LABELS[e.machine_position].toLocaleLowerCase('fr') : null
-    return [e.brand?.trim() || 'Machine', position].filter(Boolean).join(' · ')
+    const brands = brand?.trim() || (e.brands ?? []).join(', ')
+    return [brands || 'Machine', position].filter(Boolean).join(' · ')
   }
   return e.material ? MATERIAL_LABELS[e.material] : 'Sans machine'
 }
 
-/** Salles de la machine d'un exercice. */
-export const gymsOf = (exerciseId: string, links: ExerciseGym[]) =>
-  links.filter((l) => l.exercise_id === exerciseId).map((l) => l.gym_id)
+/** Marque de la machine dans la salle (la seule marque de la machine si la salle n'en précise pas). */
+export function brandIn(e: Pick<Exercise, 'id' | 'requires_equipment'> & Partial<Pick<Exercise, 'brands'>>, links: ExerciseGym[], gymId: string | null | undefined): string | null {
+  if (!e.requires_equipment) return null
+  const here = gymId ? links.find((l) => l.exercise_id === e.id && l.gym_id === gymId)?.brand?.trim() : null
+  if (here) return here
+  return e.brands?.length === 1 ? e.brands[0] : null
+}
 
 /**
  * L'exercice se fait dans la salle : sans machine, partout ; sur machine, dans les salles de la machine.
@@ -89,7 +95,7 @@ export function exerciseChoices(
   const groups = new Map<string, Exercise[]>()
   for (const e of exercises) {
     if (!e.requires_equipment || !availableIn(e, links, gymId)) continue
-    const brand = e.brand?.trim() || 'Sans marque'
+    const brand = brandIn(e, links, gymId) || 'Sans marque'
     groups.set(brand, [...(groups.get(brand) ?? []), e])
   }
   const brands = [...groups.entries()]

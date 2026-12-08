@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '../lib/supabase'
 import { byId, useExerciseGyms, useExercises, useGyms } from '../lib/queries'
-import { exerciseMuscles, groupByMuscle, gymsOf, matchesExercise, musclesLabel, setupLabel } from '../lib/machines'
+import { exerciseMuscles, groupByMuscle, matchesExercise, musclesLabel, setupLabel } from '../lib/machines'
 import {
   MATERIAL_LABELS, MUSCLE_LABELS, MUSCLE_ZONES, POSITION_LABELS,
   type Exercise, type MachinePosition, type Material, type MuscleGroup,
@@ -14,7 +14,7 @@ import { DeleteButton } from '../components/Icon'
 
 function friendlyError(message: string) {
   if (message.includes('violates foreign key')) return 'Impossible : cet exercice est utilisé dans des séances ou des programmes.'
-  if (message.includes('duplicate key')) return 'Un exercice porte déjà ce nom (avec cette marque).'
+  if (message.includes('duplicate key')) return 'Un exercice porte déjà ce nom.'
   return message
 }
 
@@ -55,8 +55,12 @@ export default function LibraryPage() {
   }
 
   function card(ex: Exercise) {
+    // Salles de la machine, avec la marque de chacune quand la machine en a plusieurs
+    const several = (ex.brands?.length ?? 0) > 1
     const gymNames = ex.requires_equipment
-      ? gymsOf(ex.id, links.data ?? []).map((id) => gyms.get(id)?.name).filter((n): n is string => Boolean(n)).sort((a, b) => a.localeCompare(b, 'fr'))
+      ? (links.data ?? []).filter((l) => l.exercise_id === ex.id && gyms.has(l.gym_id))
+        .map((l) => `${gyms.get(l.gym_id)!.name}${several && l.brand ? ` (${l.brand})` : ''}`)
+        .sort((a, b) => a.localeCompare(b, 'fr'))
       : []
     return (
       <li key={ex.id} className="card row between wrap">
@@ -174,14 +178,39 @@ function ExerciseForm({ exercise, onDone, onDelete }: { exercise: Exercise | nul
   // null : pas encore répondu (nouvel exercice)
   const [machine, setMachine] = useState<boolean | null>(exercise ? exercise.requires_equipment : null)
   const [position, setPosition] = useState<MachinePosition | null>(exercise?.machine_position ?? null)
-  const [brand, setBrand] = useState(exercise?.brand ?? '')
-  const savedGyms = exercise ? gymsOf(exercise.id, links) : []
+  const [brands, setBrands] = useState<string[]>(exercise?.brands ?? [])
+  const [brandDraft, setBrandDraft] = useState('')
+  const savedLinks = exercise ? links.filter((l) => l.exercise_id === exercise.id) : []
+  const savedGyms = savedLinks.map((l) => l.gym_id)
   const [gymIds, setGymIds] = useState<string[] | null>(null)
   const pickedGyms = (gymIds ?? savedGyms).filter((id) => gyms.some((g) => g.id === id))
+  // Marque de la machine dans chaque salle (choisie quand la machine a plusieurs marques)
+  const [gymBrands, setGymBrands] = useState<Record<string, string>>(() =>
+    Object.fromEntries(savedLinks.filter((l) => l.brand).map((l) => [l.gym_id, l.brand!])))
   const [material, setMaterial] = useState<Material | null>(exercise?.material ?? null)
   const others = secondary.filter((m) => m !== main)
-  const brands = [...new Set([...allExercises.map((e) => e.brand?.trim()).filter((b): b is string => Boolean(b)), ...COMMON_BRANDS])]
+  const sameBrand = (a: string, b: string) => a.trim().toLocaleLowerCase('fr') === b.trim().toLocaleLowerCase('fr')
+  const knownBrands = [...new Set([...allExercises.flatMap((e) => e.brands ?? []), ...COMMON_BRANDS])]
+    .filter((b) => !brands.some((x) => sameBrand(x, b)))
     .sort((a, b) => a.localeCompare(b, 'fr'))
+  /** Marque retenue dans une salle : celle choisie, ou la seule marque de la machine. */
+  const brandAt = (gymId: string) => {
+    const chosen = gymBrands[gymId]
+    if (chosen && brands.some((b) => sameBrand(b, chosen))) return brands.find((b) => sameBrand(b, chosen))!
+    return brands.length === 1 ? brands[0] : null
+  }
+
+  /** Ajoute la marque saisie (sans doublon). Renvoie la liste à jour. */
+  function addBrand(): string[] {
+    const name = brandDraft.trim()
+    if (!name) return brands
+    setBrandDraft('')
+    if (brands.some((b) => sameBrand(b, name))) return brands
+    const next = [...brands, name]
+    setBrands(next)
+    return next
+  }
+  const removeBrand = (name: string) => setBrands(brands.filter((b) => b !== name))
 
   const toggleMuscle = (m: MuscleGroup) => setSecondary((list) => (list.includes(m) ? list.filter((x) => x !== m) : [...list, m]))
   const toggleGym = (id: string) => setGymIds(pickedGyms.includes(id) ? pickedGyms.filter((x) => x !== id) : [...pickedGyms, id])
@@ -193,6 +222,15 @@ function ExerciseForm({ exercise, onDone, onDelete }: { exercise: Exercise | nul
     if (machine && !position) return setError('Choisis la position sur la machine : assis, debout ou allongé.')
     if (machine && gyms.length > 0 && pickedGyms.length === 0) return setError('Choisis au moins une salle où se trouve la machine.')
     if (!machine && !material) return setError('Choisis le matériel utilisé.')
+    // Une marque encore dans le champ compte aussi
+    const finalBrands = machine ? addBrand() : []
+    const brandOf = (gymId: string) => {
+      const chosen = gymBrands[gymId]
+      const found = chosen ? finalBrands.find((b) => sameBrand(b, chosen)) : undefined
+      return found ?? (finalBrands.length === 1 ? finalBrands[0] : null)
+    }
+    const missing = machine && finalBrands.length > 1 ? pickedGyms.find((g) => !brandOf(g)) : undefined
+    if (missing) return setError(`Choisis la marque de la machine à ${gyms.find((g) => g.id === missing)?.name ?? 'cette salle'}.`)
     const values = {
       name: String(f.get('name')).trim(),
       muscle_group: main,
@@ -200,7 +238,7 @@ function ExerciseForm({ exercise, onDone, onDelete }: { exercise: Exercise | nul
       secondary_muscles: MUSCLE_ZONES.flatMap((z) => z.muscles).filter((m) => others.includes(m)),
       requires_equipment: machine,
       machine_position: machine ? position : null,
-      brand: machine ? brand.trim() || null : null,
+      brands: finalBrands,
       material: machine ? null : material,
       description: String(f.get('description')).trim() || null,
     }
@@ -216,10 +254,11 @@ function ExerciseForm({ exercise, onDone, onDelete }: { exercise: Exercise | nul
     // Salles de la machine (un exercice sans machine n'en a pas : la base les retire d'elle-même)
     const id = (result.data as Exercise).id
     const wanted = machine ? pickedGyms : []
-    const added = wanted.filter((g) => !savedGyms.includes(g))
     const removed = savedGyms.filter((g) => !wanted.includes(g))
     const results = await Promise.all([
-      added.length ? supabase.from('exercise_gyms').insert(added.map((gym_id) => ({ exercise_id: id, gym_id }))) : null,
+      wanted.length
+        ? supabase.from('exercise_gyms').upsert(wanted.map((gym_id) => ({ exercise_id: id, gym_id, brand: brandOf(gym_id) })), { onConflict: 'exercise_id,gym_id' })
+        : null,
       removed.length ? supabase.from('exercise_gyms').delete().eq('exercise_id', id).in('gym_id', removed) : null,
     ])
     const failed = results.find((r) => r?.error)
@@ -291,11 +330,30 @@ function ExerciseForm({ exercise, onDone, onDelete }: { exercise: Exercise | nul
               </label>
             ))}
           </fieldset>
-          <div className="field">
-            <label htmlFor="ex-brand">Marque <span className="muted">(facultatif)</span></label>
-            <input id="ex-brand" list="ex-brands" value={brand} onChange={(e) => setBrand(e.target.value)} maxLength={60} placeholder="Technogym" autoComplete="off" />
-            <datalist id="ex-brands">{brands.map((b) => <option key={b} value={b} />)}</datalist>
-          </div>
+          <fieldset className="muscle-picker stack-sm" aria-describedby="ex-brands-hint">
+            <legend>Marque(s) <span className="muted">(facultatif)</span></legend>
+            <p className="hint" id="ex-brands-hint">Une même machine peut exister en plusieurs marques selon la salle (ex. Matrix chez Basic-Fit, Technogym chez Fitness Park).</p>
+            {brands.length > 0 && (
+              <ul className="plain-list brand-chips" aria-label="Marques de la machine">
+                {brands.map((b) => (
+                  <li key={b}>
+                    {b}
+                    <DeleteButton small label={`Retirer la marque ${b}`} onClick={() => removeBrand(b)} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="row wrap end-items">
+              <div className="field grow">
+                <label htmlFor="ex-brand">{brands.length ? 'Autre marque' : 'Marque'}</label>
+                <input id="ex-brand" list="ex-brands" value={brandDraft} onChange={(e) => setBrandDraft(e.target.value)} maxLength={60}
+                  placeholder="Technogym" autoComplete="off"
+                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addBrand() } }} />
+                <datalist id="ex-brands">{knownBrands.map((b) => <option key={b} value={b} />)}</datalist>
+              </div>
+              <button type="button" onClick={() => addBrand()} disabled={!brandDraft.trim()}>Ajouter la marque</button>
+            </div>
+          </fieldset>
           <fieldset className="muscle-picker stack-sm" aria-describedby="ex-gyms-hint">
             <legend>Salle(s) attachée(s)</legend>
             {gyms.length === 0 ? (
@@ -310,6 +368,20 @@ function ExerciseForm({ exercise, onDone, onDelete }: { exercise: Exercise | nul
                     <button key={g.id} type="button" aria-pressed={pickedGyms.includes(g.id)} onClick={() => toggleGym(g.id)}>{g.name}</button>
                   ))}
                 </div>
+                {brands.length > 1 && pickedGyms.length > 0 && (
+                  <div className="gym-brands stack-sm">
+                    {gyms.filter((g) => pickedGyms.includes(g.id)).map((g) => (
+                      <div key={g.id} className="field inline">
+                        <label htmlFor={`ex-gym-brand-${g.id}`}>Marque à {g.name}</label>
+                        <select id={`ex-gym-brand-${g.id}`} value={brandAt(g.id) ?? ''}
+                          onChange={(e) => setGymBrands({ ...gymBrands, [g.id]: e.target.value })}>
+                          <option value="" disabled>Choisir…</option>
+                          {brands.map((b) => <option key={b} value={b}>{b}</option>)}
+                        </select>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </>
             )}
           </fieldset>
