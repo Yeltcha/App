@@ -8,7 +8,7 @@ import { plannedRpeLoad, type ReferenceMax } from '../lib/oneRepMax'
 import { formatRpe, RPE_VALUES, rirFor } from '../lib/rpe'
 import { describeTempo, parseTempo } from '../lib/tempo'
 import { formatShortDate } from '../lib/dates'
-import { exerciseChoices, setupLabel } from '../lib/machines'
+import { brandIn, exerciseChoices, setupLabel } from '../lib/machines'
 import { restsAfter, slotLabel, supersetSlots, type SupersetSlot } from '../lib/superset'
 import { backoffReference, describeSet, isPrepKind, planSummary, isValidBackoffPct, isValidPct1rm, isValidWorkPct, plannedSetLoad, plannedSetLoads, plannedSets, SET_KIND_LABELS, SET_KINDS, workReference, type PlannedSet, type SetKind } from '../lib/setPlan'
 import { DEFAULT_PREP, parseRow, parseRows, prepRow, previewSet, resizeRows, rowActions, simplePlan, splitPrep, toRow, usesPct, usesPct1rm, usesWorkPct, type RowState } from '../lib/setRows'
@@ -85,7 +85,7 @@ export function WorkoutBody({ workout, gyms, maxes, assigned, onChanged, onError
                   </button>
                 </li>
               )}
-              <PlanRow item={we} index={ei} count={list.length} max={maxes?.get(we.exercise_id)} slot={slots[ei]}
+              <PlanRow item={we} gymId={workout.gym_id} index={ei} count={list.length} max={maxes?.get(we.exercise_id)} slot={slots[ei]}
                 onEdit={() => setEditing({ item: we })}
                 onMove={(d) => moveExercise(ei, d)}
                 onDelete={() => deleteExercise(ei)} />
@@ -159,15 +159,17 @@ function WorkoutGymField({ workout, gyms, onSaved }: { workout: Workout; gyms: {
   )
 }
 
-function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
-  item: WorkoutExercise; index: number; count: number; max: ReferenceMax | undefined
+function PlanRow({ item, gymId, index, count, max, slot, onEdit, onMove, onDelete }: {
+  item: WorkoutExercise; gymId: string | null; index: number; count: number; max: ReferenceMax | undefined
   slot: SupersetSlot | null
   onEdit: () => void; onMove: (d: -1 | 1) => void; onDelete: () => void
 }) {
   const exercises = byId(useExercises().data)
   const exercise = exercises.get(item.exercise_id)
   const name = exercise?.name ?? 'Exercice'
-  const machineText = exercise?.requires_equipment ? setupLabel(exercise) : ''
+  const links = useExerciseGyms().data ?? []
+  // Machine : la marque de la salle de la séance
+  const machineText = exercise?.requires_equipment ? setupLabel(exercise, brandIn(exercise, links, gymId)) : ''
   const sets = plannedSets(item)
   const cardio = item.specialty === 'cardio'
   // Échauffements et montées en gamme suivis de séries identiques : résumé « 3 × 8 » plus la liste de préparation
@@ -436,7 +438,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
             </optgroup>
           )}
           {current && (
-            <option value={choice}>{current.requires_equipment ? `${current.name} · ${setupLabel(current)}` : current.name} (actuel)</option>
+            <option value={choice}>{current.requires_equipment ? `${current.name} · ${setupLabel(current, brandIn(current, links.data ?? [], workout.gym_id))}` : current.name} (actuel)</option>
           )}
           <optgroup label="Sans machine">
             {choices.free.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
@@ -445,7 +447,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
             <optgroup key={group.brand} label={group.brand}>
               {group.items.map((exercise) => (
                 <option key={exercise.id} value={exercise.id}>
-                  {`${exercise.name} · ${setupLabel(exercise)}`}
+                  {`${exercise.name} · ${setupLabel(exercise, brandIn(exercise, links.data ?? [], workout.gym_id))}`}
                 </option>
               ))}
             </optgroup>

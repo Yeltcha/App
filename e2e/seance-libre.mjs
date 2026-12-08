@@ -51,20 +51,21 @@ const exerciseId = (name) => {
 const gym = await one(admin.from('gyms').insert({ name: 'Salle Centre' }).select().single())
 const garage = await one(admin.from('gyms').insert({ name: 'Salle Garage' }).select().single())
 const onMachine = (name, fields) => one(admin.from('exercises').update({ requires_equipment: true, material: null, ...fields }).eq('id', exerciseId(name)))
-await onMachine('Presse à cuisses', { machine_position: 'allonge', brand: 'Technogym' })
-await onMachine('Pec deck', { machine_position: 'assis', brand: 'Technogym' })
-await onMachine('Leg curl', { machine_position: 'assis', brand: 'Technogym' })
+await onMachine('Presse à cuisses', { machine_position: 'allonge', brands: ['Technogym'] })
+await onMachine('Pec deck', { machine_position: 'assis', brands: ['Technogym'] })
+await onMachine('Leg curl', { machine_position: 'assis', brands: ['Matrix', 'Technogym'] })
 const [viking, hammer] = await one(admin.from('exercises').insert([
-  { name: 'Viking press', muscle_group: 'epaules', secondary_muscles: ['triceps'], requires_equipment: true, machine_position: 'debout', brand: 'GYM80' },
-  { name: 'Presse à cuisses', muscle_group: 'quadriceps', requires_equipment: true, machine_position: 'allonge', brand: 'Hammer Strength' },
+  { name: 'Viking press', muscle_group: 'epaules', secondary_muscles: ['triceps'], requires_equipment: true, machine_position: 'debout', brands: ['GYM80'] },
+  { name: 'Presse Hammer', muscle_group: 'quadriceps', requires_equipment: true, machine_position: 'allonge', brands: ['Hammer Strength'] },
 ]).select().order('name', { ascending: false }))
-// Salle Centre : presse Technogym, pec deck, Viking press ; Salle Garage : leg curl et presse Hammer Strength
+// Salle Centre : presse Technogym, pec deck, Viking press, leg curl Matrix ; Salle Garage : leg curl Technogym et presse Hammer Strength
 await one(admin.from('exercise_gyms').insert([
-  { exercise_id: exerciseId('Presse à cuisses'), gym_id: gym.id },
-  { exercise_id: exerciseId('Pec deck'), gym_id: gym.id },
-  { exercise_id: viking.id, gym_id: gym.id },
-  { exercise_id: exerciseId('Leg curl'), gym_id: garage.id },
-  { exercise_id: hammer.id, gym_id: garage.id },
+  { exercise_id: exerciseId('Presse à cuisses'), gym_id: gym.id, brand: 'Technogym' },
+  { exercise_id: exerciseId('Pec deck'), gym_id: gym.id, brand: 'Technogym' },
+  { exercise_id: viking.id, gym_id: gym.id, brand: 'GYM80' },
+  { exercise_id: exerciseId('Leg curl'), gym_id: gym.id, brand: 'Matrix' },
+  { exercise_id: exerciseId('Leg curl'), gym_id: garage.id, brand: 'Technogym' },
+  { exercise_id: hammer.id, gym_id: garage.id, brand: 'Hammer Strength' },
 ]))
 
 const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '5173', '--strictPort'], { stdio: 'ignore' })
@@ -107,8 +108,8 @@ try {
   await shot(athlete, 'libre-recherche')
   const results = dialog.getByRole('list', { name: 'Résultats' })
   await search.fill('leg curl')
-  await dialog.getByText('Aucun exercice ne correspond.').waitFor()
-  assert(true, 'une machine rattachée seulement à une autre salle n’est pas proposée')
+  await results.getByRole('button', { name: 'Leg curl, Matrix · assis' }).waitFor()
+  assert(true, 'une machine de plusieurs marques montre celle de la salle')
   await search.fill('presse')
   await results.getByRole('button', { name: 'Presse à cuisses, Technogym · allongé' }).waitFor()
   assert(await results.getByRole('button', { name: /Hammer Strength/ }).count() === 0, 'la presse Hammer Strength de l’autre salle n’est pas proposée')

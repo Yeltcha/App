@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  availableIn, exerciseChoices, exerciseMuscles, groupByMuscle, matchesExercise, musclesLabel, searchLibrary, sessionLibrary, setupLabel,
+  availableIn, brandIn, exerciseChoices, exerciseMuscles, groupByMuscle, matchesExercise, musclesLabel, searchLibrary, sessionLibrary, setupLabel,
 } from './machines'
 import { MUSCLE_LABELS, MUSCLE_ZONES, type Exercise, type MuscleGroup } from './types'
 
@@ -8,8 +8,8 @@ const ex = (id: string, name: string, extra: Partial<Exercise> = {}, muscle: Mus
   id, name, muscle_group: muscle, secondary_muscles: [], requires_equipment: false, description: null, ...extra,
 })
 
-const peck = ex('peck', 'Pec deck', { requires_equipment: true, machine_position: 'assis', brand: 'Technogym' })
-const presse = ex('presse', 'Presse à cuisses', { requires_equipment: true, machine_position: 'allonge', brand: 'Hammer Strength' }, 'quadriceps')
+const peck = ex('peck', 'Pec deck', { requires_equipment: true, machine_position: 'assis', brands: ['Technogym'] })
+const presse = ex('presse', 'Presse à cuisses', { requires_equipment: true, machine_position: 'allonge', brands: ['Hammer Strength'] }, 'quadriceps')
 const curl = ex('curl', 'Leg curl', { requires_equipment: true }, 'ischios')
 const pompes = ex('pompes', 'Pompes', { material: 'poids_du_corps' })
 const militaire = ex('militaire', 'Développé militaire', { material: 'barre_olympique' }, 'epaules')
@@ -28,6 +28,27 @@ describe('setupLabel', () => {
     expect(setupLabel({ requires_equipment: true, machine_position: 'debout' })).toBe('Machine · debout')
     expect(setupLabel(pompes)).toBe('Poids du corps')
     expect(setupLabel({ requires_equipment: false })).toBe('Sans machine')
+  })
+})
+
+describe('plusieurs marques', () => {
+  const adducteurs = ex('add', 'Adducteurs', { requires_equipment: true, machine_position: 'assis', brands: ['Matrix', 'Technogym'] }, 'adducteurs')
+  const addLinks = [{ exercise_id: 'add', gym_id: 'basic', brand: 'Matrix' }, { exercise_id: 'add', gym_id: 'fp', brand: 'Technogym' }]
+  it('la marque de la salle, sinon toutes les marques', () => {
+    expect(brandIn(adducteurs, addLinks, 'basic')).toBe('Matrix')
+    expect(setupLabel(adducteurs, brandIn(adducteurs, addLinks, 'fp'))).toBe('Technogym · assis')
+    expect(setupLabel(adducteurs)).toBe('Matrix, Technogym · assis')
+    expect(brandIn(adducteurs, addLinks, null)).toBe(null)
+    expect(brandIn(peck, [], 'centre')).toBe('Technogym')
+    expect(brandIn(pompes, addLinks, 'basic')).toBe(null)
+  })
+  it('programmation : rangée sous la marque de la salle', () => {
+    expect(exerciseChoices([adducteurs], addLinks, 'basic').brands.map((g) => g.brand)).toEqual(['Matrix'])
+    expect(exerciseChoices([adducteurs], addLinks, 'fp').brands.map((g) => g.brand)).toEqual(['Technogym'])
+  })
+  it('recherche par l’une ou l’autre marque', () => {
+    expect(searchLibrary([adducteurs], 'matrix').map((e) => e.id)).toEqual(['add'])
+    expect(searchLibrary([adducteurs], 'technogym').map((e) => e.id)).toEqual(['add'])
   })
 })
 
