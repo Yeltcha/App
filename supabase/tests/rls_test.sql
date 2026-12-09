@@ -461,6 +461,17 @@ end $$;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
 do $$ declare n int; begin
   assert (select count(*) from public.force_blocks) = 2, 'les blocs forment une bibliothèque partagée entre coachs';
+  update public.force_blocks set name = 'Piraté';
+  get diagnostics n = row_count;
+  assert n = 0, 'un coach ne modifie pas les blocs d''un autre coach';
+  delete from public.force_blocks;
+  get diagnostics n = row_count;
+  assert n = 0, 'ni ne les supprime';
+  insert into public.force_blocks (id, name, exercise_id, steps) values ('80000000-0000-0000-0000-0000000000d1', 'Bloc du coach 2', '30000000-0000-0000-0000-000000000001', '[]');
+  update public.force_blocks set name = 'Bloc du coach 2 modifié' where id = '80000000-0000-0000-0000-0000000000d1';
+  get diagnostics n = row_count;
+  assert n = 1, 'un coach modifie ses propres blocs';
+  delete from public.force_blocks where id = '80000000-0000-0000-0000-0000000000d1';
   assert (select count(*) from public.force_block_progress) = 0, 'un autre coach ne voit pas la progression de l''athlète';
   update public.force_block_progress set next_step = 1;
   get diagnostics n = row_count;
