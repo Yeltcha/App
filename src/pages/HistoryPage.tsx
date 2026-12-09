@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { supabase, unwrap } from '../lib/supabase'
+import { supabase } from '../lib/supabase'
+import { selectAll } from '../lib/selectAll'
 import { useViewedAthlete } from '../lib/athletes'
 import { AthletePicker } from '../components/AthletePicker'
 import type { SessionSummary } from '../lib/types'
@@ -43,8 +44,8 @@ export default function HistoryPage() {
     queryKey: ['summaries', athleteId, 'all'],
     enabled: Boolean(athleteId),
     queryFn: async () =>
-      unwrap(await supabase.from('session_summaries').select('*').eq('athlete_id', athleteId!)
-        .order('started_at', { ascending: false }).limit(1000)) as SessionSummary[],
+      await selectAll((from, to) => supabase.from('session_summaries').select('*').eq('athlete_id', athleteId!)
+        .order('started_at', { ascending: false }).order('session_id').range(from, to)) as SessionSummary[],
   })
 
   const all = useMemo(() => (summaries.data ?? []).map((s) => ({ ...s, day: localDateOf(s.started_at), kinds: sessionKinds(s) })), [summaries.data])

@@ -534,7 +534,7 @@ try {
   await coach.getByLabel('Consignes (facultatif)').fill('Coudes légèrement fléchis')
   await shot(coach, '13-machines')
   await coach.getByRole('dialog').getByRole('button', { name: 'Enregistrer' }).click()
-  await haut.getByText('Technogym · assis').waitFor()
+  await haut.getByText('Technogym · assis', { exact: true }).waitFor()
   assert(true, 'la marque et la position de la machine sont rappelées sur l’exercice')
   // Exercice de bodybuilding sans charge fixée : la séance reprendra la dernière performance
   await haut.getByRole('button', { name: '+ Ajouter un exercice' }).click()
