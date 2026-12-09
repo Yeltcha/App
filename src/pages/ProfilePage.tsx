@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAuth } from '../lib/auth'
+import { useAuth } from '../lib/useAuth'
 import { supabase, unwrap } from '../lib/supabase'
 import { selectAll } from '../lib/selectAll'
 import { byId, useExercises } from '../lib/queries'

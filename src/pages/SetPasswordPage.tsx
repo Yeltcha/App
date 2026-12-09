@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { supabase } from '../lib/supabase'
-import { useAuth } from '../lib/auth'
+import { useAuth } from '../lib/useAuth'
 import { ErrorMessage } from '../components/Feedback'
 import { AuthBrand } from '../components/AuthBrand'
 

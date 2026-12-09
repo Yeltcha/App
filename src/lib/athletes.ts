@@ -1,5 +1,5 @@
 import { useSearchParams } from 'react-router'
-import { useAuth } from './auth'
+import { useAuth } from './useAuth'
 import { useProfiles } from './queries'
 
 /**

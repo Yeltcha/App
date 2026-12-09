@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
-import { useAuth } from '../lib/auth'
+import { useAuth } from '../lib/useAuth'
 import { supabase } from '../lib/supabase'
 import { byId, useProfiles } from '../lib/queries'
 import { nextFlags, PROFILE_LABELS, profileSummary, type Profile, type ProfileFlag } from '../lib/types'

@@ -1,11 +1,9 @@
-import { createContext, use, useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, unwrap } from './supabase'
 import type { Profile } from './types'
-
-/** Espace affiché : un compte coach et athlète bascule de l'un à l'autre sans se reconnecter */
-export type Mode = 'coach' | 'athlete'
+import { AuthContext, type AuthState, type Mode } from './useAuth'
 
 const MODE_KEY = 'praug:mode'
 
@@ -15,26 +13,6 @@ function readMode(): Mode | null {
     return v === 'coach' || v === 'athlete' ? v : null
   } catch { return null }
 }
-
-interface AuthState {
-  session: Session | null
-  profile: Profile | null
-  loading: boolean
-  isCoach: boolean
-  isAthlete: boolean
-  isAutonomous: boolean
-  isAdmin: boolean
-  /** Espaces disponibles pour ce compte */
-  modes: Mode[]
-  mode: Mode
-  setMode: (mode: Mode) => void
-  /** Vrai quand l'utilisateur arrive d'un lien d'invitation ou de réinitialisation */
-  mustSetPassword: boolean
-  clearMustSetPassword: () => void
-  refreshProfile: () => void
-}
-
-const AuthContext = createContext<AuthState | null>(null)
 
 function linkTypeFromUrl(): string | null {
   const hash = new URLSearchParams(window.location.hash.slice(1))
@@ -97,10 +75,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return <AuthContext value={value}>{children}</AuthContext>
-}
-
-export function useAuth(): AuthState {
-  const ctx = use(AuthContext)
-  if (!ctx) throw new Error('useAuth doit être utilisé dans AuthProvider')
-  return ctx
 }
