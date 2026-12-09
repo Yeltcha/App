@@ -12,7 +12,7 @@ import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { DeleteButton } from '../components/Icon'
 
 function friendlyError(message: string) {
-  if (message.includes('violates foreign key')) return 'Impossible : cet exercice est utilisé dans des séances ou des programmes.'
+  if (message.includes('violates foreign key')) return 'Impossible : cet exercice est utilisé dans des séances, des programmes, des 1RM ou des objectifs.'
   if (message.includes('duplicate key')) return 'Un exercice porte déjà ce nom.'
   return message
 }
