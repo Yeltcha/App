@@ -201,6 +201,9 @@ export interface WorkoutExercise {
   tempo: string | null
   /** Bloc Force suivi : séries de la prochaine séance du bloc (voir lib/forceBlocks) */
   force_block_id?: string | null
+  /** Machine : position et marque par défaut, choisies par le coach (null = celles de la fiche) */
+  machine_position?: MachinePosition | null
+  machine_brand?: string | null
 }
 
 export interface Session {

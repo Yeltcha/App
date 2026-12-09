@@ -120,6 +120,9 @@ async function prepareSets(session: Session, workout: Workout, athleteId: string
       ...(p.specialty !== 'cardio' && planned.work_pct != null ? { work_pct: planned.work_pct } : {}),
       ...(p.specialty === 'cardio' ? sessionCardioColumns(cardioTarget(planned)) : {}),
       superset_group: slots[index]?.group ?? null,
+      // Machine : position et marque par défaut du coach, présélectionnées (modifiables par le menu Options)
+      machine_position: p.machine_position ?? null,
+      machine_brand: p.machine_brand ?? null,
       // Bloc Force : la séance du bloc faite (la progression avance à la fin de la séance)
       ...(blockSteps.has(p.id) ? { force_block_id: blockSteps.get(p.id)!.block.id, force_step: blockSteps.get(p.id)!.step } : {}),
     }))
