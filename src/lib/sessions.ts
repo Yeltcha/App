@@ -66,53 +66,65 @@ export async function startSession({ athleteId, workout, name }: StartOptions): 
   ) as Session
 
   if (workout) {
-    const base = unwrap(
-      await supabase.from('workout_exercises').select('*').eq('workout_id', workout.id).order('position'),
-    ) as WorkoutExercise[]
-    // Exercices qui suivent un bloc Force : les séries de la prochaine séance du bloc de l'athlète
-    const { exercises: planned, steps: blockSteps } = await loadBlockSteps(base, athleteId)
-    const ids = planned.map((p) => p.exercise_id)
-    const needsMax = planned.filter((p) => plannedSets(p).some((s) => (s.target_rpe !== null || s.pct_1rm != null) && s.target_weight_kg === null))
-      .map((p) => p.exercise_id)
-    const [last, maxes] = await Promise.all([
-      lastSessionSets(athleteId, ids),
-      referenceMaxes(athleteId, needsMax),
-    ])
-    const slots = supersetSlots(planned)
-    const sets: Partial<SessionSet>[] = planned.flatMap((p, index) => {
-      const list = plannedSets(p)
-      // Charges préremplies, modifiables : voir prefillWeight (dernière fois en bodybuilding, RPE en force),
-      // un back-off en % part de la charge de sa top set, un échauffement en % de celle de sa série de travail
-      const previous = last.get(p.exercise_id)
-      const weights = prefillWeights(p.specialty, list, previous, maxes.get(p.exercise_id))
-      return list.map((planned, i) => ({
-        session_id: session.id,
-        exercise_id: p.exercise_id,
-        exercise_position: index,
-        set_number: i + 1,
-        // Bodybuilding : les reps de la dernière fois, pour chercher à battre sa perf
-        // Cardio : pas de répétitions, le réalisé se saisit en temps, distance, calories ou watts
-        reps: p.specialty === 'cardio' ? 0
-          : p.specialty === 'bodybuilding' && planned.target_weight_kg === null ? previousSetAt(previous, i)?.reps ?? planned.rep_min : planned.rep_min,
-        weight_kg: weights[i],
-        rest_sec: p.rest_sec,
-        specialty: p.specialty,
-        target_rpe: p.specialty === 'cardio' ? null : planned.target_rpe,
-        tempo: p.specialty === 'cardio' ? null : planned.tempo ?? null,
-        set_kind: planned.kind,
-        // Back-off en % : sa charge suivra celle de sa top set
-        ...(p.specialty !== 'cardio' && planned.backoff_pct != null ? { backoff_pct: planned.backoff_pct } : {}),
-        // Échauffement ou montée en gamme en % : sa charge suivra celle de la série de travail
-        ...(p.specialty !== 'cardio' && planned.work_pct != null ? { work_pct: planned.work_pct } : {}),
-        ...(p.specialty === 'cardio' ? sessionCardioColumns(cardioTarget(planned)) : {}),
-        superset_group: slots[index]?.group ?? null,
-        // Bloc Force : la séance du bloc faite (la progression avance à la fin de la séance)
-        ...(blockSteps.has(p.id) ? { force_block_id: blockSteps.get(p.id)!.block.id, force_step: blockSteps.get(p.id)!.step } : {}),
-      }))
-    })
-    if (sets.length > 0) unwrap(await supabase.from('session_sets').insert(sets))
+    // Si la préparation des séries échoue (réseau coupé en salle), on retire la séance vide :
+    // sinon elle resterait « en cours » et bloquerait toute nouvelle tentative.
+    try {
+      await prepareSets(session, workout, athleteId)
+    } catch (err) {
+      await supabase.from('sessions').delete().eq('id', session.id)
+      throw err
+    }
   }
   return session
+}
+
+/** Séries d'une séance programmée : exercices, bloc Force, charges préremplies. */
+async function prepareSets(session: Session, workout: Workout, athleteId: string) {
+  const base = unwrap(
+    await supabase.from('workout_exercises').select('*').eq('workout_id', workout.id).order('position'),
+  ) as WorkoutExercise[]
+  // Exercices qui suivent un bloc Force : les séries de la prochaine séance du bloc de l'athlète
+  const { exercises: planned, steps: blockSteps } = await loadBlockSteps(base, athleteId)
+  const ids = planned.map((p) => p.exercise_id)
+  const needsMax = planned.filter((p) => plannedSets(p).some((s) => (s.target_rpe !== null || s.pct_1rm != null) && s.target_weight_kg === null))
+    .map((p) => p.exercise_id)
+  const [last, maxes] = await Promise.all([
+    lastSessionSets(athleteId, ids),
+    referenceMaxes(athleteId, needsMax),
+  ])
+  const slots = supersetSlots(planned)
+  const sets: Partial<SessionSet>[] = planned.flatMap((p, index) => {
+    const list = plannedSets(p)
+    // Charges préremplies, modifiables : voir prefillWeight (dernière fois en bodybuilding, RPE en force),
+    // un back-off en % part de la charge de sa top set, un échauffement en % de celle de sa série de travail
+    const previous = last.get(p.exercise_id)
+    const weights = prefillWeights(p.specialty, list, previous, maxes.get(p.exercise_id))
+    return list.map((planned, i) => ({
+      session_id: session.id,
+      exercise_id: p.exercise_id,
+      exercise_position: index,
+      set_number: i + 1,
+      // Bodybuilding : les reps de la dernière fois, pour chercher à battre sa perf
+      // Cardio : pas de répétitions, le réalisé se saisit en temps, distance, calories ou watts
+      reps: p.specialty === 'cardio' ? 0
+        : p.specialty === 'bodybuilding' && planned.target_weight_kg === null ? previousSetAt(previous, i)?.reps ?? planned.rep_min : planned.rep_min,
+      weight_kg: weights[i],
+      rest_sec: p.rest_sec,
+      specialty: p.specialty,
+      target_rpe: p.specialty === 'cardio' ? null : planned.target_rpe,
+      tempo: p.specialty === 'cardio' ? null : planned.tempo ?? null,
+      set_kind: planned.kind,
+      // Back-off en % : sa charge suivra celle de sa top set
+      ...(p.specialty !== 'cardio' && planned.backoff_pct != null ? { backoff_pct: planned.backoff_pct } : {}),
+      // Échauffement ou montée en gamme en % : sa charge suivra celle de la série de travail
+      ...(p.specialty !== 'cardio' && planned.work_pct != null ? { work_pct: planned.work_pct } : {}),
+      ...(p.specialty === 'cardio' ? sessionCardioColumns(cardioTarget(planned)) : {}),
+      superset_group: slots[index]?.group ?? null,
+      // Bloc Force : la séance du bloc faite (la progression avance à la fin de la séance)
+      ...(blockSteps.has(p.id) ? { force_block_id: blockSteps.get(p.id)!.block.id, force_step: blockSteps.get(p.id)!.step } : {}),
+    }))
+  })
+  if (sets.length > 0) unwrap(await supabase.from('session_sets').insert(sets))
 }
 
 /** Séries de la dernière séance terminée de l'athlète, pour chaque exercice. */
