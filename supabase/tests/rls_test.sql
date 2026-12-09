@@ -37,7 +37,8 @@ set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 insert into public.exercises (id, name, muscle_group, requires_equipment, material, positions, brands) values
   ('30000000-0000-0000-0000-000000000001', 'Test squat', 'quadriceps', false, 'barre_olympique', '{}', '{}'),
-  ('30000000-0000-0000-0000-000000000002', 'Test presse', 'quadriceps', true, null, '{assis,allonge}', '{Technogym,Matrix}');
+  ('30000000-0000-0000-0000-000000000002', 'Test presse', 'quadriceps', true, null, '{assis,allonge}', '{Technogym,Matrix}'),
+  ('30000000-0000-0000-0000-000000000004', 'Test chest press', 'pectoraux', true, null, '{assis}', '{Matrix}');
 insert into public.programs (id, name, athlete_id) values ('40000000-0000-0000-0000-000000000001', 'Force', '00000000-0000-0000-0000-00000000000b');
 insert into public.workouts (id, program_id, name, position) values
   ('50000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', 'Jambes', 0),
@@ -225,6 +226,26 @@ do $$ declare p integer; begin
   end;
 end $$;
 delete from public.sessions where id = '60000000-0000-0000-0000-000000000009';
+-- Historique par marque : une machine d'une seule marque l'enregistre toujours sur ses séries
+insert into public.sessions (id, name, started_at) values ('60000000-0000-0000-0000-000000000010', 'Libre', now());
+insert into public.session_sets (session_id, exercise_id, exercise_position, set_number, reps, weight_kg, done) values
+  ('60000000-0000-0000-0000-000000000010', '30000000-0000-0000-0000-000000000004', 0, 1, 10, 50, true),
+  ('60000000-0000-0000-0000-000000000010', '30000000-0000-0000-0000-000000000002', 1, 1, 10, 100, true),
+  ('60000000-0000-0000-0000-000000000010', '30000000-0000-0000-0000-000000000001', 2, 1, 5, 80, true);
+update public.session_sets set machine_brand = 'Technogym' where session_id = '60000000-0000-0000-0000-000000000010' and exercise_position = 1;
+update public.sessions set ended_at = now() where id = '60000000-0000-0000-0000-000000000010';
+do $$ begin
+  assert (select machine_brand from public.session_sets where session_id = '60000000-0000-0000-0000-000000000010' and exercise_position = 0) = 'Matrix',
+    'marque unique de la fiche enregistrée sur la série';
+  assert (select machine_brand from public.session_sets where session_id = '60000000-0000-0000-0000-000000000010' and exercise_position = 2) is null,
+    'pas de marque sans machine';
+  update public.session_sets set machine_brand = null where session_id = '60000000-0000-0000-0000-000000000010' and exercise_position = 0;
+  assert (select machine_brand from public.session_sets where session_id = '60000000-0000-0000-0000-000000000010' and exercise_position = 0) = 'Matrix',
+    'la marque unique revient si on la retire';
+  assert (select machine_brand from public.exercise_progress where session_id = '60000000-0000-0000-0000-000000000010'
+          and exercise_id = '30000000-0000-0000-0000-000000000002') = 'Technogym', 'les stats se lisent par marque';
+end $$;
+delete from public.sessions where id = '60000000-0000-0000-0000-000000000010';
 -- Cardio : l'athlète saisit son réalisé (temps, distance, calories, watts) à côté de l'objectif
 insert into public.session_sets (session_id, exercise_id, exercise_position, set_number, reps, weight_kg, specialty,
   target_distance_m, target_duration_sec, distance_m, duration_sec, done)

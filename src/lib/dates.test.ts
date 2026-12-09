@@ -7,6 +7,8 @@ describe('dates', () => {
   it('formate une durée en heures et minutes', () => {
     expect(formatDuration(0, 65 * 60_000)).toMatch(/1\s?h.*5\s?min/)
     expect(formatDuration(0, 20_000)).toBe('< 1 min')
+    // Durée moyenne qui tombe entre deux millisecondes (page Stats)
+    expect(formatDuration(0, (3600 + 3600 + 1801) / 3 * 1000)).toMatch(/50\s?min/)
   })
   it('formate le minuteur de repos', () => {
     expect(formatClock(90)).toBe('1:30')

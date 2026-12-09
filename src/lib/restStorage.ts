@@ -15,3 +15,6 @@ export function writeRestEnd(value: number | null) {
     else localStorage.setItem(KEY, String(value))
   } catch { /* stockage indisponible : le minuteur reste en mémoire */ }
 }
+
+/** Fin du repos qui commence maintenant, en millisecondes. */
+export const restEndIn = (seconds: number) => Date.now() + seconds * 1000

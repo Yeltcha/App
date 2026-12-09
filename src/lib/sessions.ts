@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { supabase, unwrap } from './supabase'
-import type { Session, SessionSet, Workout, WorkoutExercise } from './types'
+import type { Exercise, Session, SessionSet, Workout, WorkoutExercise } from './types'
 import { loadBlockSteps } from './forceBlocks'
 import { referenceMaxes } from './oneRepMax'
 import { plannedSets } from './setPlan'
 import { cardioTarget, sessionCardioColumns } from './cardio'
-import { groupLastSession, prefillWeights, previousSetAt, type LastSessionRow, type PreviousSession } from './lastSession'
+import { groupLastSession, historyBrand, historyKey, prefillWeights, previousSetAt, type LastSessionRow, type PreviousSession } from './lastSession'
 import { supersetSlots } from './superset'
 
 export const ACTIVE_SESSION_KEY = ['active-session'] as const
@@ -88,16 +88,19 @@ async function prepareSets(session: Session, workout: Workout, athleteId: string
   const ids = planned.map((p) => p.exercise_id)
   const needsMax = planned.filter((p) => plannedSets(p).some((s) => (s.target_rpe !== null || s.pct_1rm != null) && s.target_weight_kg === null))
     .map((p) => p.exercise_id)
-  const [last, maxes] = await Promise.all([
+  const [last, maxes, fiches] = await Promise.all([
     lastSessionSets(athleteId, ids),
     referenceMaxes(athleteId, needsMax),
+    ids.length ? supabase.from('exercises').select('id, requires_equipment, brands').in('id', ids) : Promise.resolve({ data: [], error: null }),
   ])
+  const exercises = new Map((unwrap(fiches) as Pick<Exercise, 'id' | 'requires_equipment' | 'brands'>[]).map((e) => [e.id, e]))
   const slots = supersetSlots(planned)
   const sets: Partial<SessionSet>[] = planned.flatMap((p, index) => {
     const list = plannedSets(p)
     // Charges préremplies, modifiables : voir prefillWeight (dernière fois en bodybuilding, RPE en force),
     // un back-off en % part de la charge de sa top set, un échauffement en % de celle de sa série de travail
-    const previous = last.get(p.exercise_id)
+    // Dernière performance sur la même machine : même exercice, même marque
+    const previous = last.get(historyKey(p.exercise_id, historyBrand(exercises.get(p.exercise_id), p.machine_brand)))
     const weights = prefillWeights(p.specialty, list, previous, maxes.get(p.exercise_id))
     return list.map((planned, i) => ({
       session_id: session.id,
@@ -130,13 +133,13 @@ async function prepareSets(session: Session, workout: Workout, athleteId: string
   if (sets.length > 0) unwrap(await supabase.from('session_sets').insert(sets))
 }
 
-/** Séries de la dernière séance terminée de l'athlète, pour chaque exercice. */
+/** Séries de la dernière séance terminée de l'athlète, pour chaque exercice et chaque marque (clé : historyKey). */
 export async function lastSessionSets(athleteId: string, exerciseIds: string[]): Promise<Map<string, PreviousSession>> {
   if (exerciseIds.length === 0) return new Map()
   const rows = unwrap(
     await supabase
       .from('session_sets')
-      .select('exercise_id, session_id, set_number, weight_kg, reps, rpe, completed_at, sessions!inner(athlete_id, ended_at)')
+      .select('exercise_id, session_id, set_number, weight_kg, reps, rpe, completed_at, machine_brand, sessions!inner(athlete_id, ended_at)')
       .eq('sessions.athlete_id', athleteId)
       .not('sessions.ended_at', 'is', null)
       .eq('done', true)
