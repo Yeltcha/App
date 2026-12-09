@@ -121,3 +121,31 @@ export async function shiftBlocks(blocks: ProgramBlock[], from: number): Promise
     .map((b) => supabase.from('program_blocks').update({ position: b.position + 1 }).eq('id', b.id)))
   return results.find((r) => r.error)?.error?.message ?? null
 }
+
+/**
+ * Importe une séance d'un autre programme : copie la séance et tous ses exercices (séries, supersets,
+ * back-off, échauffement, blocs Force, cardio, marque et position) à la fin des séances hors bloc.
+ * Le programme d'origine n'est pas touché. Renvoie l'erreur éventuelle.
+ */
+export function importWorkout(source: WorkoutWithExercises, programId: string, current: Workout[], isBonus: boolean): Promise<string | null> {
+  const loose = current.filter((w) => !w.block_id)
+  const position = loose.length ? Math.max(...loose.map((w) => w.position)) + 1 : 0
+  return copyWorkout({ ...source, is_bonus: isBonus }, { program_id: programId, block_id: null, week: null, position })
+}
+
+export interface ProgramGroup {
+  label: string
+  programs: Program[]
+}
+
+/** Programmes où piocher une séance à importer, sans le programme courant : les modèles, puis un groupe par athlète. */
+export function importSources(programs: Program[], currentId: string, athleteName: (id: string) => string): ProgramGroup[] {
+  const others = programs.filter((p) => p.id !== currentId)
+  const models = others.filter((p) => !p.athlete_id)
+  const byAthlete = new Map<string, Program[]>()
+  for (const p of others) if (p.athlete_id) byAthlete.set(p.athlete_id, [...(byAthlete.get(p.athlete_id) ?? []), p])
+  const groups = [...byAthlete].map(([id, list]) => ({ label: athleteName(id), programs: list }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'fr'))
+  return [...(models.length ? [{ label: 'Modèles', programs: models }] : []), ...groups]
+    .map((g) => ({ ...g, programs: [...g.programs].sort((a, b) => a.name.localeCompare(b.name, 'fr')) }))
+}
