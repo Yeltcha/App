@@ -499,6 +499,27 @@ do $$ begin
     'le 1RM corrigé par le coach passe devant le test du jour';
 end $$;
 
+-- Supprimer un exercice ne doit pas effacer les 1RM ni les objectifs des athlètes
+do $$ begin
+  insert into public.exercises (id, name, muscle_group, requires_equipment, material, positions, brands) values
+    ('30000000-0000-0000-0000-0000000000ff', 'Test doublon', 'pectoraux', false, 'halteres', '{}', '{}');
+  insert into public.one_rep_maxes (athlete_id, exercise_id, weight_kg, tested_on)
+    values ('00000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-0000000000ff', 40, current_date);
+  begin
+    delete from public.exercises where id = '30000000-0000-0000-0000-0000000000ff';
+    assert false, 'un exercice avec un 1RM ne se supprime pas';
+  exception when foreign_key_violation then null;
+  end;
+  delete from public.one_rep_maxes where exercise_id = '30000000-0000-0000-0000-0000000000ff';
+  insert into public.goals (athlete_id, exercise_id, target_1rm_kg)
+    values ('00000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-0000000000ff', 50);
+  begin
+    delete from public.exercises where id = '30000000-0000-0000-0000-0000000000ff';
+    assert false, 'un exercice avec un objectif ne se supprime pas';
+  exception when foreign_key_violation then null;
+  end;
+end $$;
+
 reset role;
 select 'Tous les tests RLS sont passés' as resultat;
 rollback;
