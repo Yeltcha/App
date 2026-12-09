@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { useAuth } from '../lib/auth'
+import { useAuth } from '../lib/useAuth'
 import { supabase, unwrap } from '../lib/supabase'
 import { useActiveSession } from '../lib/sessions'
 import { byId, useExercises } from '../lib/queries'

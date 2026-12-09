@@ -2,7 +2,7 @@ import { useState, type CSSProperties, type DragEvent, type FormEvent, type Keyb
 import { Link, useParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, unwrap } from '../lib/supabase'
-import { useAuth } from '../lib/auth'
+import { useAuth } from '../lib/useAuth'
 import { byId, useExercises, useProfiles } from '../lib/queries'
 import { useNextWorkout } from '../lib/program'
 import { formatShortDate, formatShortDateYear } from '../lib/dates'
