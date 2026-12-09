@@ -10,6 +10,7 @@ import { CollapseButton, DeleteButton } from '../components/Icon'
 import { useCollapsed } from '../lib/collapsed'
 import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { WorkoutBody, WorkoutNameForm } from '../components/WorkoutPlan'
+import { ImportWorkoutDialog } from '../components/ImportWorkoutDialog'
 import { copyProgramContent, reorder, useProgramData, useReferenceMaxes } from '../lib/planning'
 
 export default function ProgramEditPage() {
@@ -24,6 +25,7 @@ export default function ProgramEditPage() {
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState('')
   const [addingWorkout, setAddingWorkout] = useState(false)
+  const [importing, setImporting] = useState(false)
   // Séance en cours de renommage (id)
   const [renaming, setRenaming] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<{ title: string; message: string; action: () => Promise<void> } | null>(null)
@@ -152,6 +154,7 @@ export default function ProgramEditPage() {
         <div className="row between wrap">
           <h2 id="workouts-title">Séances du programme</h2>
           <Link to={`/programmes/${program.id}/blocs`} className="button">Programmation par blocs</Link>
+          <button type="button" onClick={() => setImporting(true)}>Importer une séance</button>
           <button type="button" className="primary" onClick={() => setAddingWorkout(true)}>+ Ajouter une séance</button>
         </div>
         <div className="row between wrap">
@@ -229,6 +232,9 @@ export default function ProgramEditPage() {
           <button type="submit" className="primary">Ajouter</button>
         </form>
       </Dialog>
+
+      <ImportWorkoutDialog open={importing} onClose={() => setImporting(false)} programId={program.id} workouts={workouts}
+        onImported={refresh} />
 
       <Dialog open={duplicating} onClose={() => setDuplicating(false)} title="Dupliquer le programme">
         <form onSubmit={duplicate} className="stack">
