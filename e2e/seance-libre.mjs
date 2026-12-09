@@ -54,7 +54,7 @@ await onMachine('Pec deck', { positions: ['assis'], brands: ['Technogym'] })
 await onMachine('Leg curl', { positions: ['assis', 'allonge'], brands: ['Matrix', 'Technogym'] })
 const [viking] = await one(admin.from('exercises').insert([
   { name: 'Viking press', muscle_group: 'epaules', secondary_muscles: ['triceps'], requires_equipment: true, positions: ['debout'], brands: ['GYM80'] },
-  { name: 'Presse Hammer', muscle_group: 'quadriceps', requires_equipment: true, positions: ['allonge'], brands: ['Hammer Strength'] },
+  { name: 'Presse Hammer', muscle_group: 'quadriceps', secondary_muscles: [], requires_equipment: true, positions: ['allonge'], brands: ['Hammer Strength'] },
 ]).select().order('name', { ascending: false }))
 
 const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '5173', '--strictPort'], { stdio: 'ignore' })

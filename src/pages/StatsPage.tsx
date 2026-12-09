@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useViewedAthlete } from '../lib/athletes'
 import { AthletePicker } from '../components/AthletePicker'
 import { supabase, unwrap } from '../lib/supabase'
+import { selectAll } from '../lib/selectAll'
 import { byId, useExercises } from '../lib/queries'
 import type { ExerciseProgress, Goal, OneRepMax, SessionSummary } from '../lib/types'
 import { average, formatKg, formatNumber } from '../lib/numbers'
@@ -38,15 +39,17 @@ export default function StatsPage() {
     enabled: Boolean(athleteId),
     queryFn: async () => {
       const [summaries, progress, favorites, goals, maxes] = await Promise.all([
-        supabase.from('session_summaries').select('*').eq('athlete_id', athleteId!).order('started_at'),
-        supabase.from('exercise_progress').select('*').eq('athlete_id', athleteId!).order('started_at'),
+        selectAll((from, to) => supabase.from('session_summaries').select('*').eq('athlete_id', athleteId!)
+          .order('started_at').order('session_id').range(from, to)),
+        selectAll((from, to) => supabase.from('exercise_progress').select('*').eq('athlete_id', athleteId!)
+          .order('started_at').order('session_id').order('exercise_id').range(from, to)),
         supabase.from('favorite_exercises').select('exercise_id').eq('athlete_id', athleteId!),
         supabase.from('goals').select('*').eq('athlete_id', athleteId!),
         supabase.from('one_rep_maxes').select('*').eq('athlete_id', athleteId!).order('tested_on').order('created_at'),
       ])
       return {
-        summaries: unwrap(summaries) as SessionSummary[],
-        progress: unwrap(progress) as ExerciseProgress[],
+        summaries: summaries as SessionSummary[],
+        progress: progress as ExerciseProgress[],
         favorites: new Set((unwrap(favorites) as { exercise_id: string }[]).map((f) => f.exercise_id)),
         goals: unwrap(goals) as Goal[],
         maxes: unwrap(maxes) as OneRepMax[],
