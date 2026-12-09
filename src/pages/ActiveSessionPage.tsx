@@ -6,7 +6,7 @@ import { supabase, unwrap } from '../lib/supabase'
 import { byId, useExercises } from '../lib/queries'
 import { ACTIVE_SESSION_KEY, lastSessionSets, sessionSetsKey, useActiveSession, useSessionSets } from '../lib/sessions'
 import { bestSuccessfulBar, isTestStep, loadBlockSteps, nextAttemptWeight, readSteps, type ForceBlock } from '../lib/forceBlocks'
-import type { PreviousSet } from '../lib/lastSession'
+import { historyBrand, historyKey, refillUpdates, type PreviousSet } from '../lib/lastSession'
 import { MUSCLE_LABELS, MUSCLE_ZONES, POSITION_LABELS, type Exercise, type MachinePosition, type OneRepMax, type Session, type SessionExerciseNote, type SessionSet, type WorkoutExercise } from '../lib/types'
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { formatDuration, formatShortDate, todayISO } from '../lib/dates'
@@ -22,7 +22,7 @@ import { CollapseButton, DeleteButton, Icon } from '../components/Icon'
 import { useCollapsed } from '../lib/collapsed'
 import { ProgressRing } from '../components/ProgressRing'
 import { showsBarLoad } from '../lib/plates'
-import { readRestEnd, writeRestEnd } from '../lib/restStorage'
+import { readRestEnd, restEndIn, writeRestEnd } from '../lib/restStorage'
 import { restsAfter, sessionSupersets, slotLabel, splitSuperset } from '../lib/superset'
 import { formatRpe, percentOf1RM, RPE_VALUES, rirFor } from '../lib/rpe'
 import { backoffReference, backoffWeight, followingLoadUpdates, isPrepKind, SET_KIND_LABELS, workPctWeight, workReference } from '../lib/setPlan'
@@ -212,13 +212,13 @@ function SessionRunner({ session }: { session: Session }) {
     const done = !set.done
     await updateSet(set.id, { done, completed_at: done ? new Date().toISOString() : null })
     // Superset : on enchaîne l'exercice suivant sans repos
-    if (done && set.rest_sec > 0 && restsAfter(supersets.get(set.exercise_position))) setRestEndsAt(Date.now() + set.rest_sec * 1000)
+    if (done && set.rest_sec > 0 && restsAfter(supersets.get(set.exercise_position))) setRestEndsAt(restEndIn(set.rest_sec))
   }
 
   async function addSet(group: SessionSet[]) {
     const last = group.at(-1)!
     // La même série la dernière fois, si elle existe ; sinon on recopie la série précédente
-    const before = previous.data?.get(last.exercise_id)?.sets[last.set_number]
+    const before = previous.data?.get(historyKey(last.exercise_id, historyBrand(exerciseMap.get(last.exercise_id), last.machine_brand)))?.sets[last.set_number]
     const kind = last.set_kind === 'top' ? 'backoff' : last.set_kind
     // Un back-off en % de plus : même réduction, calculée depuis la top set
     const pct = kind === 'backoff' && last.set_kind === 'backoff' ? last.backoff_pct : null
@@ -306,6 +306,26 @@ function SessionRunner({ session }: { session: Session }) {
     const { error } = await supabase.from('session_sets').update(patch).eq('session_id', session.id).eq('exercise_position', position)
     if (error) {
       setError(error.message)
+      return sets.refetch()
+    }
+    if ('machine_brand' in patch) await refillFromBrand(position, patch.machine_brand)
+  }
+
+  /**
+   * Nouvelle marque en séance : les séries pas encore faites reprennent les charges et répétitions
+   * de la dernière fois sur cette marque, s'il y en a une (sinon elles restent telles quelles).
+   */
+  async function refillFromBrand(position: number, brand: string | null | undefined) {
+    const group = groups.find(([p]) => p === position)?.[1]
+    if (!group || group[0].specialty === 'cardio') return
+    const before = previous.data?.get(historyKey(group[0].exercise_id, historyBrand(exerciseMap.get(group[0].exercise_id), brand)))?.sets
+    const updates = refillUpdates(group, before)
+    const byId = new Map(updates.map((u) => [u.id, u]))
+    queryClient.setQueryData<SessionSet[]>(setsKey, (old) => old?.map((s) => (byId.has(s.id) ? { ...s, ...byId.get(s.id) } : s)))
+    const results = await Promise.all(updates.map((u) => supabase.from('session_sets').update({ weight_kg: u.weight_kg, reps: u.reps }).eq('id', u.id)))
+    const failed = results.find((r) => r.error)
+    if (failed?.error) {
+      setError(failed.error.message)
       await sets.refetch()
     }
   }
@@ -322,7 +342,8 @@ function SessionRunner({ session }: { session: Session }) {
       setError(error.message)
       return Promise.all([sets.refetch(), notes.refetch()])
     }
-    const before = exercise.muscle_group === 'cardio' ? undefined : (await lastSessionSets(session.athlete_id, [exercise.id])).get(exercise.id)?.sets
+    const before = exercise.muscle_group === 'cardio' ? undefined
+      : (await lastSessionSets(session.athlete_id, [exercise.id])).get(historyKey(exercise.id, historyBrand(exercise)))?.sets
     const moved = unwrap(await supabase.from('session_sets').select('*').eq('session_id', session.id)
       .eq('exercise_position', target as number).eq('done', false).order('set_number')) as SessionSet[]
     const results = await Promise.all(moved.map((s, i) => supabase.from('session_sets')
@@ -373,7 +394,7 @@ function SessionRunner({ session }: { session: Session }) {
     // On reprend les séries de la dernière fois (charges et répétitions), modifiables
     // Exercice cardio : un intervalle sans objectif, le réalisé se saisit en temps, distance…
     const cardio = exercise.muscle_group === 'cardio'
-    const before = cardio ? undefined : (await lastSessionSets(session.athlete_id, [exercise.id])).get(exercise.id)?.sets
+    const before = cardio ? undefined : (await lastSessionSets(session.athlete_id, [exercise.id])).get(historyKey(exercise.id, historyBrand(exercise)))?.sets
     const model = before?.length ? before : [{ reps: cardio ? 0 : 10, weight_kg: 0 }]
     const { error } = await supabase.from('session_sets').insert(model.map((s, i) => ({
       session_id: session.id,
@@ -474,7 +495,7 @@ function SessionRunner({ session }: { session: Session }) {
 
       {groups.map(([position, group], index) => {
         const exercise = exerciseMap.get(group[0].exercise_id)
-        const prev = previous.data?.get(group[0].exercise_id)
+        const prev = previous.data?.get(historyKey(group[0].exercise_id, historyBrand(exercise, group[0].machine_brand)))
         const nextSet = group.find((s) => !s.done) ?? group.at(-1)!
         const headingId = `ex-${position}`
         const specialty = group[0].specialty
@@ -530,7 +551,7 @@ function SessionRunner({ session }: { session: Session }) {
               {exercise?.requires_equipment && <span>{setupLabel(exercise, { position: group[0].machine_position, brand: group[0].machine_brand })}</span>}
               {!cardio && <span>{prev?.sets.length
                 ? `Dernière fois${prev.date ? ` (${formatShortDate(prev.date)})` : ''} : ${prev.sets.map((p) => `${formatNumber(p.weight_kg)} × ${p.reps}`).join(' · ')}`
-                : 'Première fois sur cet exercice'}</span>}
+                : historyBrand(exercise, group[0].machine_brand) ? 'Première fois sur cette machine' : 'Première fois sur cet exercice'}</span>}
             </p>
             {showNotes && (planned?.notes || exercise?.description) && (
               <div className="coach-notes">
@@ -906,7 +927,7 @@ function SetRow({ set, exerciseName, cardio, showTarget, label: shown, before, o
         )}
       </td>
       <td>
-        <input type="text" inputMode="numeric" pattern="[0-9]*" enterKeyHint="done" aria-label={`${cardio ? 'Minutes' : 'Répétitions'}, ${label}`}
+        <input key={String(set.reps)} type="text" inputMode="numeric" pattern="[0-9]*" enterKeyHint="done" aria-label={`${cardio ? 'Minutes' : 'Répétitions'}, ${label}`}
           defaultValue={set.reps}
           onInput={(e) => e.currentTarget.setCustomValidity('')}
           onBlur={(e) => commitReps(e.currentTarget)} />

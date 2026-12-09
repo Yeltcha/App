@@ -294,6 +294,8 @@ export interface ExerciseProgress {
   estimated_1rm_kg: number | null
   volume_kg: number
   total_reps: number
+  /** Marque de la machine (null : sans machine ou marque non précisée) ; l'historique est séparé par marque */
+  machine_brand: string | null
 }
 
 export interface BodyWeight {

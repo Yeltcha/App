@@ -1,6 +1,23 @@
 import { backoffReference, backoffWeight, plannedSetLoad, resolvePrepLoads, workPctWeight, type PlannedSet } from './setPlan'
 import type { ReferenceMax } from './oneRepMax'
-import type { Specialty } from './types'
+import type { Exercise, Specialty } from './types'
+
+/**
+ * Clé de l'historique d'un exercice : l'exercice et la marque de la machine.
+ * Une chest press Matrix et une chest press Technogym ont chacune leur dernière performance.
+ * Sans marque (exercice sans machine, ou marque non précisée) : l'exercice seul.
+ */
+export const historyKey = (exerciseId: string, brand: string | null | undefined) =>
+  brand ? `${exerciseId}|${brand}` : exerciseId
+
+/**
+ * Marque qui range une série dans l'historique : celle choisie (coach ou séance),
+ * sinon la seule marque de la fiche ; null si la machine en a plusieurs et qu'aucune n'est choisie.
+ */
+export function historyBrand(exercise: Partial<Pick<Exercise, 'requires_equipment' | 'brands'>> | undefined, chosen?: string | null): string | null {
+  if (!exercise?.requires_equipment) return null
+  return chosen || (exercise.brands?.length === 1 ? exercise.brands[0] : null)
+}
 
 /** Une série faite lors de la dernière séance sur l'exercice */
 export interface PreviousSet {
@@ -24,22 +41,40 @@ export interface LastSessionRow {
   reps: number
   rpe: number | null
   completed_at: string | null
+  machine_brand?: string | null
 }
 
-/** Garde, pour chaque exercice, les séries de la séance la plus récente (rangées du plus récent au plus ancien). */
+/** Garde, pour chaque exercice et chaque marque (voir historyKey), les séries de la séance la plus récente (rangées du plus récent au plus ancien). */
 export function groupLastSession(rows: LastSessionRow[]): Map<string, PreviousSession> {
   const result = new Map<string, PreviousSession>()
   for (const row of rows) {
-    let entry = result.get(row.exercise_id)
+    const key = historyKey(row.exercise_id, row.machine_brand)
+    let entry = result.get(key)
     if (!entry) {
       entry = { session_id: row.session_id, date: (row.completed_at ?? '').slice(0, 10), sets: [] }
-      result.set(row.exercise_id, entry)
+      result.set(key, entry)
     }
     if (entry.session_id !== row.session_id) continue
     entry.sets.push({ set_number: row.set_number, weight_kg: Number(row.weight_kg), reps: row.reps, rpe: row.rpe === null ? null : Number(row.rpe) })
   }
   for (const entry of result.values()) entry.sets.sort((a, b) => a.set_number - b.set_number)
   return result
+}
+
+/**
+ * Changement de marque en séance : charges et répétitions des séries pas encore faites
+ * (hors drop sets), reprises de la dernière fois sur la nouvelle marque. Rien sans historique.
+ */
+export function refillUpdates(
+  group: { id: string; set_number: number; done: boolean; set_kind: string }[],
+  previous: PreviousSet[] | undefined,
+): { id: string; weight_kg: number; reps: number }[] {
+  if (!previous?.length) return []
+  const last = previous.at(-1)!
+  return group.filter((s) => !s.done && s.set_kind !== 'drop').map((s) => {
+    const p = previous[s.set_number - 1] ?? last
+    return { id: s.id, weight_kg: p.weight_kg, reps: p.reps }
+  })
 }
 
 /** Série de la dernière fois qui correspond à la série n° index (la dernière faite s'il y en avait moins). */
