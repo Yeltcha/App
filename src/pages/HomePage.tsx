@@ -77,7 +77,6 @@ export function HomePage() {
     { to: '/seance', label: 'Séance', icon: 'dumbbell' },
     { to: '/historique', label: 'Historique', icon: 'history' },
     { to: '/stats', label: 'Stats', icon: 'chart' },
-    { to: '/profil', label: 'Profil', icon: 'user' },
     ...(isAutonomous ? [{ to: '/programmes', label: 'Programmes', icon: 'list' as IconName }] : []),
   ]
   // En cercle autour du centre : quatre entrées sur les diagonales, sinon réparties à partir du haut

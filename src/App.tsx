@@ -26,7 +26,6 @@ const MAIN_NAV: { to: string; label: string; icon: IconName }[] = [
   { to: '/seance', label: 'Séance', icon: 'dumbbell' },
   { to: '/historique', label: 'Historique', icon: 'history' },
   { to: '/stats', label: 'Stats', icon: 'chart' },
-  { to: '/profil', label: 'Profil', icon: 'user' },
 ]
 
 const COACH_NAV: { to: string; label: string; icon: IconName }[] = [
@@ -34,7 +33,6 @@ const COACH_NAV: { to: string; label: string; icon: IconName }[] = [
   { to: '/programmes', label: 'Programmes', icon: 'list' },
   { to: '/bibliotheque', label: 'Exercices', icon: 'book' },
   { to: '/stats', label: 'Stats', icon: 'chart' },
-  { to: '/profil', label: 'Profil', icon: 'user' },
 ]
 
 function initials(name: string | undefined): string {
@@ -130,12 +128,12 @@ export function App() {
   return (
     <div className={coach ? 'shell coach' : pathname === '/' ? 'shell home-shell' : 'shell'}>
       <header className="top-bar">
-        <a href={home} className="brand">
-          <span className="brand-mark" aria-hidden="true" />
-          Praug
-        </a>
         <ModeSwitch />
-        <span className="user-name" role="img" title={profile?.full_name} aria-label={profile?.full_name}>{initials(profile?.full_name)}</span>
+        {/* Les initiales du compte mènent au profil (plus d'entrée Profil dans le menu) */}
+        <NavLink to="/profil" className="user-name" title={`Profil${profile?.full_name ? ` de ${profile.full_name}` : ''}`}>
+          <span aria-hidden="true">{initials(profile?.full_name)}</span>
+          <span className="visually-hidden">Profil</span>
+        </NavLink>
       </header>
 
       <main className="page" id="contenu">
