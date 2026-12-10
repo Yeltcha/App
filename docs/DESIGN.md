@@ -59,7 +59,8 @@ rouge 25 kg `#E23A2E`, bleu 20 kg `#2F6BF0`, jaune 15 kg `#F4C21B`, vert 10 kg `
 7. **Boutons en pilules** : verre clair pour le secondaire, vert plein pour l'action principale, charbon sur le soleil. Actions tertiaires en texte souligné vert. Supprimer : un rond en dégradé rouge-orange avec une croix blanche.
 8. **Les sections dépliables** (Profil, Stats) : carte de verre dont tout le titre est un bouton, résumé d'une ligne, chevron dans un anneau, plein en soleil quand la section est ouverte. Profil : Informations ouverte au départ.
 9. **Le calendrier de l'historique** : un mois à la fois, jours d'entraînement en disques à lueur de soleil avec un point par séance (trois au plus), jour choisi en vert plein. Filtre par nom de séance dans une pilule de verre. Séances en cartes repliables, bouton rond « + » pour en charger 6 de plus.
-10. Le point médian « · » sert seulement aux petites infos d'une ligne (marque · position, bloc · semaine · séance, RPE · RIR) ; jamais pour enchaîner des phrases ou des actions. Mouvement seulement en réponse à un geste (carte qui sort de la pile, pression des ronds), coupé si l'utilisateur réduit les animations.
+10. **Les programmes** (coach) : les actifs d'abord, en cartes de verre avec un liseré de soleil à gauche, le ou les noms des athlètes en grand puis le nom du programme en vert foncé ; les modèles à part ; les inactifs rangés dans un dossier crème replié « Programmes inactifs ». Un programme peut avoir plusieurs athlètes (cases à cocher, aucune = modèle).
+11. Le point médian « · » sert seulement aux petites infos d'une ligne (marque · position, bloc · semaine · séance, RPE · RIR) ; jamais pour enchaîner des phrases ou des actions. Mouvement seulement en réponse à un geste (carte qui sort de la pile, pression des ronds), coupé si l'utilisateur réduit les animations.
 
 ## Historique des passes
 
