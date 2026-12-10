@@ -15,6 +15,7 @@ import { FoldSection } from '../components/FoldSection'
 import { useFoldSections } from '../lib/foldSections'
 import { best1RM } from '../lib/rpe'
 import { historyKey } from '../lib/lastSession'
+import { gripKey, gripLabel, hasGrip, parseGripKey, type GripChoice } from '../lib/grips'
 
 type Metric = 'estimated_1rm_kg' | 'top_weight_kg' | 'volume_kg'
 const METRICS: { value: Metric; label: string }[] = [
@@ -43,7 +44,7 @@ export default function StatsPage() {
         selectAll((from, to) => supabase.from('session_summaries').select('*').eq('athlete_id', athleteId!)
           .order('started_at').order('session_id').range(from, to)),
         selectAll((from, to) => supabase.from('exercise_progress').select('*').eq('athlete_id', athleteId!)
-          .order('started_at').order('session_id').order('exercise_id').order('machine_brand').range(from, to)),
+          .order('started_at').order('session_id').order('exercise_id').order('machine_brand').order('grip').order('grip_width').range(from, to)),
         supabase.from('favorite_exercises').select('exercise_id').eq('athlete_id', athleteId!),
         supabase.from('goals').select('*').eq('athlete_id', athleteId!),
         supabase.from('one_rep_maxes').select('*').eq('athlete_id', athleteId!).order('tested_on').order('created_at'),
@@ -58,28 +59,37 @@ export default function StatsPage() {
     },
   })
 
-  // Courbes par exercice et par marque : une chest press Matrix et une Technogym ont chacune la leur
+  // Courbes par exercice, par marque et par prise : une chest press Matrix et une Technogym ont chacune la leur,
+  // comme un tirage vertical en pronation large et le même en supination serrée
   const trained = useMemo(() => {
-    const entries = new Map<string, { key: string; exerciseId: string; brand: string | null }>()
+    const entries = new Map<string, { key: string; exerciseId: string; brand: string | null; grip: GripChoice }>()
     for (const p of data.data?.progress ?? []) {
-      const key = historyKey(p.exercise_id, p.machine_brand)
-      if (!entries.has(key)) entries.set(key, { key, exerciseId: p.exercise_id, brand: p.machine_brand })
+      const key = historyKey(p.exercise_id, p.machine_brand, p)
+      if (!entries.has(key)) entries.set(key, { key, exerciseId: p.exercise_id, brand: p.machine_brand, grip: { grip: p.grip ?? null, grip_width: p.grip_width ?? null } })
     }
     const fav = data.data?.favorites ?? new Set()
     return [...entries.values()].sort((a, b) => Number(fav.has(b.exerciseId)) - Number(fav.has(a.exerciseId)) ||
       (exerciseMap.get(a.exerciseId)?.name ?? '').localeCompare(exerciseMap.get(b.exerciseId)?.name ?? '', 'fr') ||
-      (a.brand === null ? 1 : b.brand === null ? -1 : a.brand.localeCompare(b.brand, 'fr')))
+      (a.brand === b.brand ? 0 : a.brand === null ? 1 : b.brand === null ? -1 : a.brand.localeCompare(b.brand, 'fr')) ||
+      Number(hasGrip(a.grip)) - Number(hasGrip(b.grip)) || gripLabel(a.grip).localeCompare(gripLabel(b.grip), 'fr'))
   }, [data.data, exerciseMap])
 
   const wantedId = params.get('exercice')
-  const wantedKey = wantedId ? historyKey(wantedId, params.get('marque')) : null
+  const wantedKey = wantedId ? historyKey(wantedId, params.get('marque'), parseGripKey(params.get('prise'))) : null
   const selected = trained.find((t) => t.key === wantedKey) ?? trained.find((t) => t.exerciseId === wantedId) ?? trained[0]
   const selectedId = selected?.exerciseId ?? ''
-  /** « Chest press (Matrix) » ; sans marque, « (marque non précisée) » si l'exercice a aussi des séances avec marque. */
-  const trainedLabel = (t: { exerciseId: string; brand: string | null }) => {
+  /**
+   * « Chest press (Matrix) », « Tirage vertical (pronation · large) » ; sans marque, « (marque non précisée) »
+   * si l'exercice a aussi des séances avec marque, de même « (prise non précisée) » pour la prise.
+   */
+  const trainedLabel = (t: { exerciseId: string; brand: string | null; grip: GripChoice }) => {
     const name = exerciseMap.get(t.exerciseId)?.name ?? 'Exercice'
-    if (t.brand) return `${name} (${t.brand})`
-    return trained.some((o) => o.exerciseId === t.exerciseId && o.brand) ? `${name} (marque non précisée)` : name
+    const others = trained.filter((o) => o.exerciseId === t.exerciseId)
+    const parts = [
+      t.brand ?? (others.some((o) => o.brand) ? 'marque non précisée' : ''),
+      hasGrip(t.grip) ? gripLabel(t.grip).toLocaleLowerCase('fr') : others.some((o) => hasGrip(o.grip)) ? 'prise non précisée' : '',
+    ].filter(Boolean)
+    return parts.length ? `${name} (${parts.join(' · ')})` : name
   }
 
   async function toggleFavorite(exerciseId: string) {
@@ -103,13 +113,13 @@ export default function StatsPage() {
   const avgVolume = average(summaries.map((s) => Number(s.volume_kg)))
 
   const bestFor = (exerciseId: string) => best1RM(exerciseId, progress, maxes)
-  // 1RM de la courbe choisie : celui de sa marque (les 1RM testés n'ont pas de marque, ils comptent sans marque)
+  // 1RM de la courbe choisie : celui de sa marque et de sa prise (les 1RM testés n'en ont pas, ils comptent sans marque ni prise)
   const bestSelected = selected
-    ? best1RM(selected.exerciseId, progress.filter((p) => historyKey(p.exercise_id, p.machine_brand) === selected.key), selected.brand ? [] : maxes)
+    ? best1RM(selected.exerciseId, progress.filter((p) => historyKey(p.exercise_id, p.machine_brand, p) === selected.key), selected.brand || hasGrip(selected.grip) ? [] : maxes)
     : 0
 
   const points = progress
-    .filter((p) => selected && historyKey(p.exercise_id, p.machine_brand) === selected.key && p[metric] !== null)
+    .filter((p) => selected && historyKey(p.exercise_id, p.machine_brand, p) === selected.key && p[metric] !== null)
     .map((p) => ({ date: localDateOf(p.started_at), value: Number(p[metric]) }))
   const goal = goals.find((g) => g.exercise_id === selectedId && !g.achieved_at)
   const featured = [...favorites].filter((id) => exerciseMap.has(id))
@@ -120,6 +130,8 @@ export default function StatsPage() {
     if (t) next.set('exercice', t.exerciseId)
     if (t?.brand) next.set('marque', t.brand)
     else next.delete('marque')
+    if (t && hasGrip(t.grip)) next.set('prise', gripKey(t.grip))
+    else next.delete('prise')
     setParams(next, { replace: true })
   }
   // Un exercice mis en avant ouvre sa courbe (sa première marque)

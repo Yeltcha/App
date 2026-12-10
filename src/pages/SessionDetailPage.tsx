@@ -8,7 +8,8 @@ import { formatDuration, formatLongDate, localDateOf } from '../lib/dates'
 import { estimate1RM, formatKg, formatNumber } from '../lib/numbers'
 import { formatRpe } from '../lib/rpe'
 import { SET_KIND_LABELS } from '../lib/setPlan'
-import { sessionSupersets, slotLabel } from '../lib/superset'
+import { groupLabel, sessionSupersets, slotLabel } from '../lib/superset'
+import { gripLabel } from '../lib/grips'
 import { groupByExercise } from '../lib/sessionSets'
 import { setupLabel } from '../lib/machines'
 import { ConfirmDialog } from '../components/Dialog'
@@ -76,7 +77,8 @@ export default function SessionDetailPage() {
         const best = group[0].specialty === 'cardio' ? 0 : Math.max(...group.map((s) => estimate1RM(Number(s.weight_kg), s.reps) ?? 0))
         return (
           <section key={pos} className="card" aria-labelledby={`d-${pos}`}>
-            <h2 id={`d-${pos}`}>{slot && <span className="superset-tag" title={`Superset ${slot.letter}`}>{slotLabel(slot)}</span>}{ex?.name}</h2>
+            <h2 id={`d-${pos}`}>{slot && <span className="superset-tag" title={groupLabel(slot)}>{slotLabel(slot)}</span>}{ex?.name}</h2>
+            {gripLabel(group[0]) && <p className="small"><span className="grip-chip">{gripLabel(group[0])}</span></p>}
             {ex?.requires_equipment && <p className="muted small">{setupLabel(ex, { position: group[0].machine_position, brand: group[0].machine_brand })}</p>}
             {tempo && <p className="muted small" title={describeTempo(tempo)}><span className="tempo-chip">Tempo {tempo}</span></p>}
             <ol className="set-summary">

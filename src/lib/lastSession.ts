@@ -1,14 +1,18 @@
 import { backoffReference, backoffWeight, plannedSetLoad, resolvePrepLoads, workPctWeight, type PlannedSet } from './setPlan'
 import type { ReferenceMax } from './oneRepMax'
 import type { Exercise, Specialty } from './types'
+import { gripKey, type GripChoice } from './grips'
 
 /**
- * Clé de l'historique d'un exercice : l'exercice et la marque de la machine.
- * Une chest press Matrix et une chest press Technogym ont chacune leur dernière performance.
- * Sans marque (exercice sans machine, ou marque non précisée) : l'exercice seul.
+ * Clé de l'historique d'un exercice : l'exercice, la marque de la machine et la prise.
+ * Une chest press Matrix et une chest press Technogym ont chacune leur dernière performance,
+ * comme un tirage vertical en pronation large et le même en supination serrée.
+ * Sans marque ni prise précisées : l'exercice seul.
  */
-export const historyKey = (exerciseId: string, brand: string | null | undefined) =>
-  brand ? `${exerciseId}|${brand}` : exerciseId
+export function historyKey(exerciseId: string, brand: string | null | undefined, grip?: GripChoice | null): string {
+  const g = gripKey(grip)
+  return `${brand ? `${exerciseId}|${brand}` : exerciseId}${g ? `#${g}` : ''}`
+}
 
 /**
  * Marque qui range une série dans l'historique : celle choisie (coach ou séance),
@@ -42,13 +46,15 @@ export interface LastSessionRow {
   rpe: number | null
   completed_at: string | null
   machine_brand?: string | null
+  grip?: GripChoice['grip']
+  grip_width?: GripChoice['grip_width']
 }
 
-/** Garde, pour chaque exercice et chaque marque (voir historyKey), les séries de la séance la plus récente (rangées du plus récent au plus ancien). */
+/** Garde, pour chaque exercice, chaque marque et chaque prise (voir historyKey), les séries de la séance la plus récente (rangées du plus récent au plus ancien). */
 export function groupLastSession(rows: LastSessionRow[]): Map<string, PreviousSession> {
   const result = new Map<string, PreviousSession>()
   for (const row of rows) {
-    const key = historyKey(row.exercise_id, row.machine_brand)
+    const key = historyKey(row.exercise_id, row.machine_brand, row)
     let entry = result.get(key)
     if (!entry) {
       entry = { session_id: row.session_id, date: (row.completed_at ?? '').slice(0, 10), sets: [] }
@@ -62,8 +68,8 @@ export function groupLastSession(rows: LastSessionRow[]): Map<string, PreviousSe
 }
 
 /**
- * Changement de marque en séance : charges et répétitions des séries pas encore faites
- * (hors drop sets), reprises de la dernière fois sur la nouvelle marque. Rien sans historique.
+ * Changement de marque ou de prise en séance : charges et répétitions des séries pas encore faites
+ * (hors drop sets), reprises de la dernière fois avec cette marque et cette prise. Rien sans historique.
  */
 export function refillUpdates(
   group: { id: string; set_number: number; done: boolean; set_kind: string }[],

@@ -9,7 +9,8 @@ import { formatRpe, RPE_VALUES, rirFor } from '../lib/rpe'
 import { describeTempo, parseTempo } from '../lib/tempo'
 import { formatShortDate } from '../lib/dates'
 import { exerciseChoices, POSITION_ORDER, setupLabel } from '../lib/machines'
-import { restsAfter, slotLabel, supersetSlots, type SupersetSlot } from '../lib/superset'
+import { groupKind, groupLabel, restsAfter, slotLabel, supersetSlots, type SupersetSlot } from '../lib/superset'
+import { GRIP_HINTS, GRIP_LABELS, GRIP_WIDTH_LABELS, GRIP_WIDTHS, GRIPS, gripLabel, isGrip, isGripWidth } from '../lib/grips'
 import { backoffReference, describeSet, isPrepKind, planSummary, isValidBackoffPct, isValidPct1rm, isValidWorkPct, plannedSetLoad, plannedSetLoads, plannedSets, SET_KIND_LABELS, SET_KINDS, workReference, type PlannedSet, type SetKind } from '../lib/setPlan'
 import { DEFAULT_PREP, parseRow, parseRows, prepRow, previewSet, resizeRows, rowActions, simplePlan, splitPrep, toRow, usesPct, usesPct1rm, usesWorkPct, type RowState } from '../lib/setRows'
 import { useForceBlocks, type ForceBlock } from '../lib/forceBlocks'
@@ -55,6 +56,28 @@ export function WorkoutBody({ workout, maxes, assigned, onChanged, onError }: {
     await onChanged()
   }
 
+  /**
+   * Variante d'un exercice : une copie juste après, enchaînée avec lui (biset, puis triset…),
+   * sans prise, qu'on règle aussitôt (par exemple supination serrée après pronation large).
+   */
+  async function addVariant(index: number) {
+    const item = list[index]
+    const after = list.slice(index + 1)
+    const shifted = await Promise.all(after.map((x) => supabase.from('workout_exercises').update({ position: x.position + 1 }).eq('id', x.id)))
+    const failed = shifted.find((r) => r.error)?.error
+    if (failed) {
+      onError(failed.message)
+      return onChanged()
+    }
+    const { id: _id, ...rest } = item
+    const { data, error } = await supabase.from('workout_exercises')
+      .insert({ ...rest, position: item.position + 1, superset_with_previous: true, grip: null, grip_width: null })
+      .select().single()
+    onError(error ? error.message : null)
+    await onChanged()
+    if (data) setEditing({ item: data as WorkoutExercise })
+  }
+
   // Retirer le premier exercice d'un superset : le suivant devient le début du groupe
   async function deleteExercise(index: number) {
     const item = list[index]
@@ -77,14 +100,15 @@ export function WorkoutBody({ workout, maxes, assigned, onChanged, onError }: {
               {ei > 0 && (
                 <li className="superset-link">
                   <button type="button" aria-pressed={we.superset_with_previous}
-                    aria-label={`Superset ${exerciseNames.get(list[ei - 1].exercise_id)?.name ?? ''} et ${exerciseNames.get(we.exercise_id)?.name ?? ''}`}
+                    aria-label={`Enchaîner ${exerciseNames.get(list[ei - 1].exercise_id)?.name ?? ''} et ${exerciseNames.get(we.exercise_id)?.name ?? ''}`}
                     onClick={() => toggleSuperset(we)}>
-                    {we.superset_with_previous ? 'Superset ✓' : '+ Superset'}
+                    {we.superset_with_previous ? `${slots[ei] ? groupKind(slots[ei].size) : 'Enchaîné'} ✓` : '+ Enchaîner'}
                   </button>
                 </li>
               )}
               <PlanRow item={we} index={ei} count={list.length} max={maxes?.get(we.exercise_id)} slot={slots[ei]}
                 onEdit={() => setEditing({ item: we })}
+                onVariant={we.specialty === 'cardio' || we.force_block_id ? undefined : () => addVariant(ei)}
                 onMove={(d) => moveExercise(ei, d)}
                 onDelete={() => deleteExercise(ei)} />
             </Fragment>
@@ -92,7 +116,10 @@ export function WorkoutBody({ workout, maxes, assigned, onChanged, onError }: {
         </ol>
       )}
       {list.length > 1 && (
-        <p className="hint">« + Superset » enchaîne deux exercices sans repos entre eux ; le repos du dernier exercice s’applique après chaque tour.</p>
+        <p className="hint">« + Enchaîner » relie un exercice au précédent : deux forment un biset, trois un triset. On les fait à la suite sans repos ; le repos du dernier s’applique après chaque tour.</p>
+      )}
+      {list.length > 0 && (
+        <p className="hint">« + Variante » ajoute le même exercice juste après, enchaîné, pour changer de prise (pronation large, puis supination serrée…).</p>
       )}
       <button type="button" onClick={() => setEditing({ item: null })}>+ Ajouter un exercice</button>
 
@@ -141,15 +168,18 @@ function WorkoutBonusField({ workout, onSaved }: { workout: Workout; onSaved: ()
   )
 }
 
-function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
+function PlanRow({ item, index, count, max, slot, onEdit, onVariant, onMove, onDelete }: {
   item: WorkoutExercise; index: number; count: number; max: ReferenceMax | undefined
   slot: SupersetSlot | null
-  onEdit: () => void; onMove: (d: -1 | 1) => void; onDelete: () => void
+  onEdit: () => void; onVariant?: () => void; onMove: (d: -1 | 1) => void; onDelete: () => void
 }) {
   const exercises = byId(useExercises().data)
   const exercise = exercises.get(item.exercise_id)
   const name = exercise?.name ?? 'Exercice'
-  const machineText = exercise?.requires_equipment ? setupLabel(exercise, { position: item.machine_position, brand: item.machine_brand }) : ''
+  const machineText = [
+    exercise?.requires_equipment ? setupLabel(exercise, { position: item.machine_position, brand: item.machine_brand }) : '',
+    gripLabel(item),
+  ].filter(Boolean).join(' · ')
   const sets = plannedSets(item)
   const cardio = item.specialty === 'cardio'
   // Échauffements et montées en gamme suivis de séries identiques : résumé « 3 × 8 » plus la liste de préparation
@@ -165,7 +195,7 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
     return (
       <li className={slot ? 'row between wrap plan-row in-superset' : 'row between wrap plan-row'}>
         <span className="item-text">
-          <strong>{slot && <span className="superset-tag" title={`Superset ${slot.letter}`}>{slotLabel(slot)}</span>}{name}</strong>
+          <strong>{slot && <span className="superset-tag" title={groupLabel(slot)}>{slotLabel(slot)}</span>}{name}</strong>
           <span className="muted small">
             <span className="specialty-tag force">Bloc Force</span>
             <Link to={`/blocs-force/${block.id}`}>{block.name}</Link> : {block.steps.length} séance{block.steps.length > 1 ? 's' : ''}, {block.loops ? 'boucle' : 's’arrête à la fin'}, repos {block.rest_sec} s
@@ -187,10 +217,10 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
   return (
     <li className={slot ? 'row between wrap plan-row in-superset' : 'row between wrap plan-row'}>
       <span className="item-text">
-        <strong>{slot && <span className="superset-tag" title={`Superset ${slot.letter}`}>{slotLabel(slot)}</span>}{name}</strong>
+        <strong>{slot && <span className="superset-tag" title={groupLabel(slot)}>{slotLabel(slot)}</span>}{name}</strong>
         <span className="muted small">
           <span className={`specialty-tag ${item.specialty}`}>{SPECIALTY_LABELS[item.specialty]}</span>
-          {summary}, {!restsAfter(slot) ? 'enchaîner sans repos' : `repos ${item.rest_sec} s${slot ? ' après le superset' : ''}`}
+          {summary}, {!restsAfter(slot) ? 'enchaîner sans repos' : `repos ${item.rest_sec} s${slot ? ` après le ${groupKind(slot.size).toLocaleLowerCase('fr')}` : ''}`}
           {!varied && item.tempo && <span className="tempo-chip" title={describeTempo(item.tempo)}>Tempo {item.tempo}</span>}
         </span>
         {machineText && <span className="muted small machine-line">{machineText}</span>}
@@ -220,6 +250,7 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
         <button type="button" className="icon-button" aria-label={`Monter ${name}`} disabled={index === 0} onClick={() => onMove(-1)}>↑</button>
         <button type="button" className="icon-button" aria-label={`Descendre ${name}`} disabled={index === count - 1} onClick={() => onMove(1)}>↓</button>
         <button type="button" onClick={onEdit}>Modifier</button>
+        {onVariant && <button type="button" onClick={onVariant} aria-label={`Ajouter une variante de ${name}, enchaînée`}>+ Variante</button>}
         <DeleteButton small label={`Retirer ${name}`} onClick={onDelete} />
       </span>
     </li>
@@ -271,6 +302,9 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   // Machine : position et marque par défaut ('' = comme la fiche)
   const [machinePosition, setMachinePosition] = useState<string>(item?.machine_position ?? '')
   const [machineBrand, setMachineBrand] = useState(item?.machine_brand ?? '')
+  // Prise : sens et écartement ('' = non précisé)
+  const [grip, setGrip] = useState<string>(item?.grip ?? '')
+  const [gripWidth, setGripWidth] = useState<string>(item?.grip_width ?? '')
   const [error, setError] = useState<string | null>(null)
   const cardio = specialty === 'cardio'
   const targetRpe = !cardio && rpe ? Number(rpe) : null
@@ -285,6 +319,11 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const machineValues = {
     machine_position: machine?.positions?.includes(machinePosition as MachinePosition) ? machinePosition as MachinePosition : null,
     machine_brand: machine?.brands?.includes(machineBrand) ? machineBrand : null,
+  }
+  // Prise : seulement hors cardio
+  const gripValues = {
+    grip: specialty !== 'cardio' && isGrip(grip) ? grip : null,
+    grip_width: specialty !== 'cardio' && isGripWidth(gripWidth) ? gripWidth : null,
   }
 
   const commonRow = (): RowState => ({ kind: 'normal', repMin, repMax, rpe, weight: weightText, tempo: tempoText, pct: '', pct1rm: '', ...cardioFields })
@@ -355,6 +394,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
         notes: String(f.get('notes')).trim() || null,
         notes_visible: f.get('notes_visible') === 'on',
         ...machineValues,
+        ...gripValues,
       }
       const { error } = item
         ? await supabase.from('workout_exercises').update(blockValues).eq('id', item.id)
@@ -405,6 +445,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       tempo: first.tempo ?? null,
       force_block_id: null,
       ...machineValues,
+      ...gripValues,
     }
     const { error } = item
       ? await supabase.from('workout_exercises').update(values).eq('id', item.id)
@@ -441,6 +482,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       </div>
       {machine && <MachineDefaults exercise={machine} position={machinePosition} brand={machineBrand}
         onPosition={setMachinePosition} onBrand={setMachineBrand} />}
+      {exerciseId && !cardio && <GripFields grip={grip} width={gripWidth} onGrip={setGrip} onWidth={setGripWidth} />}
       {block ? <BlockChoiceInfo block={block} exerciseName={allExercises.find((x) => x.id === block.exercise_id)?.name ?? ''} /> : (<>
       <fieldset className="segmented">
         <legend>Spécialité</legend>
@@ -922,6 +964,35 @@ function BlockChoiceInfo({ block, exerciseName }: { block: ForceBlock; exerciseN
         L’athlète fait la séance du bloc où il en est (la 1re la première fois), avec ses séries et ses charges calculées sur son 1RM.
         Il passe à la suivante à chaque fois qu’il fait l’exercice.
       </p>
+    </div>
+  )
+}
+
+/**
+ * Prise facultative d'un exercice programmé : sens des mains et écartement.
+ * Chaque prise a son propre historique (dernière performance, stats).
+ */
+function GripFields({ grip, width, onGrip, onWidth }: {
+  grip: string; width: string
+  onGrip: (value: string) => void; onWidth: (value: string) => void
+}) {
+  return (
+    <div className="grid-2">
+      <div className="field">
+        <label htmlFor="pf-grip">Prise (facultatif)</label>
+        <select id="pf-grip" value={grip} onChange={(e) => onGrip(e.target.value)} aria-describedby="pf-grip-help">
+          <option value="">Non précisée</option>
+          {GRIPS.map((g) => <option key={g} value={g}>{GRIP_LABELS[g]}</option>)}
+        </select>
+        <span id="pf-grip-help" className="hint">{isGrip(grip) ? GRIP_HINTS[grip] : 'Chaque prise a son propre historique.'}</span>
+      </div>
+      <div className="field">
+        <label htmlFor="pf-grip-width">Écartement (facultatif)</label>
+        <select id="pf-grip-width" value={width} onChange={(e) => onWidth(e.target.value)}>
+          <option value="">Non précisé</option>
+          {GRIP_WIDTHS.map((w) => <option key={w} value={w}>{GRIP_WIDTH_LABELS[w]}</option>)}
+        </select>
+      </div>
     </div>
   )
 }

@@ -23,7 +23,8 @@ import { useCollapsed } from '../lib/collapsed'
 import { ProgressRing } from '../components/ProgressRing'
 import { showsBarLoad } from '../lib/plates'
 import { readRestEnd, restEndIn, writeRestEnd } from '../lib/restStorage'
-import { restsAfter, sessionSupersets, slotLabel, splitSuperset } from '../lib/superset'
+import { groupLabel, joinSuperset, restsAfter, sessionSupersets, slotLabel, splitSuperset } from '../lib/superset'
+import { GRIP_HINTS, GRIP_LABELS, GRIP_WIDTH_LABELS, GRIP_WIDTHS, GRIPS, gripKey, gripLabel, gripOf, hasGrip, type GripChoice } from '../lib/grips'
 import { formatRpe, percentOf1RM, RPE_VALUES, rirFor } from '../lib/rpe'
 import { backoffReference, backoffWeight, followingLoadUpdates, isPrepKind, SET_KIND_LABELS, workPctWeight, workReference } from '../lib/setPlan'
 import { planDropSet, setLabels, type SetLabel } from '../lib/dropSet'
@@ -90,10 +91,15 @@ function SessionRunner({ session }: { session: Session }) {
       }
     },
   })
-  // Consignes par exercice (l'ordre peut changer pendant la séance)
+  // Consignes par exercice et par prise (l'ordre peut changer pendant la séance ;
+  // un triset sur un même exercice a une ligne par prise), sinon par exercice
   const planByExercise = useMemo(() => {
     const map = new Map<string, Pick<WorkoutExercise, 'notes' | 'notes_visible'>>()
-    for (const p of plan.data?.exercises ?? []) if (!map.has(p.exercise_id)) map.set(p.exercise_id, p)
+    for (const p of plan.data?.exercises ?? []) {
+      const withGrip = `${p.exercise_id}#${gripKey(p)}`
+      if (!map.has(withGrip)) map.set(withGrip, p)
+      if (!map.has(p.exercise_id)) map.set(p.exercise_id, p)
+    }
     return map
   }, [plan.data])
 
@@ -107,7 +113,7 @@ function SessionRunner({ session }: { session: Session }) {
   const [reordering, setReordering] = useState(false)
   const [removing, setRemoving] = useState<{ position: number; name: string } | null>(null)
   // Options d'un exercice : position ou marque à choisir, exercice à remplacer (par sa place dans la séance)
-  const [choosing, setChoosing] = useState<{ kind: 'position' | 'brand'; position: number } | null>(null)
+  const [choosing, setChoosing] = useState<{ kind: 'position' | 'brand' | 'grip'; position: number } | null>(null)
   const [replacing, setReplacing] = useState<number | null>(null)
   // Exercice dont on règle le tempo (position)
   const [editingTempo, setEditingTempo] = useState<number | null>(null)
@@ -184,6 +190,12 @@ function SessionRunner({ session }: { session: Session }) {
     () => sessionSupersets(groups.map(([position, group]) => ({ position, group: group[0].superset_group }))),
     [groups],
   )
+  /** « Tirage vertical (supination · serrée) » : le nom, et la prise si elle est précisée */
+  const nameWithGrip = (set: SessionSet) => {
+    const name = exerciseMap.get(set.exercise_id)?.name ?? ''
+    const grip = gripLabel(set)
+    return grip && name ? `${name} (${grip.toLocaleLowerCase('fr')})` : name
+  }
 
   function patchLocal(id: string, patch: Partial<SessionSet>) {
     queryClient.setQueryData<SessionSet[]>(setsKey, (old) => old?.map((s) => (s.id === id ? { ...s, ...patch } : s)))
@@ -218,7 +230,7 @@ function SessionRunner({ session }: { session: Session }) {
   async function addSet(group: SessionSet[]) {
     const last = group.at(-1)!
     // La même série la dernière fois, si elle existe ; sinon on recopie la série précédente
-    const before = previous.data?.get(historyKey(last.exercise_id, historyBrand(exerciseMap.get(last.exercise_id), last.machine_brand)))?.sets[last.set_number]
+    const before = previous.data?.get(historyKey(last.exercise_id, historyBrand(exerciseMap.get(last.exercise_id), last.machine_brand), last))?.sets[last.set_number]
     const kind = last.set_kind === 'top' ? 'backoff' : last.set_kind
     // Un back-off en % de plus : même réduction, calculée depuis la top set
     const pct = kind === 'backoff' && last.set_kind === 'backoff' ? last.backoff_pct : null
@@ -299,8 +311,11 @@ function SessionRunner({ session }: { session: Session }) {
     await Promise.all([sets.refetch(), notes.refetch()])
   }
 
-  /** Position ou marque de la machine choisie en séance, pour toutes les séries de l'exercice. null : celle de la fiche. */
-  async function saveSetup(position: number, patch: Pick<SessionSet, 'machine_position'> | Pick<SessionSet, 'machine_brand'>) {
+  /**
+   * Position ou marque de la machine, ou prise, choisie en séance, pour toutes les séries de l'exercice.
+   * null : celle de la fiche (machine) ou non précisée (prise).
+   */
+  async function saveSetup(position: number, patch: Pick<SessionSet, 'machine_position'> | Pick<SessionSet, 'machine_brand'> | Required<GripChoice>) {
     setChoosing(null)
     queryClient.setQueryData<SessionSet[]>(setsKey, (old) => old?.map((s) => (s.exercise_position === position ? { ...s, ...patch } : s)))
     const { error } = await supabase.from('session_sets').update(patch).eq('session_id', session.id).eq('exercise_position', position)
@@ -308,17 +323,18 @@ function SessionRunner({ session }: { session: Session }) {
       setError(error.message)
       return sets.refetch()
     }
-    if ('machine_brand' in patch) await refillFromBrand(position, patch.machine_brand)
+    if ('machine_brand' in patch || 'grip' in patch) await refillFromHistory(position, patch)
   }
 
   /**
-   * Nouvelle marque en séance : les séries pas encore faites reprennent les charges et répétitions
-   * de la dernière fois sur cette marque, s'il y en a une (sinon elles restent telles quelles).
+   * Nouvelle marque ou nouvelle prise en séance : les séries pas encore faites reprennent les charges
+   * et répétitions de la dernière fois avec cette marque et cette prise, s'il y en a une (sinon elles restent telles quelles).
    */
-  async function refillFromBrand(position: number, brand: string | null | undefined) {
+  async function refillFromHistory(position: number, patch: Partial<Pick<SessionSet, 'machine_brand' | 'grip' | 'grip_width'>>) {
     const group = groups.find(([p]) => p === position)?.[1]
     if (!group || group[0].specialty === 'cardio') return
-    const before = previous.data?.get(historyKey(group[0].exercise_id, historyBrand(exerciseMap.get(group[0].exercise_id), brand)))?.sets
+    const setup = { ...group[0], ...patch }
+    const before = previous.data?.get(historyKey(setup.exercise_id, historyBrand(exerciseMap.get(setup.exercise_id), setup.machine_brand), setup))?.sets
     const updates = refillUpdates(group, before)
     const byId = new Map(updates.map((u) => [u.id, u]))
     queryClient.setQueryData<SessionSet[]>(setsKey, (old) => old?.map((s) => (byId.has(s.id) ? { ...s, ...byId.get(s.id) } : s)))
@@ -351,6 +367,15 @@ function SessionRunner({ session }: { session: Session }) {
     const failed = results.find((r) => r.error)
     if (failed?.error) setError(failed.error.message)
     await Promise.all([sets.refetch(), notes.refetch()])
+  }
+
+  async function linkSuperset(index: number) {
+    const join = joinSuperset(groups.map(([position, group]) => ({ position, group: group[0].superset_group })), index)
+    if (!join) return
+    const { error } = await supabase.from('session_sets').update({ superset_group: join.group })
+      .eq('session_id', session.id).in('exercise_position', join.positions)
+    if (error) setError(error.message)
+    await sets.refetch()
   }
 
   async function unlinkSuperset(index: number) {
@@ -495,7 +520,7 @@ function SessionRunner({ session }: { session: Session }) {
 
       {groups.map(([position, group], index) => {
         const exercise = exerciseMap.get(group[0].exercise_id)
-        const prev = previous.data?.get(historyKey(group[0].exercise_id, historyBrand(exercise, group[0].machine_brand)))
+        const prev = previous.data?.get(historyKey(group[0].exercise_id, historyBrand(exercise, group[0].machine_brand), group[0]))
         const nextSet = group.find((s) => !s.done) ?? group.at(-1)!
         const headingId = `ex-${position}`
         const specialty = group[0].specialty
@@ -510,7 +535,8 @@ function SessionRunner({ session }: { session: Session }) {
         const collapsed = folded.isCollapsed(String(position))
         const bodyId = `ex-body-${position}`
         const doneHere = group.filter((s) => s.done).length
-        const planned = planByExercise.get(group[0].exercise_id)
+        const planned = planByExercise.get(`${group[0].exercise_id}#${gripKey(group[0])}`) ?? planByExercise.get(group[0].exercise_id)
+        const grip = gripLabel(group[0])
         const showNotes = planned?.notes_visible ?? true
         const labels = setLabels(group)
         // Back-off en % à faire : rappel de sa référence et du calcul
@@ -541,17 +567,19 @@ function SessionRunner({ session }: { session: Session }) {
             <div id={bodyId} className="block-body" hidden={collapsed}>
             {slot && (
               <p className="superset-note">
-                <span className="superset-tag">Superset {slot.letter}</span>
+                <span className="superset-tag">{groupLabel(slot)}</span>
                 {nextInSuperset
-                  ? `Enchaîne avec ${exerciseMap.get(nextInSuperset[1][0].exercise_id)?.name ?? 'l’exercice suivant'}, sans repos`
+                  ? `Enchaîne avec ${nameWithGrip(nextInSuperset[1][0]) || 'l’exercice suivant'}, sans repos`
                   : `Repos ${group[0].rest_sec} s après cette série, puis retour à ${exerciseMap.get(groups.find(([p]) => p === slot.group)?.[1][0].exercise_id ?? '')?.name ?? 'au premier exercice'}`}
               </p>
             )}
             <p className="muted small exercise-meta">
+              {grip && <span className="grip-chip">{grip}</span>}
               {exercise?.requires_equipment && <span>{setupLabel(exercise, { position: group[0].machine_position, brand: group[0].machine_brand })}</span>}
               {!cardio && <span>{prev?.sets.length
                 ? `Dernière fois${prev.date ? ` (${formatShortDate(prev.date)})` : ''} : ${prev.sets.map((p) => `${formatNumber(p.weight_kg)} × ${p.reps}`).join(' · ')}`
-                : historyBrand(exercise, group[0].machine_brand) ? 'Première fois sur cette machine' : 'Première fois sur cet exercice'}</span>}
+                : grip ? 'Première fois avec cette prise'
+                  : historyBrand(exercise, group[0].machine_brand) ? 'Première fois sur cette machine' : 'Première fois sur cet exercice'}</span>}
             </p>
             {showNotes && (planned?.notes || exercise?.description) && (
               <div className="coach-notes">
@@ -661,6 +689,10 @@ function SessionRunner({ session }: { session: Session }) {
                   label: 'Changer de marque', ariaLabel: `Changer de marque, ${exercise.name}`,
                   onSelect: () => setChoosing({ kind: 'brand', position }),
                 }] : []),
+                ...(!cardio ? [{
+                  label: hasGrip(group[0]) ? 'Changer de prise' : 'Préciser la prise', ariaLabel: `Prise, ${exercise?.name ?? 'exercice'}`,
+                  onSelect: () => setChoosing({ kind: 'grip', position }),
+                }] : []),
                 {
                   label: 'Changer d’exercice', ariaLabel: `Changer d’exercice, ${exercise?.name ?? 'exercice'}`,
                   onSelect: () => setReplacing(position),
@@ -723,10 +755,10 @@ function SessionRunner({ session }: { session: Session }) {
         {groups.length === 0 && <p className="muted">Aucun exercice dans cette séance.</p>}
         <ol className="plain-list reorder-list">
           {groups.map(([position, group], index) => {
-            const name = exerciseMap.get(group[0].exercise_id)?.name ?? 'Exercice'
+            const name = nameWithGrip(group[0]) || 'Exercice'
             const slot = supersets.get(position)
             const linkedToNext = slot !== undefined && slot.order < slot.size
-            const nextName = linkedToNext ? exerciseMap.get(groups[index + 1][1][0].exercise_id)?.name ?? 'l’exercice suivant' : ''
+            const nextName = index < groups.length - 1 ? nameWithGrip(groups[index + 1][1][0]) || 'l’exercice suivant' : ''
             return (
               <Fragment key={position}>
                 <li>
@@ -736,11 +768,17 @@ function SessionRunner({ session }: { session: Session }) {
                   <button type="button" className="icon-button" aria-label={`Descendre ${name}`} disabled={index === groups.length - 1} onClick={() => moveExercise(index, 1)}>↓</button>
                   <DeleteButton small label={`Supprimer ${name}`} onClick={() => setRemoving({ position, name })} />
                 </li>
-                {linkedToNext && (
+                {linkedToNext ? (
                   <li className="superset-unlink">
-                    <span className="superset-tag">Superset {slot.letter}</span>
-                    <button type="button" className="link" aria-label={`Défaire le superset entre ${name} et ${nextName}`} onClick={() => unlinkSuperset(index)}>
-                      Défaire le superset
+                    <span className="superset-tag">{groupLabel(slot)}</span>
+                    <button type="button" className="link" aria-label={`Séparer ${name} et ${nextName}`} onClick={() => unlinkSuperset(index)}>
+                      Séparer
+                    </button>
+                  </li>
+                ) : index < groups.length - 1 && (
+                  <li className="superset-unlink">
+                    <button type="button" className="link" aria-label={`Enchaîner ${name} et ${nextName}`} onClick={() => linkSuperset(index)}>
+                      + Enchaîner
                     </button>
                   </li>
                 )}
@@ -756,11 +794,17 @@ function SessionRunner({ session }: { session: Session }) {
       </Dialog>
 
       <Dialog open={choosing !== null} onClose={() => setChoosing(null)}
-        title={choosing?.kind === 'brand' ? 'Marque de la machine' : 'Position sur la machine'}>
+        title={choosing?.kind === 'brand' ? 'Marque de la machine' : choosing?.kind === 'grip' ? 'Prise' : 'Position sur la machine'}>
         {choosing && (() => {
           const group = groups.find(([p]) => p === choosing.position)?.[1]
           const exercise = group && exerciseMap.get(group[0].exercise_id)
           if (!group || !exercise) return null
+          if (choosing.kind === 'grip') {
+            return (
+              <GripPicker exerciseName={exercise.name} value={group[0]}
+                onSave={(value) => saveSetup(choosing.position, value)} />
+            )
+          }
           return choosing.kind === 'position' ? (
             <SetupChoice legend={`Position pour ${exercise.name}`} options={POSITION_ORDER.filter((p) => exercise.positions?.includes(p)).map((p) => ({ value: p, label: POSITION_LABELS[p] }))}
               value={group[0].machine_position ?? null}
@@ -1115,12 +1159,56 @@ function ExerciseSearch({ onPick, filter }: { onPick: (exercise: Exercise) => vo
   )
 }
 
-/** Position et marque choisies en séance, recopiées sur une nouvelle série (seulement si choisies). */
-function setupOf(set: SessionSet): Partial<Pick<SessionSet, 'machine_position' | 'machine_brand'>> {
+/** Position, marque et prise choisies en séance, recopiées sur une nouvelle série (seulement si choisies). */
+function setupOf(set: SessionSet): Partial<Pick<SessionSet, 'machine_position' | 'machine_brand' | 'grip' | 'grip_width'>> {
   return {
     ...(set.machine_position ? { machine_position: set.machine_position } : {}),
     ...(set.machine_brand ? { machine_brand: set.machine_brand } : {}),
+    ...gripOf(set),
   }
+}
+
+/** Prise de l'exercice pour la séance : sens et écartement, chacun facultatif. */
+function GripPicker({ exerciseName, value, onSave }: {
+  exerciseName: string
+  value: GripChoice
+  onSave: (value: Required<GripChoice>) => void
+}) {
+  const [grip, setGrip] = useState(value.grip ?? null)
+  const [width, setWidth] = useState(value.grip_width ?? null)
+  return (
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); onSave({ grip, grip_width: width }) }}>
+      <fieldset className="segmented">
+        <legend>Sens de la prise, {exerciseName}</legend>
+        {GRIPS.map((g) => (
+          <label key={g}>
+            <input type="radio" name="grip" checked={grip === g} onChange={() => setGrip(g)} />
+            {GRIP_LABELS[g]}
+          </label>
+        ))}
+        <label>
+          <input type="radio" name="grip" checked={grip === null} onChange={() => setGrip(null)} />
+          Non précisé
+        </label>
+      </fieldset>
+      {grip && <p className="hint">{GRIP_HINTS[grip]}</p>}
+      <fieldset className="segmented">
+        <legend>Écartement</legend>
+        {GRIP_WIDTHS.map((w) => (
+          <label key={w}>
+            <input type="radio" name="grip-width" checked={width === w} onChange={() => setWidth(w)} />
+            {GRIP_WIDTH_LABELS[w]}
+          </label>
+        ))}
+        <label>
+          <input type="radio" name="grip-width" checked={width === null} onChange={() => setWidth(null)} />
+          Non précisé
+        </label>
+      </fieldset>
+      <p className="hint">Chaque prise a son historique : les séries à faire reprennent tes charges de la dernière fois avec cette prise.</p>
+      <button type="submit" className="primary">Enregistrer</button>
+    </form>
+  )
 }
 
 /** Choix de la position ou de la marque de la machine pour la séance ; « Comme la fiche » revient au choix par défaut. */
