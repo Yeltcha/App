@@ -33,8 +33,8 @@ export function ImportWorkoutDialog({ open, onClose, programId, workouts, onImpo
     queryKey: ['programs', 'import', own],
     enabled: open,
     queryFn: async () => {
-      let q = supabase.from('programs').select('*')
-      if (own) q = q.eq('athlete_id', me!.id)
+      let q = supabase.from('programs').select(own ? '*, program_athletes!inner(athlete_id)' : '*, program_athletes(athlete_id)')
+      if (own) q = q.eq('program_athletes.athlete_id', me!.id)
       return unwrap(await q) as Program[]
     },
   })

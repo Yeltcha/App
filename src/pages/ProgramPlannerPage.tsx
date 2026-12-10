@@ -18,6 +18,8 @@ import { ConfirmDialog, Dialog } from '../components/Dialog'
 import { ErrorMessage, Loading } from '../components/Feedback'
 import { WorkoutBody, WorkoutNameForm } from '../components/WorkoutPlan'
 import { DeleteButton } from '../components/Icon'
+import { FollowedAthlete } from '../components/AthleteChecks'
+import { athleteIdsOf, athleteNames } from '../lib/programAthletes'
 
 const DRAG_TYPE = 'application/x-praug-workout'
 const RPE_STEPS = [-1, -0.5, 0, 0.5, 1]
@@ -54,7 +56,10 @@ export default function ProgramPlannerPage() {
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  const athleteId = data.data?.program.athlete_id ?? null
+  const assigned = data.data ? athleteIdsOf(data.data.program) : []
+  // Plusieurs athlètes : charges, séances faites et prochaine séance de celui qu'on choisit
+  const [followed, setFollowed] = useState<string | null>(null)
+  const athleteId = followed && assigned.includes(followed) ? followed : assigned[0] ?? null
   const maxes = useReferenceMaxes(athleteId)
   const workoutIds = data.data?.workouts.map((w) => w.id) ?? []
   // Séances déjà faites par l'athlète, et prochaine séance conseillée
@@ -90,7 +95,8 @@ export default function ProgramPlannerPage() {
   const at = (b: ProgramBlock, week: number, position: number) =>
     workouts.find((w) => w.block_id === b.id && w.week === week && w.position === position)
   const current = workouts.find((w) => w.id === selected) ?? null
-  const athlete = athleteId ? profiles.data?.find((p) => p.id === athleteId)?.full_name : null
+  const nameOf = (a: string) => profiles.data?.find((p) => p.id === a)?.full_name
+  const athlete = assigned.length ? athleteNames(assigned, nameOf).join(', ') : null
   const lastDate = program.start_date && totalWeeks ? weekStartDate(program.start_date, totalWeeks) : null
 
   async function run(task: () => Promise<string | null>, success = '') {
@@ -338,6 +344,8 @@ export default function ProgramPlannerPage() {
           </p>
         </div>
         <div className="planner-head-actions">
+          {coachView && <FollowedAthlete value={athleteId} onChange={setFollowed}
+            athletes={assigned.map((a) => ({ id: a, name: nameOf(a) || 'Sans nom' }))} />}
           <div className="field">
             <label htmlFor="start-date">Début du programme</label>
             <input id="start-date" type="date" defaultValue={program.start_date ?? ''} key={program.start_date ?? ''}

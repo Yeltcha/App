@@ -46,7 +46,8 @@ for (const [key, u] of [['coach', COACH], ['athlete', ATHLETE]]) {
   ids[key] = data.user.id
 }
 await one(admin.from('profiles').update({ coach_id: ids.coach }).eq('id', ids.athlete))
-const program = await one(admin.from('programs').insert({ name: 'Force', athlete_id: ids.athlete, created_by: ids.coach }).select().single())
+const program = await one(admin.from('programs').insert({ name: 'Force', created_by: ids.coach }).select().single())
+await one(admin.from('program_athletes').insert({ program_id: program.id, athlete_id: ids.athlete }).select().single())
 const workout = await one(admin.from('workouts').insert({ program_id: program.id, name: 'Jambes', position: 0 }).select().single())
 const squat = (await one(admin.from('exercises').select('id').eq('name', 'Squat barre').single())).id
 

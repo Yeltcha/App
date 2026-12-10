@@ -47,7 +47,8 @@ const cardio = await one(admin.from('exercises').select('name').eq('muscle_group
 const names = cardio.map((e) => e.name)
 assert(['SkiErg', 'BikeErg', 'Assault Bike', 'Echo Bike', 'Tapis de course', 'Course à pied', 'Rameur'].every((n) => names.includes(n)),
   `${names.length} exercices cardio, dont SkiErg, BikeErg, Assault Bike, Echo Bike`)
-const program = await one(admin.from('programs').insert({ name: 'Conditioning', athlete_id: ids.athlete, created_by: ids.coach }).select().single())
+const program = await one(admin.from('programs').insert({ name: 'Conditioning', created_by: ids.coach }).select().single())
+await one(admin.from('program_athletes').insert({ program_id: program.id, athlete_id: ids.athlete }).select().single())
 const workout = await one(admin.from('workouts').insert({ program_id: program.id, name: 'Moteur', position: 0 }).select().single())
 
 const server = spawn('npx', ['vite', 'preview', '--host', '127.0.0.1', '--port', '5173', '--strictPort'], { stdio: 'ignore' })

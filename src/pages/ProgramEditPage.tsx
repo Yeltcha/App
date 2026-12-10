@@ -12,6 +12,8 @@ import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { WorkoutBody, WorkoutNameForm } from '../components/WorkoutPlan'
 import { ImportWorkoutDialog } from '../components/ImportWorkoutDialog'
 import { copyProgramContent, reorder, useProgramData, useReferenceMaxes } from '../lib/planning'
+import { athleteIdsOf, saveProgramAthletes } from '../lib/programAthletes'
+import { AthleteChecks, FollowedAthlete } from '../components/AthleteChecks'
 
 export default function ProgramEditPage() {
   const { id } = useParams()
@@ -34,7 +36,10 @@ export default function ProgramEditPage() {
   const key = ['program', id]
   const data = useProgramData(id)
   const refresh = () => queryClient.invalidateQueries({ queryKey: key })
-  const athleteId = data.data?.program.athlete_id ?? null
+  const assigned = data.data ? athleteIdsOf(data.data.program) : []
+  // Plusieurs athlètes : les charges en % se calculent pour celui qu'on choisit
+  const [followed, setFollowed] = useState<string | null>(null)
+  const athleteId = followed && assigned.includes(followed) ? followed : assigned[0] ?? null
   const maxes = useReferenceMaxes(athleteId)
 
   async function check(result: PromiseLike<{ error: { message: string } | null }>) {
@@ -62,10 +67,11 @@ export default function ProgramEditPage() {
     const ok = await check(supabase.from('programs').update({
       name: String(f.get('name')).trim(),
       description: String(f.get('description')).trim() || null,
-      athlete_id: own ? me!.id : String(f.get('athlete')) || null,
       is_active: f.get('active') === 'on',
     }).eq('id', program.id))
-    if (ok) {
+    const err = ok && !own ? await saveProgramAthletes(program.id, assigned, f.getAll('athletes').map(String)) : null
+    if (err) setError(err)
+    if (ok && !err) {
       setSaved('Programme enregistré.')
       await queryClient.invalidateQueries({ queryKey: ['programs'] })
       await refresh()
@@ -95,10 +101,11 @@ export default function ProgramEditPage() {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
     const { data: copy, error } = await supabase.from('programs').insert({
-      name: String(f.get('copy_name')).trim(), description: program.description, start_date: program.start_date, athlete_id: own ? me!.id : String(f.get('copy_athlete')) || null,
+      name: String(f.get('copy_name')).trim(), description: program.description, start_date: program.start_date,
     }).select().single()
     if (error) return setError(error.message)
-    const err = await copyProgramContent((copy as Program).id, blocks, workouts)
+    const err = await saveProgramAthletes((copy as Program).id, [], own ? [me!.id] : f.getAll('copy_athletes').map(String))
+      ?? await copyProgramContent((copy as Program).id, blocks, workouts)
     if (err) return setError(err)
     setDuplicating(false)
     await queryClient.invalidateQueries({ queryKey: ['programs'] })
@@ -118,14 +125,8 @@ export default function ProgramEditPage() {
           <label htmlFor="name">Nom</label>
           <input id="name" name="name" defaultValue={program.name} required />
         </div>
-        {!own && (
-          <div className="field">
-            <label htmlFor="athlete">Athlète</label>
-            <select id="athlete" name="athlete" defaultValue={program.athlete_id ?? ''}>
-              <option value="">Personne (modèle)</option>
-              {profiles.data?.filter((p) => p.is_athlete).map((p) => <option key={p.id} value={p.id}>{p.full_name || 'Sans nom'}</option>)}
-            </select>
-          </div>
+        {!own && profiles.data && (
+          <AthleteChecks athletes={profiles.data.filter((p) => p.is_athlete)} name="athletes" legend="Athlètes" defaultChecked={assigned} />
         )}
         <div className="field">
           <label htmlFor="description">Description</label>
@@ -157,6 +158,8 @@ export default function ProgramEditPage() {
           <button type="button" onClick={() => setImporting(true)}>Importer une séance</button>
           <button type="button" className="primary" onClick={() => setAddingWorkout(true)}>+ Ajouter une séance</button>
         </div>
+        <FollowedAthlete value={athleteId} onChange={setFollowed}
+          athletes={assigned.map((a) => ({ id: a, name: profiles.data?.find((p) => p.id === a)?.full_name || 'Sans nom' }))} />
         <div className="row between wrap">
           <p className="hint">
             {blocks.length > 0
@@ -242,14 +245,8 @@ export default function ProgramEditPage() {
             <label htmlFor="copy_name">Nom de la copie</label>
             <input id="copy_name" name="copy_name" defaultValue={`${program.name} (copie)`} required autoFocus />
           </div>
-          {!own && (
-            <div className="field">
-              <label htmlFor="copy_athlete">Attribuer à</label>
-              <select id="copy_athlete" name="copy_athlete" defaultValue="">
-                <option value="">Personne (modèle)</option>
-                {profiles.data?.filter((p) => p.is_athlete).map((p) => <option key={p.id} value={p.id}>{p.full_name || 'Sans nom'}</option>)}
-              </select>
-            </div>
+          {!own && profiles.data && (
+            <AthleteChecks athletes={profiles.data.filter((p) => p.is_athlete)} name="copy_athletes" legend="Attribuer à" />
           )}
           <button type="submit" className="primary">Dupliquer</button>
         </form>

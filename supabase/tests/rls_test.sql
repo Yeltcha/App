@@ -39,7 +39,8 @@ insert into public.exercises (id, name, muscle_group, requires_equipment, materi
   ('30000000-0000-0000-0000-000000000001', 'Test squat', 'quadriceps', false, 'barre_olympique', '{}', '{}'),
   ('30000000-0000-0000-0000-000000000002', 'Test presse', 'quadriceps', true, null, '{assis,allonge}', '{Technogym,Matrix}'),
   ('30000000-0000-0000-0000-000000000004', 'Test chest press', 'pectoraux', true, null, '{assis}', '{Matrix}');
-insert into public.programs (id, name, athlete_id) values ('40000000-0000-0000-0000-000000000001', 'Force', '00000000-0000-0000-0000-00000000000b');
+insert into public.programs (id, name) values ('40000000-0000-0000-0000-000000000001', 'Force');
+insert into public.program_athletes (program_id, athlete_id) values ('40000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-00000000000b');
 insert into public.workouts (id, program_id, name, position) values
   ('50000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', 'Jambes', 0),
   ('50000000-0000-0000-0000-000000000002', '40000000-0000-0000-0000-000000000001', 'Haut du corps', 1);
@@ -114,7 +115,7 @@ end $$;
 -- Un athlète non autonome ne crée pas de programme
 do $$ begin
   begin
-    insert into public.programs (name, athlete_id) values ('Perso', auth.uid());
+    insert into public.programs (name) values ('Perso');
     assert false, 'programme créé par un athlète non autonome';
   exception when insufficient_privilege then null;
   end;
@@ -308,10 +309,12 @@ do $$ declare n int; begin
   get diagnostics n = row_count;
   assert n = 0, 'coach ne modifie pas le programme d''un autre coach';
   insert into public.exercises (name, muscle_group) values ('Test coach 2', 'dos');
-  insert into public.programs (id, name, athlete_id) values ('40000000-0000-0000-0000-000000000002', 'Prog athlète 2', '00000000-0000-0000-0000-00000000000c');
+  insert into public.programs (id, name) values ('40000000-0000-0000-0000-000000000002', 'Prog athlète 2');
+  insert into public.program_athletes (program_id, athlete_id) values ('40000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000c');
   insert into public.workouts (program_id, name, position) values ('40000000-0000-0000-0000-000000000002', 'A', 0);
   begin
-    insert into public.programs (name, athlete_id) values ('Vol', '00000000-0000-0000-0000-00000000000b');
+    insert into public.programs (id, name) values ('40000000-0000-0000-0000-000000000004', 'Vol');
+    insert into public.program_athletes (program_id, athlete_id) values ('40000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-00000000000b');
     assert false, 'programme pour l''athlète d''un autre coach';
   exception when insufficient_privilege then null;
   end;
@@ -332,14 +335,15 @@ end $$;
 
 -- ----- Athlète autonome : sa propre programmation -----
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000e';
-insert into public.programs (id, name, athlete_id) values ('40000000-0000-0000-0000-000000000003', 'Mon programme', '00000000-0000-0000-0000-00000000000e');
+insert into public.programs (id, name) values ('40000000-0000-0000-0000-000000000003', 'Mon programme');
+insert into public.program_athletes (program_id, athlete_id) values ('40000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-00000000000e');
 insert into public.workouts (id, program_id, name, position) values ('50000000-0000-0000-0000-000000000009', '40000000-0000-0000-0000-000000000003', 'Full body', 0);
 insert into public.workout_exercises (workout_id, exercise_id, position) values ('50000000-0000-0000-0000-000000000009', '30000000-0000-0000-0000-000000000001', 0);
 do $$ begin
   assert (select name from public.next_workout()) = 'Full body', 'l''autonome suit sa programmation';
   assert (select count(*) from public.programs) = 1, 'l''autonome ne voit que son programme';
   begin
-    insert into public.programs (name, athlete_id) values ('Pour un autre', '00000000-0000-0000-0000-00000000000b');
+    insert into public.program_athletes (program_id, athlete_id) values ('40000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-00000000000b');
     assert false, 'l''autonome programme seulement pour lui';
   exception when insufficient_privilege then null;
   end;
@@ -550,6 +554,39 @@ do $$ begin
     assert false, 'un exercice avec un objectif ne se supprime pas';
   exception when foreign_key_violation then null;
   end;
+end $$;
+
+-- ----- Un programme pour plusieurs athlètes -----
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+insert into public.programs (id, name) values ('40000000-0000-0000-0000-000000000005', 'Partagé');
+insert into public.workouts (program_id, name, position) values ('40000000-0000-0000-0000-000000000005', 'Commun', 0);
+insert into public.program_athletes (program_id, athlete_id) values
+  ('40000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-00000000000b'),
+  ('40000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-00000000000c');
+-- Le programme partagé devient le seul actif des deux athlètes
+update public.programs set is_active = false where id in ('40000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000002');
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000b';
+do $$ begin
+  assert exists (select 1 from public.programs where id = '40000000-0000-0000-0000-000000000005'), 'athlète 1 voit le programme partagé';
+  assert (select name from public.next_workout()) = 'Commun', 'athlète 1 suit le programme partagé';
+  assert (select count(*) from public.program_athletes where program_id = '40000000-0000-0000-0000-000000000005') = 1, 'athlète 1 ne voit que sa propre attribution';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000c';
+do $$ begin
+  assert (select name from public.next_workout()) = 'Commun', 'athlète 2 suit aussi le programme partagé';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
+do $$ declare n int; begin
+  assert exists (select 1 from public.programs where id = '40000000-0000-0000-0000-000000000005'), 'coach 2 voit le programme partagé avec son athlète';
+  assert (select count(*) from public.program_athletes where program_id = '40000000-0000-0000-0000-000000000005') = 1, 'coach 2 ne voit pas l''attribution de l''athlète d''un autre coach';
+  delete from public.program_athletes where program_id = '40000000-0000-0000-0000-000000000005' and athlete_id = '00000000-0000-0000-0000-00000000000b';
+  get diagnostics n = row_count;
+  assert n = 0, 'coach 2 ne retire pas l''athlète d''un autre coach';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
+do $$ begin
+  delete from public.program_athletes where program_id = '40000000-0000-0000-0000-000000000005' and athlete_id = '00000000-0000-0000-0000-00000000000c';
+  assert (select count(*) from public.program_athletes where program_id = '40000000-0000-0000-0000-000000000005') = 1, 'le coach retire un athlète du programme';
 end $$;
 
 reset role;

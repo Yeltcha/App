@@ -81,3 +81,4 @@ rouge 25 kg `#E23A2E`, bleu 20 kg `#2F6BF0`, jaune 15 kg `#F4C21B`, vert 10 kg `
 - **Passe 10 bis** : à la demande de Youri, le soleil passe de l'orange au corail (pêche, corail, terracotta) pour mieux répondre au vert ; le rond Séance de l'accueil perd son fond charbon, qui le faisait paraître sélectionné.
 - **Passe 10 ter** : à la demande de Youri, les noms sous les ronds du menu de l'accueil disparaissent : icônes seules.
 - **Passe 10 quinquies** : à la demande de Youri, page Athlètes : « Inviter un athlète » devient un bouton vert qui ouvre le formulaire dans une fenêtre ; les membres passent en cartes empilées comme les séances.
+- **Passe 10 sexies** : à la demande de Youri, un programme peut être attribué à plusieurs athlètes ; page Programmes en sections (actifs mis en avant avec le nom des athlètes, modèles, dossier des inactifs) et filtre par athlète depuis sa carte.
