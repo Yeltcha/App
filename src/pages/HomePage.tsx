@@ -109,7 +109,7 @@ export function HomePage() {
           <ul>
             {menu.map((item, index) => (
               <li key={item.to} style={{ '--angle': `${start + index * step}deg` } as CSSProperties}>
-                <Link to={item.to} className={item.to === '/seance' ? 'orbit-item main' : 'orbit-item'}>
+                <Link to={item.to} className="orbit-item">
                   <span className="orbit-icon" aria-hidden="true"><Icon name={item.icon} /></span>
                   <span className="orbit-label">{item.label}</span>
                 </Link>
