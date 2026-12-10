@@ -304,9 +304,12 @@ try {
   await shot(athlete, '05-accueil-athlete')
   assert(!(await athlete.getByRole('heading', { name: 'Dernières séances' }).count()), 'accueil : plus de « Dernières séances »')
   assert(!(await athlete.locator('.tab-bar').count()), 'accueil : menu central, pas de barre de menu')
-  for (const name of ['Séance', 'Historique', 'Stats', 'Profil']) {
+  for (const name of ['Séance', 'Historique', 'Stats']) {
     assert(await athlete.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name }).isVisible(), `accueil : entrée ${name} du menu central`)
   }
+  assert(!(await athlete.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Profil' }).count()), 'accueil : plus d’entrée Profil dans le menu')
+  assert(await athlete.locator('.top-bar').getByRole('link', { name: 'Profil' }).isVisible(), 'les initiales du compte mènent au profil')
+  assert(!(await athlete.locator('.top-bar .brand').count()), 'plus de logo Praug dans la barre du haut')
 
   step('Choix de la séance depuis le bouton Séance')
   await athlete.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Séance' }).click()

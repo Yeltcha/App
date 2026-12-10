@@ -201,7 +201,7 @@ try {
   assert(true, 'retour à toutes les séances : de nouveau les 6 dernières')
 
   step('Profil : sections dépliables')
-  await athlete.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Profil' }).click()
+  await athlete.locator('.top-bar').getByRole('link', { name: 'Profil' }).click()
   const poids = athlete.getByRole('button', { name: /^Évolution du poids/ })
   await poids.waitFor()
   assert(await poids.getAttribute('aria-expanded') === 'false', 'sections repliées au départ')
