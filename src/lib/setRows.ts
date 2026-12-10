@@ -6,9 +6,52 @@ import { decimalText, parseDecimal } from './numbers'
 import { parseTempo } from './tempo'
 import { cardioMinutes, cardioTarget, emptyCardioFields, parseCardioFields, toCardioFields, type CardioFields } from './cardio'
 import { backoffReference, isPrepKind, isValidBackoffPct, isValidPct1rm, isValidWorkPct, rampRpe, workReference, type PlannedSet, type SetKind } from './setPlan'
+import { canDrop, dropFields, dropsOf, isValidDropKg, isValidDropPct, MAX_DROPS, sameDrops, type DropPlan } from './dropSet'
+
+/** Drops d'une série en cours d'édition (champs texte) */
+export interface DropRow {
+  /** Nombre de drops ('' ou '0' : aucun) */
+  drops: string
+  /** Baisse à chaque drop, dans l'unité choisie */
+  dropBy: string
+  dropUnit: 'pct' | 'kg'
+  /** Répétitions de chaque drop ('' : jusqu'à l'échec) */
+  dropReps: string
+}
+
+/** Aucun drop ; si on en ajoute : −20 % */
+export const emptyDropRow = (): DropRow => ({ drops: '', dropBy: '20', dropUnit: 'pct', dropReps: '' })
+
+/** Drops programmés → champs */
+export function toDropRow(plan: DropPlan | null): DropRow {
+  if (!plan) return emptyDropRow()
+  return {
+    drops: String(plan.count),
+    dropBy: decimalText(plan.pct ?? plan.kg ?? 20),
+    dropUnit: plan.pct === null && plan.kg !== null ? 'kg' : 'pct',
+    dropReps: plan.reps === null ? '' : String(plan.reps),
+  }
+}
+
+/** La ligne a des drops (nombre au moins 1) */
+export const hasDrops = (r: Partial<DropRow>) => Number(r.drops || 0) >= 1
+
+/** Lit et vérifie les drops ; null sans drop, sinon le message d'erreur (sans le numéro de série). */
+export function parseDrops(r: Partial<DropRow>): DropPlan | null | string {
+  if (!(r.drops ?? '').trim() || Number(r.drops) === 0) return null
+  const count = Number(r.drops)
+  if (!Number.isInteger(count) || count < 1 || count > MAX_DROPS) return `nombre de drops invalide (1 à ${MAX_DROPS}).`
+  const by = parseDecimal(r.dropBy ?? '')
+  const unit = r.dropUnit ?? 'pct'
+  if (unit === 'pct' && !isValidDropPct(by)) return 'baisse des drops invalide (un pourcentage entre 0 et 100, par exemple 20).'
+  if (unit === 'kg' && !isValidDropKg(by)) return 'baisse des drops invalide (en kg, par exemple 10).'
+  const reps = (r.dropReps ?? '').trim() ? Number(r.dropReps) : null
+  if (reps !== null && !(Number.isInteger(reps) && reps >= 1 && reps <= 100)) return 'répétitions des drops invalides (vide : jusqu’à l’échec).'
+  return { count, pct: unit === 'pct' ? by : null, kg: unit === 'kg' ? by : null, reps }
+}
 
 /** Une série en cours d'édition (champs texte) ; en cardio, les objectifs de l'intervalle */
-export interface RowState extends CardioFields {
+export interface RowState extends CardioFields, Partial<DropRow> {
   kind: SetKind; repMin: string; repMax: string; rpe: string; weight: string; tempo: string
   /** Back-off : % de réduction par rapport à la top set */
   pct: string
@@ -24,6 +67,7 @@ export const toRow = (s: PlannedSet, cardio = false): RowState => ({
   kind: s.kind, repMin: String(s.rep_min), repMax: s.rep_max == null ? '' : String(s.rep_max),
   rpe: s.target_rpe == null ? '' : String(s.target_rpe), weight: decimalText(s.target_weight_kg), tempo: s.tempo ?? '',
   pct: decimalText(s.backoff_pct), pct1rm: decimalText(s.pct_1rm), work: decimalText(s.work_pct),
+  ...(cardio ? {} : toDropRow(dropsOf(s))),
 })
 
 /** Back-off réglé en % (le champ kg est alors ignoré) */
@@ -62,9 +106,13 @@ export function parseRow(r: RowState, index: number, cardio: boolean): PlannedSe
   if (fixedLoad && r.weight.trim() && weight === null) return `Série ${index + 1} : charge invalide.`
   const tempo = parseTempo(r.tempo)
   if (tempo === undefined) return `Série ${index + 1} : tempo invalide (4 temps séparés par des tirets, par exemple 3-1-X-0).`
+  // Drops : seulement après une série de travail
+  const drops = canDrop(r.kind) ? parseDrops(r) : null
+  if (typeof drops === 'string') return `Série ${index + 1} : ${drops}`
   return {
     kind: r.kind, rep_min: min, rep_max: maxReps, target_rpe: r.rpe ? Number(r.rpe) : null,
     target_weight_kg: weight, tempo, backoff_pct: pct, pct_1rm: pct1rm, work_pct: workPct,
+    ...(drops ? dropFields(drops) : {}),
   }
 }
 
@@ -140,6 +188,12 @@ export const rowActions = {
     const first = rows.findIndex((r) => !isPrepKind(r.kind))
     return rows.map((r, i) => (isPrepKind(r.kind) ? r : { ...r, kind: i === first ? 'top' : 'backoff' }))
   },
+  /** Drop set sur la dernière série de travail : 1 drop à −20 %, jusqu'à l'échec (s'il n'y en a pas déjà) */
+  dropLast(rows: RowState[]): RowState[] {
+    const last = rows.findLastIndex((r) => canDrop(r.kind))
+    if (last < 0 || hasDrops(rows[last])) return rows
+    return rows.map((r, i) => (i === last ? { ...r, ...emptyDropRow(), drops: '1' } : r))
+  },
   /** Ajoute en tête l'échauffement et la montée en gamme type (sans dépasser 20 séries) */
   addPrep(rows: RowState[]): RowState[] {
     const prep = DEFAULT_PREP.map((p) => prepRow(p.kind, p.reps, p.pct)).slice(0, Math.max(0, 20 - rows.length))
@@ -147,17 +201,31 @@ export const rowActions = {
   },
 }
 
+/** Séries de travail identiques, drops mis à part */
 const sameWorkSet = (a: PlannedSet, b: PlannedSet) =>
   a.kind === 'normal' && b.kind === 'normal' && a.rep_min === b.rep_min && (a.rep_max ?? null) === (b.rep_max ?? null)
   && (a.target_rpe ?? null) === (b.target_rpe ?? null) && (a.target_weight_kg ?? null) === (b.target_weight_kg ?? null)
   && (a.tempo ?? null) === (b.tempo ?? null) && a.pct_1rm == null && b.pct_1rm == null
 
+/** Drops du réglage simple : après la dernière série seulement, ou après chaque série */
+export type DropScope = 'last' | 'all'
+
 /**
- * Plan « échauffements et montées en gamme, puis séries de travail identiques » : il se règle
- * et s'affiche comme des séries identiques, avec leur préparation. null : autre plan.
+ * Plan « échauffements et montées en gamme, puis séries de travail identiques », avec des drops
+ * éventuels après la dernière série ou après chacune : il se règle et s'affiche comme des séries
+ * identiques, avec leur préparation et leurs drops. null : autre plan.
  */
-export function simplePlan(sets: PlannedSet[]): { prep: PlannedSet[]; work: PlannedSet[] } | null {
+export function simplePlan(sets: PlannedSet[]): { prep: PlannedSet[]; work: PlannedSet[]; drops: DropPlan | null; dropScope: DropScope } | null {
   const { prep, work } = splitPrep(sets)
-  if (prep.length === 0 || work.length === 0 || !work.every((w) => sameWorkSet(w, work[0]))) return null
-  return { prep, work }
+  if (work.length === 0 || !work.every((w) => sameWorkSet(w, work[0]))) return null
+  const all = work.map(dropsOf)
+  if (all.every((d) => d === null)) return prep.length === 0 ? null : { prep, work, drops: null, dropScope: 'last' }
+  if (work.length > 1 && all.every((d) => sameDrops(d, all[0]))) return { prep, work, drops: all[0], dropScope: 'all' }
+  if (all.slice(0, -1).every((d) => d === null)) return { prep, work, drops: all.at(-1)!, dropScope: 'last' }
+  return null
+}
+
+/** Séries de travail identiques avec leurs drops (après la dernière, ou après chacune) */
+export function withDrops(work: PlannedSet[], drops: DropPlan | null, scope: DropScope): PlannedSet[] {
+  return work.map((w, i) => (drops && (scope === 'all' || i === work.length - 1) ? { ...w, ...dropFields(drops) } : w))
 }

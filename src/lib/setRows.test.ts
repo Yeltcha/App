@@ -79,3 +79,37 @@ describe('échauffement et montée en gamme', () => {
     expect(work).toHaveLength(2)
   })
 })
+
+describe('drop sets dans le réglage des séries', () => {
+  const base = { kind: 'normal' as const, rep_min: 10, rep_max: 12, target_rpe: null, target_weight_kg: null, tempo: null }
+
+  it('lit et vérifie les drops d’une ligne', async () => {
+    const { parseRow, toRow } = await import('./setRows')
+    const row = { ...toRow(base), drops: '2', dropBy: '20', dropUnit: 'pct' as const, dropReps: '' }
+    expect(parseRow(row, 0, false)).toMatchObject({ drop_count: 2, drop_pct: 20, drop_kg: null, drop_reps: null })
+    expect(parseRow({ ...row, dropBy: '120' }, 2, false)).toMatch(/^Série 3 : baisse des drops invalide/)
+    expect(parseRow({ ...row, dropUnit: 'kg', dropBy: '7,5', dropReps: '8' }, 0, false)).toMatchObject({ drop_kg: 7.5, drop_pct: null, drop_reps: 8 })
+    // Un échauffement n'a pas de drops
+    expect(parseRow({ ...row, kind: 'warmup' }, 0, false)).not.toHaveProperty('drop_count')
+  })
+
+  it('réglage simple : drops après la dernière série ou après chacune', async () => {
+    const { simplePlan, withDrops } = await import('./setRows')
+    const drops = { count: 1, pct: null, kg: 10, reps: null }
+    const last = withDrops([base, base, base], drops, 'last')
+    expect(last.map((s) => s.drop_count ?? null)).toEqual([null, null, 1])
+    expect(simplePlan(last)).toMatchObject({ drops, dropScope: 'last', prep: [] })
+    const all = withDrops([base, base], drops, 'all')
+    expect(simplePlan(all)).toMatchObject({ drops, dropScope: 'all' })
+    // Des drops différents d'une série à l'autre : réglage série par série
+    expect(simplePlan([all[0], { ...all[1], drop_count: 2 }])).toBeNull()
+    // Sans drops ni échauffement : pas de plan simple (séries identiques classiques)
+    expect(simplePlan([base, base])).toBeNull()
+  })
+
+  it('raccourci : un drop sur la dernière série de travail', async () => {
+    const { rowActions, toRow } = await import('./setRows')
+    const rows = rowActions.dropLast([toRow(base), toRow(base)])
+    expect(rows.map((r) => r.drops ?? '')).toEqual(['', '1'])
+  })
+})

@@ -12,7 +12,8 @@ import { exerciseChoices, POSITION_ORDER, setupLabel } from '../lib/machines'
 import { groupKind, groupLabel, restsAfter, slotLabel, supersetSlots, type SupersetSlot } from '../lib/superset'
 import { GRIP_HINTS, GRIP_LABELS, GRIP_WIDTH_LABELS, GRIP_WIDTHS, GRIPS, gripLabel, isGrip, isGripWidth } from '../lib/grips'
 import { backoffReference, describeSet, isPrepKind, planSummary, isValidBackoffPct, isValidPct1rm, isValidWorkPct, plannedSetLoad, plannedSetLoads, plannedSets, SET_KIND_LABELS, SET_KINDS, workReference, type PlannedSet, type SetKind } from '../lib/setPlan'
-import { DEFAULT_PREP, parseRow, parseRows, prepRow, previewSet, resizeRows, rowActions, simplePlan, splitPrep, toRow, usesPct, usesPct1rm, usesWorkPct, type RowState } from '../lib/setRows'
+import { DEFAULT_PREP, emptyDropRow, hasDrops, parseDrops, parseRow, parseRows, prepRow, previewSet, resizeRows, rowActions, simplePlan, splitPrep, toDropRow, toRow, usesPct, usesPct1rm, usesWorkPct, withDrops, type DropRow, type DropScope, type RowState } from '../lib/setRows'
+import { canDrop, describeDrops, dropsOf, dropWeights, MAX_DROPS } from '../lib/dropSet'
 import { useForceBlocks, type ForceBlock } from '../lib/forceBlocks'
 import { RpeTable } from './RpeTable'
 import { Dialog } from './Dialog'
@@ -214,6 +215,10 @@ function PlanRow({ item, index, count, max, slot, onEdit, onVariant, onMove, onD
   const summary = varied
     ? `${sets.length} ${cardio ? 'intervalles réglés un par un' : 'séries réglées une par une'}`
     : `${workCount > 1 || !cardio ? `${workCount} × ` : ''}${describeSet(first, item.specialty, plannedSetLoad(first, item.specialty, max))}`
+  // Drop sets du réglage simple : après la dernière série, ou après chacune
+  const simpleDrops = simple?.drops
+    ? `${simple.dropScope === 'all' ? 'Après chaque série' : workCount > 1 ? 'Après la dernière série' : 'Après la série'} : ${describeDrops(simple.drops)}, sans repos`
+    : null
   return (
     <li className={slot ? 'row between wrap plan-row in-superset' : 'row between wrap plan-row'}>
       <span className="item-text">
@@ -224,7 +229,8 @@ function PlanRow({ item, index, count, max, slot, onEdit, onVariant, onMove, onD
           {!varied && item.tempo && <span className="tempo-chip" title={describeTempo(item.tempo)}>Tempo {item.tempo}</span>}
         </span>
         {machineText && <span className="muted small machine-line">{machineText}</span>}
-        {simple && (
+        {simpleDrops && <span className="small drop-line"><span className="set-kind">Drop set</span>{simpleDrops}</span>}
+        {simple && simple.prep.length > 0 && (
           <ol className="plan-sets small" aria-label={`Échauffement et montée en gamme, ${name}`}>
             {simple.prep.map((set, i) => (
               <li key={i} className={set.kind}>
@@ -241,6 +247,7 @@ function PlanRow({ item, index, count, max, slot, onEdit, onVariant, onMove, onD
                 {set.kind !== 'normal' && <span className="set-kind">{SET_KIND_LABELS[set.kind]}</span>}
                 {describeSet(set, item.specialty, loads[i])}
                 {set.tempo && <span className="tempo-chip" title={describeTempo(set.tempo)}>Tempo {set.tempo}</span>}
+                {dropsOf(set) && <span className="drop-chip">+ {describeDrops(dropsOf(set)!)}</span>}
               </li>
             ))}
           </ol>
@@ -287,6 +294,8 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   // Préparation + séries identiques : réglage simple, avec la liste d'échauffements
   const savedSimple = !savedCardio && item?.set_plan ? simplePlan(savedSets) : null
   const [prep, setPrep] = useState<RowState[]>(() => savedSimple?.prep.map((s) => toRow(s)) ?? [])
+  // Drop sets du réglage simple : après la dernière série ou après chacune
+  const [drop, setDrop] = useState<DropRow & { scope: DropScope }>(() => ({ ...toDropRow(savedSimple?.drops ?? null), scope: savedSimple?.dropScope ?? 'last' }))
   const [setCount, setSetCount] = useState(String(savedSimple?.work.length ?? item?.target_sets ?? 3))
   const [repMin, setRepMin] = useState(String(item?.rep_min ?? 8))
   const [repMax, setRepMax] = useState(item?.rep_max != null ? String(item.rep_max) : '')
@@ -353,7 +362,11 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
     if (on) {
       // Chaque série reprend les valeurs communes, précédée de l'échauffement et de la montée en gamme
       const kept = cardio ? [] : prep
-      const work = resize(splitPrep(rows).work, Number(setCount))
+      const resized = resize(splitPrep(rows).work, Number(setCount))
+      // Les drops du réglage simple passent sur la dernière série, ou sur chacune
+      const dropValues: DropRow = { drops: drop.drops, dropBy: drop.dropBy, dropUnit: drop.dropUnit, dropReps: drop.dropReps }
+      const work = cardio || !hasDrops(drop) ? resized
+        : resized.map((r, i) => (drop.scope === 'all' || i === resized.length - 1 ? { ...r, ...dropValues } : r))
       setRows([...kept, ...work])
       setSetCount(String(kept.length + work.length))
       setPrep([])
@@ -362,6 +375,13 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       const split = splitPrep(rows)
       setPrep(split.prep)
       if (split.prep.length && split.work.length) setSetCount(String(split.work.length))
+      // Drops : ceux de la dernière série, sur toutes si toutes ont les mêmes
+      const last = split.work.at(-1)
+      const sameAll = split.work.length > 1 && split.work.every((r) => hasDrops(r) && r.drops === last?.drops
+        && r.dropBy === last?.dropBy && r.dropUnit === last?.dropUnit && r.dropReps === last?.dropReps)
+      setDrop(last && hasDrops(last)
+        ? { drops: last.drops!, dropBy: last.dropBy ?? '20', dropUnit: last.dropUnit ?? 'pct', dropReps: last.dropReps ?? '', scope: sameAll ? 'all' : 'last' }
+        : { ...emptyDropRow(), scope: 'last' })
     }
   }
 
@@ -415,9 +435,11 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       if (typeof parsed === 'string') return setError(parsed.replace(/^(Série|Intervalle) 1 : (.)/, (_, _n: string, c: string) => c.toUpperCase()))
       first = parsed
       // Cardio : les objectifs n'existent que dans le plan, on l'enregistre toujours
+      const drops = cardio ? null : parseDrops(drop)
+      if (typeof drops === 'string') return setError(`Drop sets : ${drops}`)
       if (cardio) plan = Array.from({ length: Number(setCount) }, () => parsed)
-      else if (prep.length > 0) {
-        // Échauffement et montée en gamme, puis les séries de travail identiques
+      else if (prep.length > 0 || drops) {
+        // Échauffement et montée en gamme, puis les séries de travail identiques, avec leurs drops
         if (prep.length + Number(setCount) > 20) return setError('20 séries au plus, échauffement et montée en gamme compris.')
         const warm: PlannedSet[] = []
         for (const [i, r] of prep.entries()) {
@@ -425,7 +447,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
           if (typeof p === 'string') return setError(p.replace(/^Série \d+/, `${SET_KIND_LABELS[r.kind]} ${i + 1}`))
           warm.push(p)
         }
-        plan = [...warm, ...Array.from({ length: Number(setCount) }, () => parsed)]
+        plan = [...warm, ...withDrops(Array.from({ length: Number(setCount) }, () => parsed), drops, drop.scope)]
       }
     }
     const values = {
@@ -550,6 +572,25 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
             <RpeLoadPreview assigned={assigned} max={max} reps={Number(repMin)} rpe={targetRpe} load={rpeLoad} />
           )}
           <PrepEditor rows={prep} onRows={setPrep} specialty={specialty} max={max} work={commonRow()} />
+          <fieldset className="prep-plan drop-plan stack">
+            <legend>Drop sets (facultatif)</legend>
+            <DropFieldsEditor value={drop} onChange={(p) => setDrop((d) => ({ ...d, ...p }))} label="série de travail"
+              parentLoad={plannedSetLoad(previewSet(commonRow()), specialty, max)} />
+            {hasDrops(drop) && Number(setCount) > 1 && (
+              <fieldset className="segmented">
+                <legend>Après</legend>
+                <label>
+                  <input type="radio" name="drop-scope" checked={drop.scope === 'last'} onChange={() => setDrop((d) => ({ ...d, scope: 'last' }))} />
+                  La dernière série
+                </label>
+                <label>
+                  <input type="radio" name="drop-scope" checked={drop.scope === 'all'} onChange={() => setDrop((d) => ({ ...d, scope: 'all' }))} />
+                  Chaque série
+                </label>
+              </fieldset>
+            )}
+            {!hasDrops(drop) && <p className="hint">Séries enchaînées sans repos juste après une série, charge réduite à chaque drop.</p>}
+          </fieldset>
         </>
       )}
       {!cardio && (targetRpe !== null || perSet) && (
@@ -784,6 +825,8 @@ export function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch,
           {!rows.some((r) => isPrepKind(r.kind)) && (
             <button type="button" onClick={() => onRows(rowActions.addPrep)} disabled={rows.length > 17}>+ Échauffement et montée en gamme</button>
           )}
+          <button type="button" onClick={() => onRows(rowActions.dropLast)}
+            disabled={!rows.some((r) => canDrop(r.kind)) || hasDrops(rows.findLast((r) => canDrop(r.kind)) ?? {})}>+ Drop set sur la dernière série</button>
         </div>
       )}
       <ol className="plain-list set-plan-list">
@@ -906,6 +949,9 @@ export function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch,
                   </>
                 )}
               </div>
+              {!cardio && canDrop(r.kind) && (
+                <DropFieldsEditor value={r} onChange={(p) => onPatch(i, p)} label={`série ${n}`} parentLoad={load} />
+              )}
             </li>
           )
         })}
@@ -920,6 +966,7 @@ export function SetPlanEditor({ rows, cardio, specialty, max, assigned, onPatch,
             : `kg vide : charge calculée${showPct1rm ? ' en % du 1RM ou' : ''} au RPE depuis le 1RM, sinon la dernière charge de l’athlète.`}
           {rows.some((r) => r.kind === 'backoff') && ' Back-off : « − % » retire ce pourcentage à la charge de la top set qui le précède.'}
           {rows.some((r) => isPrepKind(r.kind)) && ' Échauffement et montée en gamme : « % trav. » prend ce pourcentage de la charge de la série de travail qui les suit.'}
+          {rows.some((r) => hasDrops(r)) && ' Drops : enchaînés sans repos après la série, chacun plus léger que le précédent ; en séance, ils suivent la charge réelle de la série.'}
           {' '}Tempo (facultatif) : descente, pause en bas, montée, pause en haut, en secondes, X = explosif.
           {usesRpe && !assigned && ' Programme non attribué : le calcul se fera avec le 1RM de l’athlète au démarrage.'}
           {usesRpe && assigned && !max && ' Aucun 1RM connu pour cet exercice.'}
@@ -993,6 +1040,70 @@ function GripFields({ grip, width, onGrip, onWidth }: {
           {GRIP_WIDTHS.map((w) => <option key={w} value={w}>{GRIP_WIDTH_LABELS[w]}</option>)}
         </select>
       </div>
+    </div>
+  )
+}
+
+/**
+ * Drop sets après une série : nombre, baisse de charge à chaque drop (en % ou en kg)
+ * et répétitions (vide : jusqu'à l'échec). Aperçu des charges si celle de la série est connue.
+ */
+function DropFieldsEditor({ value, onChange, label, parentLoad }: {
+  value: Partial<DropRow>; onChange: (patch: Partial<DropRow>) => void
+  /** « série 3 », pour les noms des champs */
+  label: string
+  /** Charge de la série (calculée ou fixée), pour l'aperçu ; null : inconnue */
+  parentLoad: number | null
+}) {
+  const on = hasDrops(value)
+  const parsed = on ? parseDrops(value) : null
+  const plan = parsed !== null && typeof parsed !== 'string' ? parsed : null
+  const unit = value.dropUnit ?? 'pct'
+  const weights = plan && parentLoad !== null ? dropWeights(parentLoad, plan) : []
+  return (
+    <div className={on ? 'drop-fields on' : 'drop-fields'}>
+      <label>
+        <span>Drops</span>
+        <select aria-label={`Nombre de drops, ${label}`} value={on ? value.drops : '0'}
+          onChange={(e) => onChange(e.target.value === '0'
+            ? { drops: '' }
+            : { drops: e.target.value, dropBy: value.dropBy?.trim() ? value.dropBy : '20', dropUnit: unit })}>
+          <option value="0">Aucun</option>
+          {Array.from({ length: MAX_DROPS }, (_, k) => k + 1).map((k) => <option key={k} value={String(k)}>{k}</option>)}
+        </select>
+      </label>
+      {on && (
+        <>
+          <label>
+            <span>Baisse</span>
+            <input type="text" inputMode="decimal" value={value.dropBy ?? ''} placeholder={unit === 'pct' ? '20' : '10'}
+              aria-label={`Baisse de charge à chaque drop, ${unit === 'pct' ? 'en %' : 'en kg'}, ${label}`}
+              aria-invalid={typeof parsed === 'string' && parsed.startsWith('baisse') || undefined}
+              onChange={(e) => onChange({ dropBy: e.target.value })} />
+          </label>
+          <label>
+            <span>En</span>
+            <select aria-label={`Unité de la baisse, ${label}`} value={unit}
+              onChange={(e) => onChange({ dropUnit: e.target.value as DropRow['dropUnit'] })}>
+              <option value="pct">%</option>
+              <option value="kg">kg</option>
+            </select>
+          </label>
+          <label>
+            <span>Reps</span>
+            <input type="number" min={1} max={100} value={value.dropReps ?? ''} placeholder="échec"
+              aria-label={`Répétitions de chaque drop (vide : jusqu’à l’échec), ${label}`}
+              onChange={(e) => onChange({ dropReps: e.target.value })} />
+          </label>
+          <span className="drop-fields-text">
+            {typeof parsed === 'string'
+              ? parsed.replace(/^./, (c) => c.toUpperCase())
+              : plan && (weights.length > 0
+                ? `Sans repos : ${formatKg(parentLoad!)} puis ${weights.map((w) => formatKg(w)).join(', ')}${plan.reps === null ? ', jusqu’à l’échec' : `, ${plan.reps} reps chacun`}.`
+                : `${describeDrops(plan).replace(/^./, (c) => c.toUpperCase())}, sans repos ; charges calculées en séance depuis celle de la série.`)}
+          </span>
+        </>
+      )}
     </div>
   )
 }

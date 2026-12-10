@@ -41,6 +41,8 @@ export interface LastSessionRow {
   exercise_id: string
   session_id: string
   set_number: number
+  /** Type de série : les drop sets ne comptent pas comme « la même série la dernière fois » */
+  set_kind?: string
   weight_kg: number
   reps: number
   rpe: number | null
@@ -50,10 +52,16 @@ export interface LastSessionRow {
   grip_width?: GripChoice['grip_width']
 }
 
-/** Garde, pour chaque exercice, chaque marque et chaque prise (voir historyKey), les séries de la séance la plus récente (rangées du plus récent au plus ancien). */
+/**
+ * Garde, pour chaque exercice, chaque marque et chaque prise (voir historyKey), les séries de la séance
+ * la plus récente (rangées du plus récent au plus ancien). Les drop sets sont laissés de côté : la
+ * dernière performance se lit série par série (charges préremplies, « la dernière fois »), et une
+ * série allégée enchaînée sans repos la fausserait.
+ */
 export function groupLastSession(rows: LastSessionRow[]): Map<string, PreviousSession> {
   const result = new Map<string, PreviousSession>()
   for (const row of rows) {
+    if (row.set_kind === 'drop') continue
     const key = historyKey(row.exercise_id, row.machine_brand, row)
     let entry = result.get(key)
     if (!entry) {

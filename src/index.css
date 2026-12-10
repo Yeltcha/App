@@ -2058,3 +2058,19 @@ dialog:has(.exercise-search) { inline-size: min(36rem, calc(100dvw - 1.5rem)); }
   background: var(--creme);
 }
 .program-folder .link-card { background: var(--verre-haut); }
+
+/* Drop sets programmés : nombre, baisse et reps sous la série (programme), résumé et rappel en séance */
+.drop-fields {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem;
+  margin-block-start: 0.5rem; padding-block-start: 0.5rem; border-block-start: 1px dashed var(--bord);
+}
+.drop-fields:not(.on) { grid-template-columns: minmax(0, 6rem); }
+.drop-fields label { display: grid; gap: 0.2rem; font-size: 0.72rem; color: var(--texte-2); }
+.drop-fields input, .drop-fields select {
+  min-block-size: 2.6rem; padding-inline: 0.4rem; text-align: center; text-align-last: center;
+  font-size: var(--step-0); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--texte);
+}
+.drop-fields-text { grid-column: 1 / -1; font-size: 0.75rem; color: var(--texte-2); }
+.drop-plan .drop-fields { margin: 0; padding: 0; border: 0; }
+.drop-line { display: block; color: var(--texte-2); }
+.drop-chip { display: block; padding-inline-start: 0.9rem; font-size: 0.75rem; color: var(--accent-clair); }

@@ -6,6 +6,7 @@ import { byId, useExercises } from '../lib/queries'
 import type { Session, SessionExerciseNote, SessionSet } from '../lib/types'
 import { formatDuration, formatLongDate, localDateOf } from '../lib/dates'
 import { estimate1RM, formatKg, formatNumber } from '../lib/numbers'
+import { dropStepLabel } from '../lib/dropSet'
 import { formatRpe } from '../lib/rpe'
 import { SET_KIND_LABELS } from '../lib/setPlan'
 import { groupLabel, sessionSupersets, slotLabel } from '../lib/superset'
@@ -74,7 +75,8 @@ export default function SessionDetailPage() {
         // Même tempo partout : affiché une fois sur l'exercice, sinon série par série
         const sameTempo = group.every((s) => s.tempo === group[0].tempo)
         const tempo = sameTempo ? group[0].tempo : null
-        const best = group[0].specialty === 'cardio' ? 0 : Math.max(...group.map((s) => estimate1RM(Number(s.weight_kg), s.reps) ?? 0))
+        // Les drop sets (charge allégée, enchaînés sans repos) ne comptent pas pour le 1RM estimé
+        const best = group[0].specialty === 'cardio' ? 0 : Math.max(0, ...group.filter((s) => s.set_kind !== 'drop').map((s) => estimate1RM(Number(s.weight_kg), s.reps) ?? 0))
         return (
           <section key={pos} className="card" aria-labelledby={`d-${pos}`}>
             <h2 id={`d-${pos}`}>{slot && <span className="superset-tag" title={groupLabel(slot)}>{slotLabel(slot)}</span>}{ex?.name}</h2>
@@ -85,7 +87,7 @@ export default function SessionDetailPage() {
               {group.map((s) => (
                 <li key={s.id}>
                   {s.set_kind !== 'normal' && (
-                    <span className="set-kind">{SET_KIND_LABELS[s.set_kind]}{s.set_kind === 'backoff' && s.backoff_pct !== null ? ` −${formatNumber(Number(s.backoff_pct))} %` : ''}{s.work_pct != null ? ` ${formatNumber(Number(s.work_pct))} %` : ''}</span>
+                    <span className="set-kind">{SET_KIND_LABELS[s.set_kind]}{s.set_kind === 'backoff' && s.backoff_pct !== null ? ` −${formatNumber(Number(s.backoff_pct))} %` : ''}{s.work_pct != null ? ` ${formatNumber(Number(s.work_pct))} %` : ''}{s.set_kind === 'drop' && (s.drop_pct != null || s.drop_kg != null) ? ` ${dropStepLabel(s.drop_pct, s.drop_kg)}` : ''}</span>
                   )}
                   {s.specialty === 'cardio'
                     ? <>{describeSessionCardio(s)}{metricsOf(sessionTarget(s)).length > 0 && <span className="set-rpe"> (objectif {describeCardio(sessionTarget(s))})</span>}</>

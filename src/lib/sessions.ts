@@ -7,6 +7,7 @@ import { plannedSets } from './setPlan'
 import { cardioTarget, sessionCardioColumns } from './cardio'
 import { groupLastSession, historyBrand, historyKey, prefillWeights, previousSetAt, type LastSessionRow, type PreviousSession } from './lastSession'
 import { supersetSlots } from './superset'
+import { dropsOf, expandDrops } from './dropSet'
 
 export const ACTIVE_SESSION_KEY = ['active-session'] as const
 
@@ -102,26 +103,11 @@ async function prepareSets(session: Session, workout: Workout, athleteId: string
     // Dernière performance sur la même machine et avec la même prise : même exercice, même marque, même prise
     const previous = last.get(historyKey(p.exercise_id, historyBrand(exercises.get(p.exercise_id), p.machine_brand), p))
     const weights = prefillWeights(p.specialty, list, previous, maxes.get(p.exercise_id))
-    return list.map((planned, i) => ({
+    const common = {
       session_id: session.id,
       exercise_id: p.exercise_id,
       exercise_position: index,
-      set_number: i + 1,
-      // Bodybuilding : les reps de la dernière fois, pour chercher à battre sa perf
-      // Cardio : pas de répétitions, le réalisé se saisit en temps, distance, calories ou watts
-      reps: p.specialty === 'cardio' ? 0
-        : p.specialty === 'bodybuilding' && planned.target_weight_kg === null ? previousSetAt(previous, i)?.reps ?? planned.rep_min : planned.rep_min,
-      weight_kg: weights[i],
-      rest_sec: p.rest_sec,
       specialty: p.specialty,
-      target_rpe: p.specialty === 'cardio' ? null : planned.target_rpe,
-      tempo: p.specialty === 'cardio' ? null : planned.tempo ?? null,
-      set_kind: planned.kind,
-      // Back-off en % : sa charge suivra celle de sa top set
-      ...(p.specialty !== 'cardio' && planned.backoff_pct != null ? { backoff_pct: planned.backoff_pct } : {}),
-      // Échauffement ou montée en gamme en % : sa charge suivra celle de la série de travail
-      ...(p.specialty !== 'cardio' && planned.work_pct != null ? { work_pct: planned.work_pct } : {}),
-      ...(p.specialty === 'cardio' ? sessionCardioColumns(cardioTarget(planned)) : {}),
       superset_group: slots[index]?.group ?? null,
       // Machine : position et marque par défaut du coach, présélectionnées (modifiables par le menu Options)
       machine_position: p.machine_position ?? null,
@@ -131,18 +117,47 @@ async function prepareSets(session: Session, workout: Workout, athleteId: string
       grip_width: p.grip_width ?? null,
       // Bloc Force : la séance du bloc faite (la progression avance à la fin de la séance)
       ...(blockSteps.has(p.id) ? { force_block_id: blockSteps.get(p.id)!.block.id, force_step: blockSteps.get(p.id)!.step } : {}),
-    }))
+    }
+    const rows: Partial<SessionSet>[] = []
+    list.forEach((planned, i) => {
+      // Bodybuilding : les reps de la dernière fois, pour chercher à battre sa perf
+      // Cardio : pas de répétitions, le réalisé se saisit en temps, distance, calories ou watts
+      const reps = p.specialty === 'cardio' ? 0
+        : p.specialty === 'bodybuilding' && planned.target_weight_kg === null ? previousSetAt(previous, i)?.reps ?? planned.rep_min : planned.rep_min
+      // Drops programmés : enchaînés juste après la série, sans repos, charge en baisse de proche en proche
+      const chain = expandDrops(weights[i], p.specialty === 'cardio' ? null : dropsOf(planned), p.rest_sec)
+      for (const line of chain) {
+        rows.push({
+          ...common,
+          set_number: rows.length + 1,
+          reps: line.drop === null ? reps : line.reps ?? reps,
+          weight_kg: line.weight_kg,
+          rest_sec: line.rest_sec,
+          // Drop « jusqu'à l'échec » : RPE 10 visé ; drop avec des reps : pas de RPE
+          target_rpe: p.specialty === 'cardio' ? null : line.drop === null ? planned.target_rpe : line.reps === null ? 10 : null,
+          tempo: p.specialty === 'cardio' ? null : planned.tempo ?? null,
+          set_kind: line.drop === null ? planned.kind : 'drop',
+          ...(line.drop !== null ? { drop_pct: line.drop_pct, drop_kg: line.drop_kg } : {}),
+          // Back-off en % : sa charge suivra celle de sa top set
+          ...(line.drop === null && p.specialty !== 'cardio' && planned.backoff_pct != null ? { backoff_pct: planned.backoff_pct } : {}),
+          // Échauffement ou montée en gamme en % : sa charge suivra celle de la série de travail
+          ...(line.drop === null && p.specialty !== 'cardio' && planned.work_pct != null ? { work_pct: planned.work_pct } : {}),
+          ...(p.specialty === 'cardio' ? sessionCardioColumns(cardioTarget(planned)) : {}),
+        })
+      }
+    })
+    return rows
   })
   if (sets.length > 0) unwrap(await supabase.from('session_sets').insert(sets))
 }
 
-/** Séries de la dernière séance terminée de l'athlète, pour chaque exercice, chaque marque et chaque prise (clé : historyKey). */
+/** Séries de la dernière séance terminée de l'athlète (hors drop sets), pour chaque exercice, chaque marque et chaque prise (clé : historyKey). */
 export async function lastSessionSets(athleteId: string, exerciseIds: string[]): Promise<Map<string, PreviousSession>> {
   if (exerciseIds.length === 0) return new Map()
   const rows = unwrap(
     await supabase
       .from('session_sets')
-      .select('exercise_id, session_id, set_number, weight_kg, reps, rpe, completed_at, machine_brand, grip, grip_width, sessions!inner(athlete_id, ended_at)')
+      .select('exercise_id, session_id, set_number, set_kind, weight_kg, reps, rpe, completed_at, machine_brand, grip, grip_width, sessions!inner(athlete_id, ended_at)')
       .eq('sessions.athlete_id', athleteId)
       .not('sessions.ended_at', 'is', null)
       .eq('done', true)

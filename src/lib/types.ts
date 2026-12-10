@@ -241,6 +241,9 @@ export interface SessionSet {
   backoff_pct: number | null
   /** Échauffement ou montée en gamme : % de la charge de la série de travail qui suit ; null = charge libre */
   work_pct?: number | null
+  /** Drop set programmé : baisse de charge par rapport à la ligne précédente, en % ou en kg (null = libre) */
+  drop_pct?: number | null
+  drop_kg?: number | null
   /** Superset : même numéro pour les exercices enchaînés ; null = exercice seul */
   superset_group: number | null
   /** Cardio : objectifs de l'intervalle (null hors cardio ou sans objectif) */
