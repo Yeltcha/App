@@ -1469,7 +1469,12 @@ button.free-session { inline-size: 100%; min-block-size: 3rem; border-style: das
   border-radius: 50%;
   font-size: 0.85rem; font-weight: 700; font-variant-numeric: tabular-nums;
 }
-.wallet-name { flex: 1; min-inline-size: 0; font-size: var(--step-2); font-weight: 700; line-height: 1.1; letter-spacing: -0.04em; overflow-wrap: anywhere; }
+.wallet-title { display: grid; flex: 1; gap: 0.15rem; min-inline-size: 0; }
+.wallet-name { font-size: var(--step-2); font-weight: 700; line-height: 1.1; letter-spacing: -0.04em; overflow-wrap: anywhere; }
+.wallet-subtitle { font-size: var(--step--1); font-weight: 500; opacity: 0.85; }
+/* Cartes à deux lignes visibles (nom et sous-titre) : on en laisse voir un peu plus */
+.wallet.tall .wallet-card + .wallet-card { margin-block-start: -4.9rem; }
+.wallet.tall .wallet-card.open + .wallet-card { margin-block-start: 0.6rem; }
 .wallet-badge {
   flex: none;
   padding: 0.15rem 0.65rem;
@@ -1492,6 +1497,19 @@ button.free-session { inline-size: 100%; min-block-size: 3rem; border-style: das
 .wallet-start:hover:not(:disabled) { background: #fff; filter: brightness(0.96); }
 .skin-soleil .wallet-start, .skin-creme .wallet-start { background: var(--charbon); color: #fff; }
 .skin-soleil .wallet-start:hover:not(:disabled), .skin-creme .wallet-start:hover:not(:disabled) { background: #000; }
+/* Carte ouverte d'une pile d'athlètes : fiche du profil, puis les accès */
+.wallet-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.6rem 1rem; margin: 0; }
+.wallet-facts div { display: grid; gap: 0.05rem; }
+.wallet-facts dt { font-size: 0.75rem; font-weight: 600; letter-spacing: 0.02em; opacity: 0.75; }
+.wallet-facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.wallet-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.wallet-actions .wallet-start { justify-self: auto; text-decoration: none; }
+.wallet-body .field { max-inline-size: 24rem; }
+.wallet-body .field select { color: var(--charbon); background: rgb(255 255 255 / 0.85); }
+.wallet-body .field > label { color: inherit; opacity: 0.8; }
+.wallet-body input[type='checkbox'] { accent-color: #fff; }
+.wallet-body .flag-list legend { color: inherit; opacity: 0.8; }
+.wallet-link { justify-self: start; color: inherit; font-size: var(--step--1); font-weight: 600; text-underline-offset: 3px; }
 .other-weeks > .wallet { margin-block-start: 0.6rem; }
 .start-chosen { display: grid; gap: 0.2rem; justify-items: start; }
 .start-chosen strong { font-size: var(--step-1); }
