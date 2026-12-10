@@ -136,7 +136,8 @@ export interface Program {
   id: string
   name: string
   description: string | null
-  athlete_id: string | null
+  /** Athlètes à qui le programme est attribué (aucun = modèle), quand la requête les demande */
+  program_athletes?: { athlete_id: string }[]
   created_by: string | null
   is_active: boolean
   /** Date de début facultative (programmation par blocs) */

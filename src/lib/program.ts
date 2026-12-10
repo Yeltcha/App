@@ -25,7 +25,7 @@ export function useMyProgram(athleteId: string | undefined) {
     enabled: Boolean(athleteId),
     queryFn: async (): Promise<ProgramWithWorkouts | null> => {
       const p = unwrap(
-        await supabase.from('programs').select('*').eq('athlete_id', athleteId!).eq('is_active', true)
+        await supabase.from('programs').select('*, program_athletes!inner(athlete_id)').eq('program_athletes.athlete_id', athleteId!).eq('is_active', true)
           .order('updated_at', { ascending: false }).limit(1).maybeSingle(),
       ) as Program | null
       if (!p) return null

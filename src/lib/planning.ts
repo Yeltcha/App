@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { athleteIdsOf } from './programAthletes'
 import { supabase, unwrap } from './supabase'
 import { copiedExercises, NO_PROGRESSION, sortBlocks, sortWorkouts, type Progression } from './blocks'
 import { referenceMaxes } from './oneRepMax'
@@ -44,7 +45,7 @@ export function useProgramData(id: string | undefined) {
     enabled: Boolean(id),
     queryFn: async (): Promise<ProgramData> => {
       const [program, blocks, workouts] = await Promise.all([
-        supabase.from('programs').select('*').eq('id', id!).single(),
+        supabase.from('programs').select('*, program_athletes(athlete_id)').eq('id', id!).single(),
         supabase.from('program_blocks').select('*').eq('program_id', id!),
         supabase.from('workouts').select('*, exercises:workout_exercises(*)').eq('program_id', id!).order('position'),
       ])
@@ -141,9 +142,10 @@ export interface ProgramGroup {
 /** Programmes où piocher une séance à importer, sans le programme courant : les modèles, puis un groupe par athlète. */
 export function importSources(programs: Program[], currentId: string, athleteName: (id: string) => string): ProgramGroup[] {
   const others = programs.filter((p) => p.id !== currentId)
-  const models = others.filter((p) => !p.athlete_id)
+  const models = others.filter((p) => athleteIdsOf(p).length === 0)
+  // Un programme partagé apparaît sous chacun de ses athlètes
   const byAthlete = new Map<string, Program[]>()
-  for (const p of others) if (p.athlete_id) byAthlete.set(p.athlete_id, [...(byAthlete.get(p.athlete_id) ?? []), p])
+  for (const p of others) for (const a of athleteIdsOf(p)) byAthlete.set(a, [...(byAthlete.get(a) ?? []), p])
   const groups = [...byAthlete].map(([id, list]) => ({ label: athleteName(id), programs: list }))
     .sort((a, b) => a.label.localeCompare(b.label, 'fr'))
   return [...(models.length ? [{ label: 'Modèles', programs: models }] : []), ...groups]

@@ -56,7 +56,8 @@ const now = new Date()
 const utcNoon = (y, m, d) => new Date(Date.UTC(y, m, d, 12))
 const daysAgo = (n) => utcNoon(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - n)
 const lastMonth = utcNoon(now.getUTCFullYear(), now.getUTCMonth() - 1, 11)
-const program = await one(admin.from('programs').insert({ name: 'Force 3 jours', athlete_id: ids.athlete, created_by: ids.coach, is_active: true }).select().single())
+const program = await one(admin.from('programs').insert({ name: 'Force 3 jours', created_by: ids.coach, is_active: true }).select().single())
+await one(admin.from('program_athletes').insert({ program_id: program.id, athlete_id: ids.athlete }).select().single())
 const [forceA, bras] = await one(admin.from('workouts').insert([
   { program_id: program.id, name: 'Force A', position: 0, is_bonus: false },
   { program_id: program.id, name: 'Bras plaisir', position: 1, is_bonus: true },

@@ -53,7 +53,8 @@ const block = await one(admin.from('force_blocks').insert({
     { set_plan: [S('warmup', 1, { pct_1rm: 90 }), S('top', 1, { pct_1rm: 100 })], notes: 'Test 1RM', test_1rm: true },
   ],
 }).select().single())
-const program = await one(admin.from('programs').insert({ name: 'Force + BB', athlete_id: ids.athlete, created_by: ids.coach }).select().single())
+const program = await one(admin.from('programs').insert({ name: 'Force + BB', created_by: ids.coach }).select().single())
+await one(admin.from('program_athletes').insert({ program_id: program.id, athlete_id: ids.athlete }).select().single())
 const [haut, bas] = await one(admin.from('workouts').insert([
   { program_id: program.id, name: 'Haut', position: 0 },
   { program_id: program.id, name: 'Bas', position: 1 },

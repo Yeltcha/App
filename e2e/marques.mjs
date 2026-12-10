@@ -58,7 +58,8 @@ await pastSession(daysAgo(14), 'Matrix', 40, 12)
 await pastSession(daysAgo(7), 'Technogym', 30, 10)
 
 // Séance programmée : leg curl, Technogym par défaut
-const program = await one(admin.from('programs').insert({ name: 'Jambes', athlete_id: athleteId, created_by: athleteId, is_active: true }).select().single())
+const program = await one(admin.from('programs').insert({ name: 'Jambes', created_by: athleteId, is_active: true }).select().single())
+await one(admin.from('program_athletes').insert({ program_id: program.id, athlete_id: athleteId }).select().single())
 const workout = await one(admin.from('workouts').insert({ program_id: program.id, name: 'Jambes', position: 0 }).select().single())
 await one(admin.from('workout_exercises').insert({
   workout_id: workout.id, exercise_id: legCurl, position: 0, target_sets: 2, rep_min: 8, specialty: 'bodybuilding', machine_brand: 'Technogym',

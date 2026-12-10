@@ -1972,3 +1972,79 @@ dialog:has(.exercise-search) { inline-size: min(36rem, calc(100dvw - 1.5rem)); }
 /* Séance libre : titre et bouton pour la renommer */
 .session-title { display: flex; align-items: center; gap: 0.35rem; min-inline-size: 0; }
 .session-title h1 { min-inline-size: 0; overflow-wrap: anywhere; }
+
+/* ==========================================================================
+   Programmes (coach) : les actifs en avant, nom de l'athlète d'abord ;
+   les inactifs rangés dans un dossier
+   ========================================================================== */
+.program-filter { align-items: baseline; gap: 0.4rem 1rem; color: var(--texte-2); }
+.program-filter strong { color: var(--texte); }
+.program-active-list { display: grid; gap: 0.8rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); }
+.program-active {
+  position: relative;
+  gap: 0.35rem;
+  min-block-size: 6rem;
+  align-content: start;
+  padding-inline-start: 1.25rem;
+  overflow: hidden;
+  isolation: isolate;
+}
+/* Un liseré de soleil à gauche et une lueur dans le coin : le programme suivi en ce moment */
+.program-active::before {
+  content: '';
+  position: absolute;
+  inset-block: 0.9rem;
+  inset-inline-start: 0;
+  inline-size: 5px;
+  border-radius: 0 999px 999px 0;
+  background: var(--degrade);
+}
+.program-active::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto -3rem -4rem auto;
+  inline-size: 9rem;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--aube-2), transparent 68%);
+  filter: blur(18px);
+  opacity: 0.35;
+  pointer-events: none;
+}
+.program-athletes { display: flex; flex-wrap: wrap; gap: 0.1rem 0.6rem; }
+.program-athlete { font-size: var(--step-2); font-weight: 700; line-height: 1.1; letter-spacing: -0.04em; }
+.program-athlete:not(:last-child)::after { content: ','; }
+.program-name { font-size: var(--step-0); font-weight: 600; color: var(--vert-fonce); }
+
+/* Dossier des programmes inactifs : fermé au départ */
+.program-folder { border-radius: 22px; background: var(--verre); border: 1px solid rgb(255 255 255 / 0.7); padding: 0.35rem 0.9rem; }
+.program-folder > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-block-size: 3.2rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.program-folder[open] > summary { margin-block-end: 0.6rem; }
+.program-folder[open] { padding-block-end: 0.9rem; }
+.program-folder-icon {
+  inline-size: 1.6rem;
+  block-size: 1.25rem;
+  border-radius: 3px 6px 6px 6px;
+  background: var(--creme);
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.06);
+  position: relative;
+}
+.program-folder-icon::before {
+  content: '';
+  position: absolute;
+  inset: -0.25rem auto auto 0;
+  inline-size: 0.75rem;
+  block-size: 0.35rem;
+  border-radius: 3px 3px 0 0;
+  background: var(--creme);
+}
+.program-folder .link-card { background: var(--verre-haut); }

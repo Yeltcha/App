@@ -250,10 +250,10 @@ function BlockAthletes({ block, onError }: { block: ForceBlock; onError: (m: str
     queryKey: key,
     queryFn: async () => {
       const [uses, progress] = await Promise.all([
-        supabase.from('workout_exercises').select('id, workouts!inner(name, programs!inner(id, name, athlete_id))').eq('force_block_id', block.id),
+        supabase.from('workout_exercises').select('id, workouts!inner(name, programs!inner(id, name, program_athletes(athlete_id)))').eq('force_block_id', block.id),
         supabase.from('force_block_progress').select('*').eq('block_id', block.id),
       ])
-      type Use = { id: string; workouts: { name: string; programs: { id: string; name: string; athlete_id: string | null } } }
+      type Use = { id: string; workouts: { name: string; programs: { id: string; name: string; program_athletes: { athlete_id: string }[] } } }
       return { uses: unwrap(uses) as unknown as Use[], progress: unwrap(progress) as ForceBlockProgress[] }
     },
   })
@@ -261,15 +261,15 @@ function BlockAthletes({ block, onError }: { block: ForceBlock; onError: (m: str
   const { uses, progress } = data.data
   const athletes = new Map<string, { places: string[]; progress?: ForceBlockProgress }>()
   for (const u of uses) {
-    const athlete = u.workouts.programs.athlete_id
-    if (!athlete) continue
-    const entry = athletes.get(athlete) ?? { places: [] }
-    const place = `${u.workouts.programs.name} › ${u.workouts.name}`
-    if (!entry.places.includes(place)) entry.places.push(place)
-    athletes.set(athlete, entry)
+    for (const { athlete_id: athlete } of u.workouts.programs.program_athletes) {
+      const entry = athletes.get(athlete) ?? { places: [] }
+      const place = `${u.workouts.programs.name} › ${u.workouts.name}`
+      if (!entry.places.includes(place)) entry.places.push(place)
+      athletes.set(athlete, entry)
+    }
   }
   for (const p of progress) athletes.set(p.athlete_id, { ...(athletes.get(p.athlete_id) ?? { places: [] }), progress: p })
-  const templates = uses.filter((u) => !u.workouts.programs.athlete_id).length
+  const templates = uses.filter((u) => u.workouts.programs.program_athletes.length === 0).length
 
   async function setStep(athleteId: string, step: number) {
     const { error } = await supabase.from('force_block_progress')

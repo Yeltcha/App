@@ -67,7 +67,8 @@ describe('importWorkout', () => {
 })
 
 describe('importSources', () => {
-  const program = (id: string, name: string, athlete_id: string | null) => ({ id, name, athlete_id }) as Program
+  const program = (id: string, name: string, ...athletes: (string | null)[]) =>
+    ({ id, name, program_athletes: athletes.filter((a) => a !== null).map((athlete_id) => ({ athlete_id })) }) as unknown as Program
   it('modèles d’abord, puis un groupe par athlète, sans le programme courant', () => {
     const names: Record<string, string> = { a1: 'Zoé', a2: 'Alex' }
     const groups = importSources([
@@ -78,6 +79,15 @@ describe('importSources', () => {
       ['Modèles', ['Bras', 'Full body']],
       ['Alex', ['Force', 'Haut / bas']],
       ['Zoé', ['PPL']],
+    ])
+  })
+
+  it('un programme partagé apparaît sous chacun de ses athlètes', () => {
+    const names: Record<string, string> = { a1: 'Zoé', a2: 'Alex' }
+    const groups = importSources([program('p1', 'Commun', 'a1', 'a2'), program('courant', 'Actuel', null)], 'courant', (id) => names[id])
+    expect(groups.map((g) => [g.label, g.programs.map((p) => p.name)])).toEqual([
+      ['Alex', ['Commun']],
+      ['Zoé', ['Commun']],
     ])
   })
 
