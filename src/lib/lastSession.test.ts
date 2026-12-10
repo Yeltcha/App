@@ -130,3 +130,14 @@ describe('historique par prise', () => {
     expect(historyKey('tirage', 'Matrix', { grip: 'neutre' })).toBe('tirage|Matrix#neutre/')
   })
 })
+
+describe('dernière performance sans les drop sets', () => {
+  it('laisse les drops de côté pour garder la même série alignée', async () => {
+    const { groupLastSession } = await import('./lastSession')
+    const row = (set_number: number, weight_kg: number, set_kind = 'normal') => ({
+      exercise_id: 'e', session_id: 's', set_number, set_kind, weight_kg, reps: 10, rpe: null, completed_at: '2026-12-01T10:00:00Z',
+    })
+    const last = groupLastSession([row(1, 100), row(2, 80, 'drop'), row(3, 100), row(4, 80, 'drop')]).get('e')!
+    expect(last.sets.map((s) => s.weight_kg)).toEqual([100, 100])
+  })
+})

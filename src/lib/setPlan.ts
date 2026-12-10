@@ -3,10 +3,11 @@ import { CARDIO_METRICS, cardioTarget, describeCardio } from './cardio'
 import { formatRpe, loadFromRpe, roundLoad, RPE_VALUES } from './rpe'
 import type { ReferenceMax } from './oneRepMax'
 import type { Specialty, WorkoutExercise } from './types'
+import type { DropFields } from './dropSet'
 
 export type SetKind = 'normal' | 'warmup' | 'ramp' | 'top' | 'backoff' | 'drop'
 
-/** Types proposés dans le programme (le drop set s'ajoute pendant la séance) */
+/** Types proposés dans le programme (les drop sets se règlent sur la série qu'ils suivent, voir lib/dropSet) */
 export const SET_KINDS: SetKind[] = ['normal', 'warmup', 'ramp', 'top', 'backoff']
 
 export const SET_KIND_LABELS: Record<SetKind, string> = {
@@ -21,8 +22,8 @@ export const SET_KIND_LABELS: Record<SetKind, string> = {
 /** Séries de préparation (échauffement, montée en gamme) : avant les séries de travail, jamais comptées comme travail */
 export const isPrepKind = (kind: SetKind | string): boolean => kind === 'warmup' || kind === 'ramp'
 
-/** Une série programmée */
-export interface PlannedSet {
+/** Une série programmée ; une série de travail peut être suivie de drops (drop_count…, voir lib/dropSet) */
+export interface PlannedSet extends DropFields {
   kind: SetKind
   rep_min: number
   rep_max: number | null
@@ -60,6 +61,7 @@ export function plannedSets(item: PlanSource): PlannedSet[] {
       backoff_pct: s.kind === 'backoff' && s.backoff_pct != null ? Number(s.backoff_pct) : null,
       pct_1rm: s.pct_1rm != null ? Number(s.pct_1rm) : null,
       work_pct: isPrepKind(s.kind) && s.work_pct != null ? Number(s.work_pct) : null,
+      ...dropPlanFields(s),
       ...cardioFields(s),
     }))
   }
@@ -74,6 +76,18 @@ export function plannedSets(item: PlanSource): PlannedSet[] {
     pct_1rm: null,
     work_pct: null,
   }))
+}
+
+/** Drops enregistrés après une série de travail (absents des anciens plans) */
+function dropPlanFields(s: PlannedSet): DropFields {
+  const kind = s.kind ?? 'normal'
+  if (isPrepKind(kind) || kind === 'drop' || !(Number(s.drop_count ?? 0) >= 1)) return {}
+  return {
+    drop_count: Number(s.drop_count),
+    drop_pct: s.drop_pct != null ? Number(s.drop_pct) : null,
+    drop_kg: s.drop_pct == null && s.drop_kg != null ? Number(s.drop_kg) : null,
+    drop_reps: s.drop_reps != null ? Number(s.drop_reps) : null,
+  }
 }
 
 /** Objectifs cardio présents dans une série enregistrée */

@@ -27,7 +27,7 @@ import { groupLabel, joinSuperset, restsAfter, sessionSupersets, slotLabel, spli
 import { GRIP_HINTS, GRIP_LABELS, GRIP_WIDTH_LABELS, GRIP_WIDTHS, GRIPS, gripKey, gripLabel, gripOf, hasGrip, type GripChoice } from '../lib/grips'
 import { formatRpe, percentOf1RM, RPE_VALUES, rirFor } from '../lib/rpe'
 import { backoffReference, backoffWeight, followingLoadUpdates, isPrepKind, SET_KIND_LABELS, workPctWeight, workReference } from '../lib/setPlan'
-import { planDropSet, setLabels, type SetLabel } from '../lib/dropSet'
+import { dropStepLabel, dropStepWeight, planDropSet, setLabels, withDropChains, type SetLabel } from '../lib/dropSet'
 import { compactTempo, describeTempo, parseTempo } from '../lib/tempo'
 import { CARDIO_SHORT, copySessionCardio, describeCardio, fieldText, formatMetric, metricsOf, parseMetric, sessionMetrics, sessionTarget, type CardioMetric } from '../lib/cardio'
 
@@ -203,9 +203,11 @@ function SessionRunner({ session }: { session: Session }) {
 
   async function updateSet(id: string, patch: Partial<SessionSet>) {
     // Les back-off en % suivent la charge de leur top set, les échauffements en % celle de leur série de travail
+    // Les drops programmés suivent la charge de la série qu'ils prolongent, de proche en proche
     const changed = sets.data?.find((s) => s.id === id)
+    const group = changed ? (sets.data ?? []).filter((s) => s.exercise_position === changed.exercise_position) : []
     const follow = changed && patch.weight_kg !== undefined
-      ? followingLoadUpdates((sets.data ?? []).filter((s) => s.exercise_position === changed.exercise_position), id, Number(patch.weight_kg))
+      ? withDropChains(group, [{ id, weight_kg: Number(patch.weight_kg) }, ...followingLoadUpdates(group, id, Number(patch.weight_kg))]).slice(1)
       : []
     patchLocal(id, patch)
     for (const f of follow) patchLocal(f.id, { weight_kg: f.weight_kg })
@@ -335,10 +337,16 @@ function SessionRunner({ session }: { session: Session }) {
     if (!group || group[0].specialty === 'cardio') return
     const setup = { ...group[0], ...patch }
     const before = previous.data?.get(historyKey(setup.exercise_id, historyBrand(exerciseMap.get(setup.exercise_id), setup.machine_brand), setup))?.sets
-    const updates = refillUpdates(group, before)
+    const refilled = refillUpdates(group, before)
+    // Les drops programmés suivent les nouvelles charges de leurs séries
+    const updates: { id: string; weight_kg: number; reps?: number }[] = [
+      ...refilled,
+      ...withDropChains(group, refilled.map((u) => ({ id: u.id, weight_kg: u.weight_kg }))).slice(refilled.length),
+    ]
     const byId = new Map(updates.map((u) => [u.id, u]))
     queryClient.setQueryData<SessionSet[]>(setsKey, (old) => old?.map((s) => (byId.has(s.id) ? { ...s, ...byId.get(s.id) } : s)))
-    const results = await Promise.all(updates.map((u) => supabase.from('session_sets').update({ weight_kg: u.weight_kg, reps: u.reps }).eq('id', u.id)))
+    const results = await Promise.all(updates.map((u) => supabase.from('session_sets')
+      .update({ weight_kg: u.weight_kg, ...(u.reps !== undefined ? { reps: u.reps } : {}) }).eq('id', u.id)))
     const failed = results.find((r) => r.error)
     if (failed?.error) {
       setError(failed.error.message)
@@ -362,8 +370,19 @@ function SessionRunner({ session }: { session: Session }) {
       : (await lastSessionSets(session.athlete_id, [exercise.id])).get(historyKey(exercise.id, historyBrand(exercise)))?.sets
     const moved = unwrap(await supabase.from('session_sets').select('*').eq('session_id', session.id)
       .eq('exercise_position', target as number).eq('done', false).order('set_number')) as SessionSet[]
-    const results = await Promise.all(moved.map((s, i) => supabase.from('session_sets')
-      .update({ weight_kg: before?.[i]?.weight_kg ?? 0, ...(before?.[i] ? { reps: before[i].reps } : {}) }).eq('id', s.id)))
+    // Séries : celles de la dernière fois, une à une ; drops : en baisse depuis la série qu'ils suivent
+    let index = 0
+    let parentKg = 0
+    const changes = moved.map((s) => {
+      if (s.set_kind === 'drop') {
+        parentKg = dropStepWeight(parentKg, s.drop_pct == null ? null : Number(s.drop_pct), s.drop_kg == null ? null : Number(s.drop_kg))
+        return { id: s.id, weight_kg: parentKg }
+      }
+      const b = before?.[index++]
+      parentKg = b?.weight_kg ?? 0
+      return { id: s.id, weight_kg: parentKg, ...(b ? { reps: b.reps } : {}) }
+    })
+    const results = await Promise.all(changes.map(({ id, ...change }) => supabase.from('session_sets').update(change).eq('id', id)))
     const failed = results.find((r) => r.error)
     if (failed?.error) setError(failed.error.message)
     await Promise.all([sets.refetch(), notes.refetch()])
@@ -547,6 +566,9 @@ function SessionRunner({ session }: { session: Session }) {
         const workPct = !cardio && isPrepKind(nextSet.set_kind) && !nextSet.done && nextSet.work_pct != null ? Number(nextSet.work_pct) : null
         const workRefIndex = workPct !== null ? workReference(group.map((s) => s.set_kind), group.indexOf(nextSet)) : null
         const workRef = workRefIndex !== null ? group[workRefIndex] : undefined
+        // Drop programmé à faire : rappel de la série qu'il prolonge et du calcul
+        const dropParent = !cardio && nextSet.set_kind === 'drop' && !nextSet.done && (nextSet.drop_pct != null || nextSet.drop_kg != null)
+          ? group[group.indexOf(nextSet) - 1] : undefined
         const firstWork = group.findIndex((s) => !isPrepKind(s.set_kind))
         const hasPrep = !cardio && firstWork !== 0 && group.some((s) => isPrepKind(s.set_kind))
         const testBlock = group[0].force_block_id ? setBlocks.data?.get(group[0].force_block_id) : undefined
@@ -618,6 +640,15 @@ function SessionRunner({ session }: { session: Session }) {
                 <span>
                   {SET_KIND_LABELS[nextSet.set_kind]} {labels.get(nextSet.id)!.number} : {formatNumber(workPct)} % de {formatKg(Number(workRef.weight_kg))} (série de travail {labels.get(workRef.id)!.number})
                   {' '}= {formatKg(workPctWeight(Number(workRef.weight_kg), workPct))}
+                </span>
+              </p>
+            )}
+            {dropParent && (
+              <p className="rpe-target drop-target">
+                <span className="rpe-target-value">{dropStepLabel(nextSet.drop_pct, nextSet.drop_kg)}</span>
+                <span>
+                  Drop {labels.get(nextSet.id)!.drop} de la série {labels.get(nextSet.id)!.number}, sans repos : {formatKg(Number(dropParent.weight_kg))} {dropStepLabel(nextSet.drop_pct, nextSet.drop_kg).replace('−', '− ')}
+                  {' '}= {formatKg(dropStepWeight(Number(dropParent.weight_kg), nextSet.drop_pct == null ? null : Number(nextSet.drop_pct), nextSet.drop_kg == null ? null : Number(nextSet.drop_kg)))}
                 </span>
               </p>
             )}
@@ -944,6 +975,12 @@ function SetRow({ set, exerciseName, cardio, showTarget, label: shown, before, o
             </button>
           )}
         </span>
+        {shown.drop !== null && (set.drop_pct != null || set.drop_kg != null) && (
+          <span className="set-target">
+            <span title={`Drop programmé : ${dropStepLabel(set.drop_pct, set.drop_kg)} par rapport à la ligne précédente`}>{dropStepLabel(set.drop_pct, set.drop_kg)}</span>
+            {set.target_rpe !== null && <span title="Jusqu’à l’échec">@{formatRpe(Number(set.target_rpe))}</span>}
+          </span>
+        )}
         {(showTarget || (shown.prep && set.work_pct != null)) && !shown.drop && (
           <span className="set-target">
             {!shown.prep && KIND_SHORT[set.set_kind] && <span title={SET_KIND_LABELS[set.set_kind]}>{KIND_SHORT[set.set_kind]}</span>}
