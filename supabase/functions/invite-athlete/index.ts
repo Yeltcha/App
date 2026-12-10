@@ -67,12 +67,17 @@ Deno.serve(async (req) => {
     return json({ error: message }, 400)
   }
 
-  // Rattache l'athlète au coach qui l'a invité
-  await fetch(`${url}/rest/v1/profiles?id=eq.${invited.id}`, {
+  // Rattache l'athlète au coach qui l'a invité. En cas d'échec, on annule l'invitation :
+  // sinon l'athlète existerait sans coach, invisible pour lui, et une nouvelle invitation serait refusée.
+  const attach = await fetch(`${url}/rest/v1/profiles?id=eq.${invited.id}`, {
     method: 'PATCH',
     headers: { ...asService, Prefer: 'return=minimal' },
     body: JSON.stringify({ coach_id: caller.id, full_name: fullName }),
   })
+  if (!attach.ok) {
+    await fetch(`${url}/auth/v1/admin/users/${invited.id}`, { method: 'DELETE', headers: asService })
+    return json({ error: 'Invitation annulée : impossible de rattacher l’athlète. Réessaie.' }, 500)
+  }
 
   return json({ id: invited.id, email })
 })

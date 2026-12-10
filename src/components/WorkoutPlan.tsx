@@ -2,13 +2,13 @@ import { Fragment, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { supabase } from '../lib/supabase'
 import { byId, useExercises } from '../lib/queries'
-import { SPECIALTY_LABELS, type Specialty, type Workout, type WorkoutExercise } from '../lib/types'
+import { POSITION_LABELS, SPECIALTY_LABELS, type Exercise, type MachinePosition, type Specialty, type Workout, type WorkoutExercise } from '../lib/types'
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
 import { plannedRpeLoad, type ReferenceMax } from '../lib/oneRepMax'
 import { formatRpe, RPE_VALUES, rirFor } from '../lib/rpe'
 import { describeTempo, parseTempo } from '../lib/tempo'
 import { formatShortDate } from '../lib/dates'
-import { exerciseChoices, setupLabel } from '../lib/machines'
+import { exerciseChoices, POSITION_ORDER, setupLabel } from '../lib/machines'
 import { restsAfter, slotLabel, supersetSlots, type SupersetSlot } from '../lib/superset'
 import { backoffReference, describeSet, isPrepKind, planSummary, isValidBackoffPct, isValidPct1rm, isValidWorkPct, plannedSetLoad, plannedSetLoads, plannedSets, SET_KIND_LABELS, SET_KINDS, workReference, type PlannedSet, type SetKind } from '../lib/setPlan'
 import { DEFAULT_PREP, parseRow, parseRows, prepRow, previewSet, resizeRows, rowActions, simplePlan, splitPrep, toRow, usesPct, usesPct1rm, usesWorkPct, type RowState } from '../lib/setRows'
@@ -149,7 +149,7 @@ function PlanRow({ item, index, count, max, slot, onEdit, onMove, onDelete }: {
   const exercises = byId(useExercises().data)
   const exercise = exercises.get(item.exercise_id)
   const name = exercise?.name ?? 'Exercice'
-  const machineText = exercise?.requires_equipment ? setupLabel(exercise) : ''
+  const machineText = exercise?.requires_equipment ? setupLabel(exercise, { position: item.machine_position, brand: item.machine_brand }) : ''
   const sets = plannedSets(item)
   const cardio = item.specialty === 'cardio'
   // Échauffements et montées en gamme suivis de séries identiques : résumé « 3 × 8 » plus la liste de préparation
@@ -268,6 +268,9 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
     savedCardio && savedSets[0] ? toCardioFields(cardioTarget(savedSets[0])) : emptyCardioFields())
   const [perSet, setPerSet] = useState(Boolean(item?.set_plan) && !(savedCardio && uniformCardio(savedSets)) && !savedSimple)
   const [rows, setRows] = useState<RowState[]>(() => (perSet ? savedSets.map((s) => toRow(s, savedCardio)) : []))
+  // Machine : position et marque par défaut ('' = comme la fiche)
+  const [machinePosition, setMachinePosition] = useState<string>(item?.machine_position ?? '')
+  const [machineBrand, setMachineBrand] = useState(item?.machine_brand ?? '')
   const [error, setError] = useState<string | null>(null)
   const cardio = specialty === 'cardio'
   const targetRpe = !cardio && rpe ? Number(rpe) : null
@@ -276,6 +279,13 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
 
   const allExercises = exercises.data ?? []
   const choices = exerciseChoices(allExercises)
+  const chosenExercise = allExercises.find((x) => x.id === exerciseId)
+  const machine = chosenExercise?.requires_equipment ? chosenExercise : undefined
+  // Réglages par défaut, seulement s'ils sont encore proposés par la fiche
+  const machineValues = {
+    machine_position: machine?.positions?.includes(machinePosition as MachinePosition) ? machinePosition as MachinePosition : null,
+    machine_brand: machine?.brands?.includes(machineBrand) ? machineBrand : null,
+  }
 
   const commonRow = (): RowState => ({ kind: 'normal', repMin, repMax, rpe, weight: weightText, tempo: tempoText, pct: '', pct1rm: '', ...cardioFields })
 
@@ -290,6 +300,8 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   /** Nouvel exercice du groupe Cardio (rameur, SkiErg…) : spécialité Cardio d'office */
   function pickExercise(value: string) {
     setChoice(value)
+    setMachinePosition('')
+    setMachineBrand('')
     const picked = allExercises.find((x) => x.id === value)
     if (!item && picked) {
       if (picked.muscle_group === 'cardio' && specialty !== 'cardio') changeSpecialty('cardio')
@@ -342,6 +354,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
         ...(firstStep.length ? { ...planSummary(firstStep), set_plan: firstStep } : {}),
         notes: String(f.get('notes')).trim() || null,
         notes_visible: f.get('notes_visible') === 'on',
+        ...machineValues,
       }
       const { error } = item
         ? await supabase.from('workout_exercises').update(blockValues).eq('id', item.id)
@@ -391,6 +404,7 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       // Tempo commun : celui de la première série de travail (affichages résumés)
       tempo: first.tempo ?? null,
       force_block_id: null,
+      ...machineValues,
     }
     const { error } = item
       ? await supabase.from('workout_exercises').update(values).eq('id', item.id)
@@ -425,6 +439,8 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
           Exercices sans machine, puis les machines rangées par marque.
         </span>
       </div>
+      {machine && <MachineDefaults exercise={machine} position={machinePosition} brand={machineBrand}
+        onPosition={setMachinePosition} onBrand={setMachineBrand} />}
       {block ? <BlockChoiceInfo block={block} exerciseName={allExercises.find((x) => x.id === block.exercise_id)?.name ?? ''} /> : (<>
       <fieldset className="segmented">
         <legend>Spécialité</legend>
@@ -514,6 +530,45 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
       {error && <p role="alert" className="error">{error}</p>}
       <button type="submit" className="primary">Enregistrer</button>
     </form>
+  )
+}
+
+/**
+ * Position et marque par défaut d'un exercice sur machine, parmi celles de sa fiche.
+ * Présélectionnées en séance ; l'athlète peut en changer par le menu Options.
+ * Un choix n'est proposé que si la fiche en offre plusieurs.
+ */
+function MachineDefaults({ exercise, position, brand, onPosition, onBrand }: {
+  exercise: Exercise; position: string; brand: string
+  onPosition: (value: string) => void; onBrand: (value: string) => void
+}) {
+  const positions = POSITION_ORDER.filter((p) => exercise.positions?.includes(p))
+  const brands = exercise.brands ?? []
+  if (positions.length < 2 && brands.length < 2) return null
+  return (
+    <>
+      <div className="grid-2">
+        {positions.length > 1 && (
+          <div className="field">
+            <label htmlFor="pf-position">Position par défaut</label>
+            <select id="pf-position" value={positions.includes(position as MachinePosition) ? position : ''} onChange={(e) => onPosition(e.target.value)}>
+              <option value="">Comme la fiche</option>
+              {positions.map((p) => <option key={p} value={p}>{POSITION_LABELS[p]}</option>)}
+            </select>
+          </div>
+        )}
+        {brands.length > 1 && (
+          <div className="field">
+            <label htmlFor="pf-brand">Marque par défaut</label>
+            <select id="pf-brand" value={brands.includes(brand) ? brand : ''} onChange={(e) => onBrand(e.target.value)}>
+              <option value="">Comme la fiche</option>
+              {brands.map((b) => <option key={b} value={b}>{b}</option>)}
+            </select>
+          </div>
+        )}
+      </div>
+      <p className="hint">Présélectionnées en séance ; l’athlète peut en changer par le menu Options.</p>
+    </>
   )
 }
 

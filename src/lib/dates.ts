@@ -52,8 +52,9 @@ function formatHoursMinutes(hours: number, minutes: number): string {
 
 /** Durée lisible entre deux horodatages (ms), ex. « 1 h 5 min ». */
 export function formatDuration(startMs: number, endMs: number): string {
-  const duration = Temporal.Instant.fromEpochMilliseconds(startMs)
-    .until(Temporal.Instant.fromEpochMilliseconds(endMs), { largestUnit: 'hours' })
+  // Temporal n'accepte que des millisecondes entières (une durée moyenne peut tomber entre deux)
+  const duration = Temporal.Instant.fromEpochMilliseconds(Math.round(startMs))
+    .until(Temporal.Instant.fromEpochMilliseconds(Math.round(endMs)), { largestUnit: 'hours' })
     .round({ smallestUnit: 'minutes', roundingMode: 'halfExpand' })
   if (duration.hours === 0 && duration.minutes === 0) return '< 1 min'
   return formatHoursMinutes(duration.hours, duration.minutes)

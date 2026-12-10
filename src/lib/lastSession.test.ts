@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupLastSession, prefillWeight, prefillWeights, previousSetAt } from './lastSession'
+import { groupLastSession, historyBrand, historyKey, prefillWeight, prefillWeights, previousSetAt, refillUpdates } from './lastSession'
 import type { PlannedSet } from './setPlan'
 
 const row = (exercise_id: string, session_id: string, set_number: number, weight_kg: number, completed_at: string) =>
@@ -21,6 +21,46 @@ describe('groupLastSession', () => {
     expect(last.get('curl')?.sets.map((s) => s.weight_kg)).toEqual([14, 15, 16])
     expect(last.get('curl')?.date).toBe('2026-11-20')
     expect(last.get('presse')?.sets).toHaveLength(1)
+  })
+})
+
+describe('historique par marque', () => {
+  const brandRow = (session_id: string, brand: string | null, weight_kg: number, completed_at: string) =>
+    ({ ...row('chest', session_id, 1, weight_kg, completed_at), machine_brand: brand })
+  const last = groupLastSession([
+    brandRow('s3', 'Technogym', 50, '2026-11-27T10:00:00Z'),
+    brandRow('s2', 'Matrix', 70, '2026-11-20T10:00:00Z'),
+    brandRow('s1', null, 60, '2026-11-13T10:00:00Z'),
+  ])
+
+  it('une chest press Matrix et une chest press Technogym ont chacune leur dernière séance', () => {
+    expect(last.get(historyKey('chest', 'Matrix'))?.sets[0].weight_kg).toBe(70)
+    expect(last.get(historyKey('chest', 'Technogym'))?.sets[0].weight_kg).toBe(50)
+    // Marque non précisée : son propre historique
+    expect(last.get(historyKey('chest', null))?.sets[0].weight_kg).toBe(60)
+  })
+
+  it('marque retenue : celle choisie, sinon la seule de la fiche', () => {
+    const two = { requires_equipment: true, brands: ['Matrix', 'Technogym'] }
+    expect(historyBrand(two, 'Technogym')).toBe('Technogym')
+    expect(historyBrand(two, null)).toBeNull()
+    expect(historyBrand({ requires_equipment: true, brands: ['Matrix'] })).toBe('Matrix')
+    expect(historyBrand({ requires_equipment: false, brands: [] }, 'Matrix')).toBeNull()
+  })
+
+  it('changement de marque : les séries à faire reprennent la dernière fois sur cette marque', () => {
+    const group = [
+      { id: 'a', set_number: 1, done: true, set_kind: 'normal' },
+      { id: 'b', set_number: 2, done: false, set_kind: 'normal' },
+      { id: 'c', set_number: 3, done: false, set_kind: 'drop' },
+      { id: 'd', set_number: 4, done: false, set_kind: 'normal' },
+    ]
+    const previous = [{ set_number: 1, weight_kg: 40, reps: 12, rpe: null }, { set_number: 2, weight_kg: 45, reps: 10, rpe: null }]
+    expect(refillUpdates(group, previous)).toEqual([
+      { id: 'b', weight_kg: 45, reps: 10 },
+      { id: 'd', weight_kg: 45, reps: 10 },
+    ])
+    expect(refillUpdates(group, undefined)).toEqual([])
   })
 })
 

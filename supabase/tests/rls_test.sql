@@ -37,7 +37,8 @@ set role authenticated;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000a';
 insert into public.exercises (id, name, muscle_group, requires_equipment, material, positions, brands) values
   ('30000000-0000-0000-0000-000000000001', 'Test squat', 'quadriceps', false, 'barre_olympique', '{}', '{}'),
-  ('30000000-0000-0000-0000-000000000002', 'Test presse', 'quadriceps', true, null, '{assis,allonge}', '{Technogym,Matrix}');
+  ('30000000-0000-0000-0000-000000000002', 'Test presse', 'quadriceps', true, null, '{assis,allonge}', '{Technogym,Matrix}'),
+  ('30000000-0000-0000-0000-000000000004', 'Test chest press', 'pectoraux', true, null, '{assis}', '{Matrix}');
 insert into public.programs (id, name, athlete_id) values ('40000000-0000-0000-0000-000000000001', 'Force', '00000000-0000-0000-0000-00000000000b');
 insert into public.workouts (id, program_id, name, position) values
   ('50000000-0000-0000-0000-000000000001', '40000000-0000-0000-0000-000000000001', 'Jambes', 0),
@@ -225,6 +226,26 @@ do $$ declare p integer; begin
   end;
 end $$;
 delete from public.sessions where id = '60000000-0000-0000-0000-000000000009';
+-- Historique par marque : une machine d'une seule marque l'enregistre toujours sur ses séries
+insert into public.sessions (id, name, started_at) values ('60000000-0000-0000-0000-000000000010', 'Libre', now());
+insert into public.session_sets (session_id, exercise_id, exercise_position, set_number, reps, weight_kg, done) values
+  ('60000000-0000-0000-0000-000000000010', '30000000-0000-0000-0000-000000000004', 0, 1, 10, 50, true),
+  ('60000000-0000-0000-0000-000000000010', '30000000-0000-0000-0000-000000000002', 1, 1, 10, 100, true),
+  ('60000000-0000-0000-0000-000000000010', '30000000-0000-0000-0000-000000000001', 2, 1, 5, 80, true);
+update public.session_sets set machine_brand = 'Technogym' where session_id = '60000000-0000-0000-0000-000000000010' and exercise_position = 1;
+update public.sessions set ended_at = now() where id = '60000000-0000-0000-0000-000000000010';
+do $$ begin
+  assert (select machine_brand from public.session_sets where session_id = '60000000-0000-0000-0000-000000000010' and exercise_position = 0) = 'Matrix',
+    'marque unique de la fiche enregistrée sur la série';
+  assert (select machine_brand from public.session_sets where session_id = '60000000-0000-0000-0000-000000000010' and exercise_position = 2) is null,
+    'pas de marque sans machine';
+  update public.session_sets set machine_brand = null where session_id = '60000000-0000-0000-0000-000000000010' and exercise_position = 0;
+  assert (select machine_brand from public.session_sets where session_id = '60000000-0000-0000-0000-000000000010' and exercise_position = 0) = 'Matrix',
+    'la marque unique revient si on la retire';
+  assert (select machine_brand from public.exercise_progress where session_id = '60000000-0000-0000-0000-000000000010'
+          and exercise_id = '30000000-0000-0000-0000-000000000002') = 'Technogym', 'les stats se lisent par marque';
+end $$;
+delete from public.sessions where id = '60000000-0000-0000-0000-000000000010';
 -- Cardio : l'athlète saisit son réalisé (temps, distance, calories, watts) à côté de l'objectif
 insert into public.session_sets (session_id, exercise_id, exercise_position, set_number, reps, weight_kg, specialty,
   target_distance_m, target_duration_sec, distance_m, duration_sec, done)
@@ -461,6 +482,17 @@ end $$;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-00000000000d';
 do $$ declare n int; begin
   assert (select count(*) from public.force_blocks) = 2, 'les blocs forment une bibliothèque partagée entre coachs';
+  update public.force_blocks set name = 'Piraté';
+  get diagnostics n = row_count;
+  assert n = 0, 'un coach ne modifie pas les blocs d''un autre coach';
+  delete from public.force_blocks;
+  get diagnostics n = row_count;
+  assert n = 0, 'ni ne les supprime';
+  insert into public.force_blocks (id, name, exercise_id, steps) values ('80000000-0000-0000-0000-0000000000d1', 'Bloc du coach 2', '30000000-0000-0000-0000-000000000001', '[]');
+  update public.force_blocks set name = 'Bloc du coach 2 modifié' where id = '80000000-0000-0000-0000-0000000000d1';
+  get diagnostics n = row_count;
+  assert n = 1, 'un coach modifie ses propres blocs';
+  delete from public.force_blocks where id = '80000000-0000-0000-0000-0000000000d1';
   assert (select count(*) from public.force_block_progress) = 0, 'un autre coach ne voit pas la progression de l''athlète';
   update public.force_block_progress set next_step = 1;
   get diagnostics n = row_count;
@@ -497,6 +529,27 @@ do $$ begin
   assert (select weight_kg from public.one_rep_maxes where athlete_id = '00000000-0000-0000-0000-00000000000b'
     and exercise_id = '30000000-0000-0000-0000-000000000001' order by tested_on desc, created_at desc limit 1) = 147.5,
     'le 1RM corrigé par le coach passe devant le test du jour';
+end $$;
+
+-- Supprimer un exercice ne doit pas effacer les 1RM ni les objectifs des athlètes
+do $$ begin
+  insert into public.exercises (id, name, muscle_group, requires_equipment, material, positions, brands) values
+    ('30000000-0000-0000-0000-0000000000ff', 'Test doublon', 'pectoraux', false, 'halteres', '{}', '{}');
+  insert into public.one_rep_maxes (athlete_id, exercise_id, weight_kg, tested_on)
+    values ('00000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-0000000000ff', 40, current_date);
+  begin
+    delete from public.exercises where id = '30000000-0000-0000-0000-0000000000ff';
+    assert false, 'un exercice avec un 1RM ne se supprime pas';
+  exception when foreign_key_violation then null;
+  end;
+  delete from public.one_rep_maxes where exercise_id = '30000000-0000-0000-0000-0000000000ff';
+  insert into public.goals (athlete_id, exercise_id, target_1rm_kg)
+    values ('00000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-0000000000ff', 50);
+  begin
+    delete from public.exercises where id = '30000000-0000-0000-0000-0000000000ff';
+    assert false, 'un exercice avec un objectif ne se supprime pas';
+  exception when foreign_key_violation then null;
+  end;
 end $$;
 
 reset role;

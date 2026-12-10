@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useAuth } from '../lib/auth'
+import { useAuth } from '../lib/useAuth'
 import { supabase, unwrap } from '../lib/supabase'
+import { selectAll } from '../lib/selectAll'
 import { byId, useExercises } from '../lib/queries'
 import { useViewedAthlete } from '../lib/athletes'
 import { AthletePicker } from '../components/AthletePicker'
@@ -39,11 +40,13 @@ export default function ProfilePage() {
     queryFn: async () => {
       const [p, weights, maxes, goals, progress] = await Promise.all([
         supabase.from('profiles').select('*').eq('id', athleteId!).single(),
-        supabase.from('body_weights').select('*').eq('athlete_id', athleteId!).order('measured_on'),
+        selectAll((from, to) => supabase.from('body_weights').select('*').eq('athlete_id', athleteId!)
+          .order('measured_on').range(from, to)),
         supabase.from('one_rep_maxes').select('*').eq('athlete_id', athleteId!)
           .order('tested_on', { ascending: false }).order('created_at', { ascending: false }),
         supabase.from('goals').select('*').eq('athlete_id', athleteId!).order('created_at'),
-        supabase.from('exercise_progress').select('exercise_id, estimated_1rm_kg').eq('athlete_id', athleteId!).not('estimated_1rm_kg', 'is', null),
+        selectAll((from, to) => supabase.from('exercise_progress').select('exercise_id, estimated_1rm_kg').eq('athlete_id', athleteId!)
+          .not('estimated_1rm_kg', 'is', null).order('session_id').order('exercise_id').range(from, to)),
       ])
       const profile = unwrap(p) as Profile
       const coach = profile.coach_id
@@ -52,10 +55,10 @@ export default function ProfilePage() {
       return {
         profile,
         coachName: coach?.full_name ?? null,
-        weights: unwrap(weights) as BodyWeight[],
+        weights: weights as BodyWeight[],
         maxes: unwrap(maxes) as OneRepMax[],
         goals: unwrap(goals) as Goal[],
-        progress: unwrap(progress) as Pick<ExerciseProgress, 'exercise_id' | 'estimated_1rm_kg'>[],
+        progress: progress as Pick<ExerciseProgress, 'exercise_id' | 'estimated_1rm_kg'>[],
       }
     },
   })

@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { useAuth } from '../lib/auth'
+import { useAuth } from '../lib/useAuth'
 import { useActiveSession } from '../lib/sessions'
 import { useMyProgram, useNextWorkout } from '../lib/program'
 import type { Workout } from '../lib/types'

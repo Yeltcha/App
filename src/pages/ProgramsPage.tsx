@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
-import { useAuth } from '../lib/auth'
+import { useAuth } from '../lib/useAuth'
 import { supabase, unwrap } from '../lib/supabase'
 import { byId, useProfiles } from '../lib/queries'
 import type { Program, ProgramBlock } from '../lib/types'

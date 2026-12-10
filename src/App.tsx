@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
-import { useAuth, type Mode } from './lib/auth'
+import { useAuth, type Mode } from './lib/useAuth'
 import { useActiveSession, useSessionSets } from './lib/sessions'
 import { Icon, type IconName } from './components/Icon'
 import { Loading } from './components/Feedback'
