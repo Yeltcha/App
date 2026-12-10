@@ -18,6 +18,8 @@ const COACH = { email: 'coach@exemple.fr', password: 'motdepasse-coach', name: '
 const ATHLETE = { email: 'athlete@exemple.fr', password: 'motdepasse-athlete', name: 'Alex Athlète' }
 
 const step = (label) => console.log(`\n▶ ${label}`)
+// Accueil athlète : son titre est la date du jour (« jeudi 10 décembre »)
+const HOME_DATE = /^(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche) /
 function assert(cond, message) {
   if (!cond) throw new Error(`Échec : ${message}`)
   console.log(`  ✓ ${message}`)
@@ -138,9 +140,12 @@ try {
   await athlete.getByLabel('Email').fill(ATHLETE.email)
   await athlete.getByLabel('Mot de passe').fill(ATHLETE.password)
   await athlete.getByRole('button', { name: 'Se connecter' }).click()
-  await athlete.getByRole('heading', { name: /Bonjour Alex/ }).waitFor()
+  await athlete.getByRole('heading', { name: HOME_DATE, level: 1 }).waitFor()
   await athlete.goto(`${APP}/seance`)
-  await athlete.getByRole('list', { name: 'Séances du programme' }).getByRole('button', { name: /Moteur/ }).click()
+  // Séances en cartes empilées : on sort la carte de la pile si besoin, puis on la démarre
+  const card = athlete.getByRole('list', { name: 'Séances du programme' }).locator('.wallet-card', { hasText: 'Moteur' })
+  if (await card.locator('.wallet-head[aria-expanded="false"]').count()) await card.locator('.wallet-head').click()
+  await card.getByRole('button', { name: /^Démarrer / }).click()
   await athlete.getByRole('button', { name: 'C’est parti' }).click()
   await athlete.getByRole('heading', { name: 'SkiErg' }).waitFor()
   const session = await one(admin.from('sessions').select('id').eq('athlete_id', ids.athlete).is('ended_at', null).single())

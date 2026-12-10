@@ -19,6 +19,8 @@ const COACH = { email: 'coach@exemple.fr', password: 'motdepasse-coach', name: '
 const ATHLETE = { email: 'athlete@exemple.fr', password: 'motdepasse-athlete', name: 'Alex Athlète' }
 
 const step = (label) => console.log(`\n▶ ${label}`)
+// Accueil athlète : son titre est la date du jour (« jeudi 10 décembre »)
+const HOME_DATE = /^(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche) /
 function assert(cond, message) {
   if (!cond) throw new Error(`Échec : ${message}`)
   console.log(`  ✓ ${message}`)
@@ -127,7 +129,7 @@ try {
   const page = await athleteContext.newPage()
   watch(page)
   await login(page, ATHLETE)
-  await page.getByRole('heading', { name: /Bonjour Alex/ }).waitFor()
+  await page.getByRole('heading', { name: HOME_DATE, level: 1 }).waitFor()
   await page.getByRole('button', { name: 'Démarrer Jambes' }).click()
   await page.getByRole('button', { name: 'C’est parti' }).click()
   const block = page.getByRole('region', { name: 'Squat barre' })

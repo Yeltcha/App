@@ -16,53 +16,49 @@ Notes de design tenues à jour à chaque passe, pour ne pas refaire deux fois la
 - Fond foncé, ton entre sobre et brut/direct.
 - Direction choisie : « Disques calibrés ».
 
-## Inspirations de Youri (passe 9)
+## Références de Youri (passe 10)
 
-- **Menu « Главная »** : une plaque noire accrochée au bord de l'écran, aux jonctions creusées en arrondi (forme organique), icônes dans des anneaux de progression. C'est la référence du menu.
-- **Dégradés lumineux** (carrousel et formes floues) : lueurs orange, rose, violet et bleu qui se lèvent sur un fond sombre, formes floues, étincelle à quatre branches.
-- **Assistant virtuel** : grand titre d'accueil en deux graisses, tuiles arrondies de couleurs différentes (crème, couleur vive, sombre) imbriquées en grille, boutons noirs, barre du bas flottante.
-- **Typographie Sora** : sans-serif géométrique pensée pour l'écran.
-- On garde l'esprit, sans copier aucune marque.
+- **Verre dépoli sur un orbe orange** : une carte de verre aux bords clairs posée sur une grande forme floue orange, rouge et braise.
+- **Affiche « Warp gradients »** : fond blanc, flous orange à cœur noir, typo géométrique très grasse, beaucoup d'air.
+- **Nuancier « Natural »** : crème `#F4E5C2`, vert `#0B8457`, vert foncé `#096C47`, charbon `#323232`.
+- **Menu radial** (lien Pinterest « Radial menu design ») : un bouton central, les autres entrées en rond autour.
+- Fond clair. On garde l'esprit, sans copier aucune marque.
 
-## Palette « Aurore »
+## Palette « Verre solaire »
 
 | Nom | Hex | Rôle |
 | --- | --- | --- |
-| Encre | `#09080F` | Fond, éclairé par deux aurores floues fixes (aube en haut à droite, nuit en bas à gauche) et un grain fin |
-| Nuit | `#050408` | Plaque du menu, boutons noirs posés sur l'aurore |
-| Verre | blanc 5 à 12 % | Cartes et tuiles sombres, flou 28 px, bord blanc 10 % |
-| Crème | `#F4ECE4` | Tuile claire (poids de corps), bouton choisi de la bascule d'espace |
-| Texte | `#F6F3FB` | Texte principal |
-| Texte 2 | `#AAA5BB` | Texte secondaire |
-| Ambre | `#FFC46B` | Début de l'aube |
-| Corail | `#FF6A4D` | Accent principal (`--accent`) |
-| Rose | `#EC4B8C` | Fin de l'aube |
-| Corail clair | `#FFB08A` | Accent en texte sur l'encre (liens, étiquettes) |
-| Violet, bleu, cyan | `#8D5CFF`, `#3F7CFF`, `#4FD6E8` | Lueurs d'ambiance et séance en cours, jamais pour l'action |
+| Papier | `#FAF7F2` | Fond, éclairé par des soleils flous fixes (en haut à droite, en bas à gauche) et un grain fin |
+| Verre | blanc 52 à 88 % | Cartes et tuiles, flou 24 px, bord blanc, ombre chaude très douce |
+| Charbon | `#323232` | Texte principal, plaque du menu, bouton noir sur le soleil |
+| Texte 2 | `#67625B` | Texte secondaire (au moins 5:1 sur le papier) |
+| Crème | `#F4E5C2` | Carte et bouton choisi de la bascule d'espace |
+| Vert | `#0B8457` | **L'action** : bouton principal, série faite, sélection, séance conseillée dans la fenêtre de démarrage |
+| Vert foncé | `#096C47` | Survol du vert, accent en texte (étiquettes, liens, chiffres mis en avant) |
+| Abricot, orange, orange brûlé | `#FFC98A`, `#FF8A3D`, `#F0621F` | **Le soleil** : dégradé de lumière et de progression |
+| Braise | `#2A1A12` | Cœur sombre des lueurs, jamais en surface |
 
-Le **dégradé d'aube** (125°, ambre → corail → rose) est réservé à l'action et à la progression : bouton principal, onglet Séance, anneaux, jauges, séries faites, jours entraînés, tuile du volume.
-Sur une surface d'aurore (carte de la prochaine séance), l'action principale passe en **bouton noir** et le lien en encre, pour garder le contraste.
-Les **objectifs des blocs** (programmation par blocs) ont chacun une teinte douce, utilisée seulement en liseré, jamais en surface pleine.
+**Arbitrage orange et verts** : l'orange éclaire, le vert agit. Le dégradé orange (le « soleil ») sert à l'ambiance et à la progression : lueurs du fond, soleil de l'accueil, onglet Séance, anneaux, jours entraînés, minuteur de repos, séance conseillée dans la pile. Le vert sert à tout ce qu'on touche pour agir ou valider : bouton principal, case « série faite », option choisie, jour choisi. Le texte sur le soleil est brun très foncé, le texte sur le vert est blanc.
+Les **objectifs des blocs** gardent chacun une teinte douce, en liseré seulement.
 Les couleurs des disques calibrés restent **réservées aux charges** (schéma de barre) :
-rouge 25 kg `#E23A2E`, bleu 20 kg `#2F6BF0`, jaune 15 kg `#F4C21B`, vert 10 kg `#23A55A`, blanc 5 kg `#E9E9E6`.
+rouge 25 kg `#E23A2E`, bleu 20 kg `#2F6BF0`, jaune 15 kg `#F4C21B`, vert 10 kg `#23A55A`, blanc 5 kg `#D9D6CF` (assombri pour se voir sur le papier).
 
 ## Typographie
 
-- **Sora** (variable, 100 à 800) pour tout. Titres en 600 à 700 très serrés (approche négative), grand titre d'accueil en deux graisses (« Bonjour » en 250, le prénom en 700), texte courant en 400, chiffres tabulaires.
+- **Sora** (variable, 100 à 800) pour tout : géométrique, comme la typo des références. Titres en 600 à 700 très serrés, jour de la semaine de l'accueil en 700 très grand, date en 300, texte courant en 400, chiffres tabulaires.
 - Police auto-hébergée (`@fontsource-variable/sora`), licence OFL.
 
 ## Motifs
 
-1. **Le menu en bulle** : gélule noire qui flotte, détachée des bords par une marge. Téléphone : en bas de l'écran, icônes seules (le nom de chaque onglet reste lu par les lecteurs d'écran et s'affiche au survol), onglet Séance au centre en disque d'aube. Ordinateur (64rem et plus, coach comme athlète) : gélule verticale à 1rem du bord gauche, centrée verticalement, avec une lueur violette derrière.
-2. **Les anneaux** : chaque icône du menu est dans un anneau ; l'onglet actif a son anneau plein en dégradé, et l'anneau de l'onglet Séance suit les séries cochées de la séance en cours.
-3. **La carte aurore** (accueil) : la prochaine séance sur une carte sombre où une aurore se lève sous le bouton (aube ; nuit bleue et violette pour une séance en cours), avec une étincelle.
-4. **Les tuiles imbriquées** : crème pour le poids de corps, aube pour le volume, verre sombre pour la régularité.
-5. **Le calendrier en points** (accueil, Régularité) : les 4 dernières semaines en petit calendrier, une ligne par semaine du lundi au dimanche ; les jours d'entraînement deviennent un disque de barre en aube qui luit.
-6. **La barre chargée** : schéma des disques à mettre de chaque côté pour les mouvements à la barre.
-7. **Boutons en pilules** : verre pour le secondaire, aube lumineuse pour l'action principale, noir sur l'aurore. Les actions tertiaires restent du texte souligné corail. Supprimer : un rond en dégradé rouge-orange avec une croix blanche (libellé lu par les lecteurs d'écran et affiché au survol).
-8. **Les sections dépliables** (Profil, Stats) : carte de verre dont tout le titre est un bouton, avec un résumé d'une ligne en dessous (lisible replié) et un chevron dans un anneau, plein en aube quand la section est ouverte. Choix gardé dans le navigateur. Pas de bouton « Tout déplier » : on ouvre chaque section d'un geste. Profil : Informations ouverte au départ.
-9. **Le calendrier de l'historique** : un mois à la fois, jours d'entraînement en disques à lueur d'aube avec un point par séance (trois au plus), jour choisi en disque d'aube plein. Filtre par nom de séance dans un menu déroulant en pilule de verre à droite du titre « Dernières séances » (liseré corail quand une séance est choisie). Les 6 dernières séances en cartes repliables, un bouton rond « + » en verre pour en charger 6 de plus : nom et date (JJ/MM/AAAA) à gauche, nombre de séries en corail clair et durée en minutes à droite, chevron dans un anneau ; types, volume, RPE et bouton « Voir la séance » au dépliage.
-10. Le point médian « · » sert seulement aux petites infos d'une ligne (marque · position, bloc · semaine · séance, RPE · RIR) ; jamais pour enchaîner des phrases ou des actions. Mouvement seulement en réponse à un geste, et coupé si l'utilisateur réduit les animations.
+1. **L'accueil en cercle** (athlète) : la date du jour en grand (« Jeudi », puis « 10 décembre »), puis un disque de verre posé sur un soleil flou. Au centre : « Prochain entraînement », le nom du programme, le nom de la séance et une pastille verte « Démarrer » (ou « Reprendre » pour une séance en cours) ; un appui ouvre la confirmation. Autour, le reste du menu en ronds de verre avec leur nom (Séance en rond charbon, Historique, Stats, Profil, plus Programmes pour un athlète autonome). Pas de barre de menu sur cet écran.
+2. **Les séances en cartes empilées** (onglet Séance) : chaque séance est une carte de couleur qui recouvre la précédente, on ne voit que son haut (numéro, nom). La conseillée est en soleil avec l'étiquette « Conseillée » et ouverte au départ ; les autres prennent tour à tour vert, charbon, crème et vert foncé. Un appui sort la carte de la pile (nombre d'exercices, bouton « Démarrer … »), une seule ouverte à la fois. Même pile pour les autres semaines et les séances bonus.
+3. **Le menu en bulle** (autres écrans) : gélule charbon qui flotte, icônes claires dans des anneaux, onglet Séance au centre en disque de soleil. Ordinateur : gélule verticale à gauche, avec un soleil derrière.
+4. **Les anneaux** : l'onglet actif a son anneau plein en soleil, l'anneau de l'onglet Séance suit les séries cochées.
+5. **La barre chargée** : schéma des disques à mettre de chaque côté pour les mouvements à la barre.
+6. **Boutons en pilules** : verre clair pour le secondaire, vert plein pour l'action principale, charbon sur le soleil. Actions tertiaires en texte souligné vert. Supprimer : un rond en dégradé rouge-orange avec une croix blanche.
+7. **Les sections dépliables** (Profil, Stats) : carte de verre dont tout le titre est un bouton, résumé d'une ligne, chevron dans un anneau, plein en soleil quand la section est ouverte. Profil : Informations ouverte au départ.
+8. **Le calendrier de l'historique** : un mois à la fois, jours d'entraînement en disques à lueur de soleil avec un point par séance (trois au plus), jour choisi en vert plein. Filtre par nom de séance dans une pilule de verre. Séances en cartes repliables, bouton rond « + » pour en charger 6 de plus.
+9. Le point médian « · » sert seulement aux petites infos d'une ligne (marque · position, bloc · semaine · séance, RPE · RIR) ; jamais pour enchaîner des phrases ou des actions. Mouvement seulement en réponse à un geste (carte qui sort de la pile, pression des ronds), coupé si l'utilisateur réduit les animations.
 
 ## Historique des passes
 
@@ -81,3 +77,4 @@ rouge 25 kg `#E23A2E`, bleu 20 kg `#2F6BF0`, jaune 15 kg `#F4C21B`, vert 10 kg `
 - **Passe 9 quinquies** : les haltères deviennent de petits disques de barre (rond, rainure, trou central) pour garder le côté rond, aux mêmes endroits.
 - **Passe 9 sexies** : à la demande de Youri, les boutons Supprimer deviennent un rond en dégradé rouge-orange avec une croix blanche, dans toute l'app (un essai de soulignement en barre olympique a été retiré). Bibliothèque sur une seule page : salles et machines (chaque salle en dépliant, nom seul ; toutes ses machines dans un seul dépliant), puis les exercices. La fiche exercice attache directement salles, marques et types de machine (dont machine assise, debout, allongée) en pastilles, et coche les machines qui correspondent.
 - **Passe 9 septies** : à la demande de Youri, plus de boutons « Tout déplier / Tout replier » (Stats, Profil, programme, séance) ; Informations dépliée par défaut dans le Profil ; « Dernières séances » retirée de l'accueil (l'historique les garde) ; la régularité de l'accueil passe à un petit calendrier des 4 dernières semaines.
+- **Passe 10** : « Verre solaire », d'après les références de Youri (verre dépoli sur orbe orange, affiche « Warp gradients », nuancier « Natural », menu radial). Fond clair, verre blanc, soleils orange flous à cœur de braise, vert pour l'action, charbon pour le texte et le menu. Accueil athlète refait : la date du jour et un menu en cercle autour du prochain entraînement, sans barre de menu ; les tuiles (poids, volume, régularité) et le détail des exercices quittent l'accueil. Onglet Séance : séances en cartes empilées.
