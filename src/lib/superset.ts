@@ -33,6 +33,19 @@ export function supersetSlots(items: { superset_with_previous: boolean }[]): (Su
   })
 }
 
+/**
+ * Nom d'un groupe d'exercices enchaînés selon leur nombre :
+ * biset (2), triset (3), série géante (4 et plus).
+ */
+export function groupKind(size: number): string {
+  if (size <= 2) return 'Biset'
+  if (size === 3) return 'Triset'
+  return 'Série géante'
+}
+
+/** « Biset A », « Triset B »… */
+export const groupLabel = (slot: SupersetSlot) => `${groupKind(slot.size)} ${slot.letter}`
+
 /** Libellé court : « A1 », « A2 »… */
 export const slotLabel = (slot: SupersetSlot) => `${slot.letter}${slot.order}`
 
@@ -71,4 +84,24 @@ export function splitSuperset(exercises: { position: number; group: number | nul
   for (let i = index + 1; i < sorted.length && sorted[i].group === group; i++) positions.push(sorted[i].position)
   const next = Math.max(...sorted.map((e) => e.group ?? -1)) + 1
   return { positions, group: next }
+}
+
+/**
+ * Enchaîner l'exercice `index` avec le suivant dans une séance : le suivant (et ceux déjà
+ * enchaînés avec lui) rejoignent le groupe de l'exercice, qui en reçoit un s'il était seul.
+ * Renvoie les positions à renuméroter et leur numéro de groupe ; null s'ils sont déjà enchaînés.
+ */
+export function joinSuperset(exercises: { position: number; group: number | null }[], index: number): { positions: number[]; group: number } | null {
+  const sorted = [...exercises].sort((a, b) => a.position - b.position)
+  const current = sorted[index]
+  const next = sorted[index + 1]
+  if (!current || !next) return null
+  if (current.group !== null && current.group === next.group) return null
+  const group = current.group ?? Math.max(...sorted.map((e) => e.group ?? -1)) + 1
+  const positions = current.group === null ? [current.position] : []
+  for (let i = index + 1; i < sorted.length; i++) {
+    if (i > index + 1 && (next.group === null || sorted[i].group !== next.group)) break
+    positions.push(sorted[i].position)
+  }
+  return { positions, group }
 }

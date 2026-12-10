@@ -104,3 +104,29 @@ describe('prefillWeights', () => {
     expect(prefillWeights('force', sets, previous, undefined)).toEqual([60, 100, 90, 100])
   })
 })
+
+describe('historique par prise', () => {
+  const gripRow = (session_id: string, set_number: number, grip: 'pronation' | 'supination' | null, grip_width: 'serree' | 'epaules' | 'large' | null, weight_kg: number) =>
+    ({ ...row('tirage', session_id, set_number, weight_kg, '2026-12-01T10:00:00Z'), grip, grip_width })
+
+  it('un triset sur un même exercice garde une dernière performance par prise', () => {
+    // Même séance : pronation largeur d'épaules, supination serrée, pronation large
+    const last = groupLastSession([
+      gripRow('s1', 1, 'pronation', 'epaules', 60),
+      gripRow('s1', 1, 'supination', 'serree', 55),
+      gripRow('s1', 1, 'pronation', 'large', 50),
+      gripRow('s1', 2, 'pronation', 'large', 47.5),
+    ])
+    expect(last.get(historyKey('tirage', null, { grip: 'pronation', grip_width: 'epaules' }))?.sets.map((s) => s.weight_kg)).toEqual([60])
+    expect(last.get(historyKey('tirage', null, { grip: 'supination', grip_width: 'serree' }))?.sets.map((s) => s.weight_kg)).toEqual([55])
+    expect(last.get(historyKey('tirage', null, { grip: 'pronation', grip_width: 'large' }))?.sets.map((s) => s.weight_kg)).toEqual([50, 47.5])
+    // Prise non précisée : l'exercice seul, comme avant
+    expect(last.get('tirage')).toBeUndefined()
+  })
+
+  it('la clé sans prise ne change pas (historique existant)', () => {
+    expect(historyKey('tirage', null, null)).toBe('tirage')
+    expect(historyKey('tirage', 'Matrix', { grip: null, grip_width: null })).toBe('tirage|Matrix')
+    expect(historyKey('tirage', 'Matrix', { grip: 'neutre' })).toBe('tirage|Matrix#neutre/')
+  })
+})

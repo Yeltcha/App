@@ -1,4 +1,5 @@
 import type { PlannedSet, SetKind } from './setPlan'
+import type { Grip, GripWidth } from './grips'
 
 
 export type MuscleGroup =
@@ -205,6 +206,9 @@ export interface WorkoutExercise {
   /** Machine : position et marque par défaut, choisies par le coach (null = celles de la fiche) */
   machine_position?: MachinePosition | null
   machine_brand?: string | null
+  /** Prise (sens et écartement), facultative : chaque prise a son historique */
+  grip?: Grip | null
+  grip_width?: GripWidth | null
 }
 
 export interface Session {
@@ -255,6 +259,9 @@ export interface SessionSet {
   /** Machine : position et marque choisies en séance (null = celles de la fiche) */
   machine_position?: MachinePosition | null
   machine_brand?: string | null
+  /** Prise (sens et écartement) ; null = non précisée */
+  grip?: Grip | null
+  grip_width?: GripWidth | null
   rest_sec: number
   done: boolean
   completed_at: string | null
@@ -297,6 +304,9 @@ export interface ExerciseProgress {
   total_reps: number
   /** Marque de la machine (null : sans machine ou marque non précisée) ; l'historique est séparé par marque */
   machine_brand: string | null
+  /** Prise (null : non précisée) ; l'historique est aussi séparé par prise */
+  grip?: Grip | null
+  grip_width?: GripWidth | null
 }
 
 export interface BodyWeight {

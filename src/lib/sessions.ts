@@ -99,8 +99,8 @@ async function prepareSets(session: Session, workout: Workout, athleteId: string
     const list = plannedSets(p)
     // Charges préremplies, modifiables : voir prefillWeight (dernière fois en bodybuilding, RPE en force),
     // un back-off en % part de la charge de sa top set, un échauffement en % de celle de sa série de travail
-    // Dernière performance sur la même machine : même exercice, même marque
-    const previous = last.get(historyKey(p.exercise_id, historyBrand(exercises.get(p.exercise_id), p.machine_brand)))
+    // Dernière performance sur la même machine et avec la même prise : même exercice, même marque, même prise
+    const previous = last.get(historyKey(p.exercise_id, historyBrand(exercises.get(p.exercise_id), p.machine_brand), p))
     const weights = prefillWeights(p.specialty, list, previous, maxes.get(p.exercise_id))
     return list.map((planned, i) => ({
       session_id: session.id,
@@ -126,6 +126,9 @@ async function prepareSets(session: Session, workout: Workout, athleteId: string
       // Machine : position et marque par défaut du coach, présélectionnées (modifiables par le menu Options)
       machine_position: p.machine_position ?? null,
       machine_brand: p.machine_brand ?? null,
+      // Prise programmée (triset sur un même exercice avec trois prises, par exemple)
+      grip: p.grip ?? null,
+      grip_width: p.grip_width ?? null,
       // Bloc Force : la séance du bloc faite (la progression avance à la fin de la séance)
       ...(blockSteps.has(p.id) ? { force_block_id: blockSteps.get(p.id)!.block.id, force_step: blockSteps.get(p.id)!.step } : {}),
     }))
@@ -133,13 +136,13 @@ async function prepareSets(session: Session, workout: Workout, athleteId: string
   if (sets.length > 0) unwrap(await supabase.from('session_sets').insert(sets))
 }
 
-/** Séries de la dernière séance terminée de l'athlète, pour chaque exercice et chaque marque (clé : historyKey). */
+/** Séries de la dernière séance terminée de l'athlète, pour chaque exercice, chaque marque et chaque prise (clé : historyKey). */
 export async function lastSessionSets(athleteId: string, exerciseIds: string[]): Promise<Map<string, PreviousSession>> {
   if (exerciseIds.length === 0) return new Map()
   const rows = unwrap(
     await supabase
       .from('session_sets')
-      .select('exercise_id, session_id, set_number, weight_kg, reps, rpe, completed_at, machine_brand, sessions!inner(athlete_id, ended_at)')
+      .select('exercise_id, session_id, set_number, weight_kg, reps, rpe, completed_at, machine_brand, grip, grip_width, sessions!inner(athlete_id, ended_at)')
       .eq('sessions.athlete_id', athleteId)
       .not('sessions.ended_at', 'is', null)
       .eq('done', true)

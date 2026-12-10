@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { restsAfter, sessionSupersets, slotLabel, splitSuperset, supersetSlots } from './superset'
+import { groupKind, groupLabel, joinSuperset, restsAfter, sessionSupersets, slotLabel, splitSuperset, supersetSlots } from './superset'
 
 const list = (...flags: boolean[]) => flags.map((superset_with_previous) => ({ superset_with_previous }))
 
@@ -56,5 +56,35 @@ describe('splitSuperset', () => {
     const slots = sessionSupersets(after)
     expect(slots.get(0)?.size).toBe(2)
     expect(slots.get(2)).toBeUndefined()
+  })
+})
+
+describe('groupKind', () => {
+  it('biset, triset, puis série géante', () => {
+    expect(groupKind(2)).toBe('Biset')
+    expect(groupKind(3)).toBe('Triset')
+    expect(groupKind(4)).toBe('Série géante')
+    const slots = supersetSlots(list(false, true, true))
+    expect(groupLabel(slots[0]!)).toBe('Triset A')
+  })
+})
+
+describe('joinSuperset', () => {
+  it('deux exercices seuls forment un biset', () => {
+    expect(joinSuperset([{ position: 0, group: null }, { position: 1, group: null }], 0)).toEqual({ positions: [0, 1], group: 0 })
+  })
+  it('un biset suivi d’un exercice seul devient un triset', () => {
+    const exercises = [{ position: 0, group: 4 }, { position: 1, group: 4 }, { position: 2, group: null }]
+    expect(joinSuperset(exercises, 1)).toEqual({ positions: [2], group: 4 })
+    const map = sessionSupersets(exercises.map((e) => (e.position === 2 ? { ...e, group: 4 } : e)))
+    expect([...map.values()].map(slotLabel)).toEqual(['A1', 'A2', 'A3'])
+  })
+  it('l’exercice suivant entraîne son propre groupe', () => {
+    const exercises = [{ position: 0, group: null }, { position: 1, group: 1 }, { position: 2, group: 1 }, { position: 3, group: null }]
+    expect(joinSuperset(exercises, 0)).toEqual({ positions: [0, 1, 2], group: 2 })
+  })
+  it('déjà enchaînés, ou dernier exercice : rien à faire', () => {
+    expect(joinSuperset([{ position: 0, group: 0 }, { position: 1, group: 0 }], 0)).toBeNull()
+    expect(joinSuperset([{ position: 0, group: null }], 0)).toBeNull()
   })
 })
