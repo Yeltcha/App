@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { ACTIVE_SESSION_KEY, FREE_SESSION_NAME, startSession } from '../lib/sessions'
@@ -24,6 +24,8 @@ export function StartSessionPicker({ athleteId, initial }: StartSessionPickerPro
   const [choice, setChoice] = useState<Workout | null | undefined>(initial)
   const [error, setError] = useState<unknown>(null)
   const [pending, setPending] = useState(false)
+  // Carte ouverte dans la pile : undefined = la conseillée, null = aucune
+  const [open, setOpen] = useState<string | null | undefined>(undefined)
 
   async function onStart(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -73,22 +75,19 @@ export function StartSessionPicker({ athleteId, initial }: StartSessionPickerPro
   const cycle = weekOf ? all.filter((w) => !w.block_id || weekOf.weekWorkouts.includes(w)) : all
   const others = weekOf ? all.filter((w) => !cycle.includes(w)) : []
 
-  function choiceButton(w: ProgramWithWorkouts['workouts'][number], marker: string) {
-    const recommended = w.id === next.data?.id
-    const classes = ['workout-choice', recommended && 'recommended', w.is_bonus && 'bonus'].filter(Boolean).join(' ')
+  // Toutes les piles partagent un seul état : une seule carte ouverte à la fois
+  const opened = open === undefined ? next.data?.id : open
+
+  function wallet(list: ProgramWithWorkouts['workouts'], label: string, marker: (w: ProgramWithWorkouts['workouts'][number], index: number) => string) {
     return (
-      <li key={w.id}>
-        <button type="button" className={classes} onClick={() => setChoice(w)}>
-          <span className="workout-choice-index" aria-hidden="true">{marker}</span>
-          <span className="workout-choice-text">
-            <span className="workout-choice-name">{w.name}</span>
-            <span className="muted small">
-              {w.exerciseCount} exercice{w.exerciseCount > 1 ? 's' : ''}
-            </span>
-          </span>
-          {recommended && <span className="badge">Conseillée</span>}
-        </button>
-      </li>
+      <ul className="wallet" aria-label={label}>
+        {list.map((w, index) => (
+          <WalletCard key={w.id} workout={w} marker={marker(w, index)}
+            skin={w.id === next.data?.id ? 'soleil' : SKINS[list.slice(0, index).filter((o) => o.id !== next.data?.id).length % SKINS.length]!}
+            recommended={w.id === next.data?.id} open={opened === w.id}
+            onToggle={() => setOpen(opened === w.id ? null : w.id)} onStart={() => setChoice(w)} />
+        ))}
+      </ul>
     )
   }
 
@@ -99,25 +98,20 @@ export function StartSessionPicker({ athleteId, initial }: StartSessionPickerPro
           <p className="muted">Programme : {program.data.name}</p>
           {weekOf && <p className="workout-choices-title">{weekOf.block.name} · semaine {weekOf.week} sur {weekOf.block.weeks}</p>}
           {cycle.length > 0 && (
-            <ul className="workout-choices" aria-label={weekOf ? 'Séances de la semaine' : 'Séances du programme'}>
-              {cycle.map((w, index) => choiceButton(w, w.block_id ? String(weekOf!.weekWorkouts.indexOf(w) + 1) : String(index + 1)))}
-            </ul>
+            wallet(cycle, weekOf ? 'Séances de la semaine' : 'Séances du programme',
+              (w, index) => w.block_id ? String(weekOf!.weekWorkouts.indexOf(w) + 1) : String(index + 1))
           )}
           {others.length > 0 && (
             <details className="other-weeks">
               <summary>Autres semaines du programme ({others.length} séances)</summary>
-              <ul className="workout-choices" aria-label="Autres séances du programme">
-                {others.map((w) => choiceButton(w, w.block_id ? `S${w.week}` : '·'))}
-              </ul>
+              {wallet(others, 'Autres séances du programme', (w) => w.block_id ? `S${w.week}` : '·')}
             </details>
           )}
           {bonus.length > 0 && (
             <section className="stack-sm" aria-labelledby="bonus-title">
               <h2 className="workout-choices-title" id="bonus-title">Séances bonus</h2>
               <p className="hint">Hors du cycle, à faire au plaisir : elles ne changent pas la prochaine séance conseillée.</p>
-              <ul className="workout-choices" aria-label="Séances bonus">
-                {bonus.map((w) => choiceButton(w, '★'))}
-              </ul>
+              {wallet(bonus, 'Séances bonus', () => '★')}
             </section>
           )}
         </>
@@ -126,5 +120,42 @@ export function StartSessionPicker({ athleteId, initial }: StartSessionPickerPro
       )}
       <button type="button" className="free-session" onClick={() => setChoice(null)}>Démarrer une séance libre</button>
     </div>
+  )
+}
+
+/** Teintes des cartes de la pile : la conseillée en soleil, les autres tour à tour dans le nuancier */
+const SKINS = ['vert', 'charbon', 'creme', 'foret'] as const
+type Skin = typeof SKINS[number] | 'soleil'
+
+interface WalletCardProps {
+  workout: ProgramWithWorkouts['workouts'][number]
+  marker: string
+  skin: Skin
+  recommended: boolean
+  open: boolean
+  onToggle: () => void
+  onStart: () => void
+}
+
+/**
+ * Une séance en carte, empilée sur les autres comme dans un portefeuille de cartes :
+ * on ne voit que le haut de chaque carte ; un appui la sort de la pile et montre de quoi démarrer.
+ */
+function WalletCard({ workout, marker, skin, recommended, open, onToggle, onStart }: WalletCardProps) {
+  const bodyId = useId()
+  return (
+    <li className={`wallet-card skin-${skin}${open ? ' open' : ''}`}>
+      <button type="button" className="wallet-head" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
+        <span className="wallet-marker" aria-hidden="true">{marker}</span>
+        <span className="wallet-name">{workout.name}</span>
+        {recommended && <span className="wallet-badge">Conseillée</span>}
+      </button>
+      <div className="wallet-body" id={bodyId} hidden={!open}>
+        <p className="wallet-meta">
+          {workout.is_bonus ? 'Séance bonus, ' : ''}{workout.exerciseCount} exercice{workout.exerciseCount > 1 ? 's' : ''}
+        </p>
+        <button type="button" className="wallet-start" onClick={onStart}>Démarrer {workout.name}</button>
+      </div>
+    </li>
   )
 }

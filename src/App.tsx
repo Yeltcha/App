@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router'
+import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { useAuth, type Mode } from './lib/auth'
 import { useActiveSession, useSessionSets } from './lib/sessions'
 import { Icon, type IconName } from './components/Icon'
@@ -118,6 +118,7 @@ function NavRail({ coach, label }: { coach: boolean; label: string }) {
 
 export function App() {
   const { session, loading, mustSetPassword, profile, mode, isAutonomous } = useAuth()
+  const { pathname } = useLocation()
 
   if (loading) return <main className="page"><Loading /></main>
   if (!session) return <LoginPage />
@@ -127,7 +128,7 @@ export function App() {
   const home = coach ? '/athletes' : '/'
 
   return (
-    <div className={coach ? 'shell coach' : 'shell'}>
+    <div className={coach ? 'shell coach' : pathname === '/' ? 'shell home-shell' : 'shell'}>
       <header className="top-bar">
         <a href={home} className="brand">
           <span className="brand-mark" aria-hidden="true" />
@@ -175,7 +176,8 @@ export function App() {
         </Suspense>
       </main>
 
-      <NavRail coach={coach} label={coach ? 'Espace coach' : 'Navigation principale'} />
+      {/* L'accueil athlète porte son propre menu, en cercle autour du prochain entraînement */}
+      {(coach || pathname !== '/') && <NavRail coach={coach} label={coach ? 'Espace coach' : 'Navigation principale'} />}
     </div>
   )
 }

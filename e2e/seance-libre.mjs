@@ -18,6 +18,8 @@ mkdirSync(SHOTS, { recursive: true })
 const ATHLETE = { email: 'athlete@exemple.fr', password: 'motdepasse-athlete', name: 'Alex Athlète' }
 
 const step = (label) => console.log(`\n▶ ${label}`)
+// Accueil athlète : son titre est la date du jour (« jeudi 10 décembre »)
+const HOME_DATE = /^(lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche) /
 function assert(cond, message) {
   if (!cond) throw new Error(`Échec : ${message}`)
   console.log(`  ✓ ${message}`)
@@ -223,7 +225,7 @@ try {
   await shot(athlete, 'libre-seance')
   await athlete.getByRole('button', { name: 'Abandonner' }).click()
   await athlete.getByRole('dialog').getByRole('button', { name: 'Abandonner' }).click()
-  await athlete.getByRole('heading', { name: /Bonjour/ }).waitFor()
+  await athlete.getByRole('heading', { name: HOME_DATE, level: 1 }).waitFor()
 
   step('Séance programmée : disques seulement pour la force à la barre libre')
   const program = await one(admin.from('programs').insert({ name: 'Force', athlete_id: athleteId, created_by: athleteId }).select().single())
