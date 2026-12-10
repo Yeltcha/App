@@ -427,7 +427,14 @@ legend { font-weight: 500; padding-inline: 0.25rem; }
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--texte);
+  text-decoration: none;
+  transition: transform 0.15s ease;
 }
+.user-name:hover { transform: scale(1.06); }
+.user-name:focus-visible { outline: 2px solid var(--vert); outline-offset: 2px; }
+/* Sur le profil : l'anneau s'épaissit en soleil, comme l'onglet actif du menu */
+.user-name[aria-current='page'] { border-width: 3px; background: linear-gradient(var(--creme), var(--creme)) padding-box, var(--degrade) border-box; }
+@media (prefers-reduced-motion: reduce) { .user-name { transition: none; } .user-name:hover { transform: none; } }
 
 /* Bascule d'espace (compte coach et athlète) : deux boutons en gélule, le choisi en crème */
 .mode-switch {
