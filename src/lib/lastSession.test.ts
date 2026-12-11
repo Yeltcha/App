@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { groupLastSession, historyBrand, historyKey, prefillWeight, prefillWeights, previousSetAt, refillUpdates } from './lastSession'
+import { groupLastSession, historyBrand, historyKey, prefillWeight, prefillWeights, previousSetAt, refillUpdates, maxFor } from './lastSession'
+import type { ReferenceMax } from './oneRepMax'
 import type { PlannedSet } from './setPlan'
 
 const row = (exercise_id: string, session_id: string, set_number: number, weight_kg: number, completed_at: string) =>
@@ -139,5 +140,27 @@ describe('dernière performance sans les drop sets', () => {
     })
     const last = groupLastSession([row(1, 100), row(2, 80, 'drop'), row(3, 100), row(4, 80, 'drop')]).get('e')!
     expect(last.sets.map((s) => s.weight_kg)).toEqual([100, 100])
+  })
+})
+
+const estimate = (kg: number): ReferenceMax => ({ kg, source: 'estimé', date: '2026-12-01' })
+
+describe('maxFor', () => {
+  const maxes = new Map<string, ReferenceMax>([
+    ['chest', estimate(80)],
+    [historyKey('chest', 'Matrix'), estimate(80)],
+    [historyKey('chest', 'Technogym'), estimate(60)],
+  ])
+
+  it('1RM estimé sur la marque de la machine, sans mélanger les marques', () => {
+    expect(maxFor(maxes, 'chest', 'Technogym')?.kg).toBe(60)
+    expect(maxFor(maxes, 'chest', 'Matrix')?.kg).toBe(80)
+    expect(maxFor(maxes, 'chest', 'Hammer Strength')).toBeUndefined()
+  })
+
+  it('sans marque : la référence de l’exercice ; un 1RM testé vaut pour toutes les marques', () => {
+    expect(maxFor(maxes, 'chest', null)?.kg).toBe(80)
+    const tested = new Map<string, ReferenceMax>([['chest', { kg: 90, source: 'test', date: '2026-12-01' }]])
+    expect(maxFor(tested, 'chest', 'Technogym')?.kg).toBe(90)
   })
 })
