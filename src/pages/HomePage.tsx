@@ -18,8 +18,8 @@ function todayParts(): { weekday: string, day: string } {
 }
 
 interface HubState {
-  label: string
-  program?: string
+  /** Au-dessus du titre, seulement quand l'état n'est pas évident (séance en cours, programme terminé…) */
+  label?: string
   title: string
   cue: string
   /** Nom lu par les lecteurs d'écran (et par les tests) */
@@ -29,11 +29,11 @@ interface HubState {
 
 /**
  * Accueil athlète : la date du jour, puis un menu central en cercle.
- * Au centre, le prochain entraînement (programme et séance, sans le détail) ;
- * autour, le reste du menu. Pas de barre de menu sur cet écran.
+ * Au centre, le prochain entraînement (le nom de la séance seul) ;
+ * autour, le reste du menu, puis le bouton Mes programmes. Pas de barre de menu sur cet écran.
  */
 export function HomePage() {
-  const { profile, isAutonomous } = useAuth()
+  const { profile, isAutonomous, modes, setMode } = useAuth()
   const navigate = useNavigate()
   const userId = profile?.id
   const active = useActiveSession(userId)
@@ -57,12 +57,12 @@ export function HomePage() {
   } else if (next.data) {
     const workout = next.data
     hub = {
-      label: 'Prochain entraînement', program: program.data?.name, title: workout.name, cue: 'Démarrer',
+      title: workout.name, cue: 'Démarrer',
       name: `Démarrer ${workout.name}`, onClick: () => openPicker(workout),
     }
   } else if (!loading && program.data && program.data.workouts.length > 0) {
     hub = {
-      label: finished ? 'Programme terminé' : 'Séances bonus', program: program.data.name,
+      label: finished ? 'Programme terminé' : 'Séances bonus',
       title: finished ? 'Bravo !' : 'Au choix', cue: 'Choisir',
       name: 'Choisir une séance', onClick: () => navigate('/seance'),
     }
@@ -77,7 +77,6 @@ export function HomePage() {
     { to: '/seance', label: 'Séance', icon: 'dumbbell' },
     { to: '/historique', label: 'Historique', icon: 'history' },
     { to: '/stats', label: 'Stats', icon: 'chart' },
-    ...(isAutonomous ? [{ to: '/programmes', label: 'Programmes', icon: 'list' as IconName }] : []),
   ]
   // En cercle autour du centre : quatre entrées sur les diagonales, sinon réparties à partir du haut
   const start = menu.length === 4 ? -135 : -90
@@ -96,8 +95,7 @@ export function HomePage() {
         <div className="orbit-sun" aria-hidden="true" />
         {hub ? (
           <button type="button" className="hub" onClick={hub.onClick} aria-label={hub.name}>
-            <span className="hub-label">{hub.label}</span>
-            {hub.program && <span className="hub-program">{hub.program}</span>}
+            {hub.label && <span className="hub-label">{hub.label}</span>}
             <span className="hub-title">{hub.title}</span>
             <span className="hub-cue" aria-hidden="true">{hub.cue}</span>
           </button>
@@ -117,6 +115,21 @@ export function HomePage() {
           </ul>
         </nav>
       </div>
+
+      {/* Mes programmes : la page de l'athlète autonome, sinon l'espace coach */}
+      {(isAutonomous || modes.includes('coach')) && (
+        <button
+          type="button"
+          className="home-programs"
+          onClick={() => {
+            if (!isAutonomous) setMode('coach')
+            navigate('/programmes')
+          }}
+        >
+          <Icon name="list" />
+          Mes programmes
+        </button>
+      )}
 
       <Dialog open={picker !== undefined} onClose={() => setPicker(undefined)} title="Démarrer une séance">
         {picker && userId && <StartSessionPicker key={picker.key} athleteId={userId} initial={picker.initial} />}
