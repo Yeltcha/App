@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router'
 import { useAuth, type Mode } from './lib/useAuth'
 import { useActiveSession, useSessionSets } from './lib/sessions'
 import { Icon, type IconName } from './components/Icon'
@@ -79,9 +79,8 @@ function NavRail({ coach, label }: { coach: boolean; label: string }) {
       <svg className="nav-defs" aria-hidden="true" width="0" height="0" focusable="false">
         <defs>
           <linearGradient id="nav-aube" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="var(--aube-1)" />
-            <stop offset="50%" stopColor="var(--aube-2)" />
-            <stop offset="100%" stopColor="var(--aube-3)" />
+            <stop offset="0%" stopColor="#c4ecee" />
+            <stop offset="100%" stopColor="var(--aube-1)" />
           </linearGradient>
         </defs>
       </svg>
@@ -128,6 +127,7 @@ export function App() {
   return (
     <div className={coach ? 'shell coach' : pathname === '/' ? 'shell home-shell' : 'shell'}>
       <header className="top-bar">
+        <Link to={home} className="brand">Praug</Link>
         <ModeSwitch />
         {/* Les initiales du compte mènent au profil (plus d'entrée Profil dans le menu) */}
         <NavLink to="/profil" className="user-name" title={`Profil${profile?.full_name ? ` de ${profile.full_name}` : ''}`}>

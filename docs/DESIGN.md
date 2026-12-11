@@ -24,7 +24,24 @@ Notes de design tenues à jour à chaque passe, pour ne pas refaire deux fois la
 - **Menu radial** (lien Pinterest « Radial menu design ») : un bouton central, les autres entrées en rond autour.
 - Fond clair. On garde l'esprit, sans copier aucune marque.
 
-## Palette « Verre solaire »
+## Passe 11 « Lagon » (palette actuelle)
+
+Brief de Youri : fond clair mais thème marin ; boutons et contrastes dans les teintes entre **Blue Lagoon `#0E6873`** et **Black Pearl `#1A2C30`** ; plus de petits disques « logo » ; le nom Praug revient en haut à gauche, sans disque ; boutons et barre de menu légèrement transparents ; plus de gris charbon.
+
+| Nom | Hex | Rôle |
+| --- | --- | --- |
+| Écume | `#F2F7F7` | Fond, éclairé par des lueurs de lagon floues et un grain fin |
+| Blue Lagoon | `#0E6873` | **L'action** (à 86 % d'opacité, flou derrière) : bouton principal, série faite, sélection |
+| Entre-deux | `#12545D`, `#164048` | Survol, accent en texte, fin du dégradé |
+| Black Pearl | `#1A2C30` | Texte principal ; plaque du menu et bascule d'espace à 80 % d'opacité avec flou |
+| Texte 2 | `#4A6266` | Texte secondaire, gris bleuté (au moins 5,5:1 sur l'écume) |
+| Eau claire | `#5FB0B6` | Début du dégradé de progression (anneaux, barres), anneau du menu |
+| Écume foncée | `#D5EBEC` | Bouton choisi de la bascule d'espace, tuile claire |
+| Rouge profond | dégradé `#E26252` → `#A02828` | Bouton Supprimer uniquement |
+
+Les variables historiques (`--vert`, `--charbon`, `--aube-*`, `--creme`) pointent vers ces teintes pour ne pas toucher aux composants. Les jours entraînés du calendrier sont de simples points ronds.
+
+## Palette « Verre solaire » (passe 10, remplacée)
 
 | Nom | Hex | Rôle |
 | --- | --- | --- |
