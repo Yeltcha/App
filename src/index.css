@@ -52,7 +52,7 @@
   --degrade: linear-gradient(125deg, rgb(95 176 182 / 0.9) 0%, rgb(14 104 115 / 0.9) 50%, rgb(22 64 72 / 0.9) 100%);
   --action-verre: rgb(14 104 115 / 0.86);
   --action-verre-fort: rgb(18 84 93 / 0.9);
-  --nuit-verre: rgb(26 44 48 / 0.8);
+  --nuit-verre: rgb(26 44 48 / 0.9);
   --action: var(--action-verre);
 
   /* Disques calibrés : uniquement dans le schéma de barre chargée */
@@ -119,6 +119,8 @@
 *, *::before, *::after { box-sizing: border-box; }
 
 html {
+  /* Rien ne doit élargir la page sur téléphone (halo de l'accueil compris) : sinon iOS dézoome tout l'écran */
+  overflow-x: clip;
   scroll-padding-block-end: calc(var(--tab-bar-height) + 7rem + env(safe-area-inset-bottom, 0px));
 }
 
@@ -958,6 +960,13 @@ dialog::backdrop {
 .set-summary { margin: 0; padding-inline-start: 1.5rem; display: grid; gap: 0.2rem; font-size: var(--step-1); font-weight: 500; }
 .exercise-plan { display: grid; gap: 0.25rem; }
 .plan-row { padding-block: 0.45rem; border-block-end: 1px solid var(--line); }
+/* Ligne d'exercice du programme : le texte prend la place, les actions passent dessous et se replient
+   sur téléphone au lieu de déborder de l'écran */
+.plan-row > .item-text { flex: 1 1 15rem; min-inline-size: 0; }
+.plan-row > .row:last-child { flex-wrap: wrap; justify-content: flex-end; gap: 0.35rem; margin-inline-start: auto; }
+.plan-row > .row:last-child { gap: 0.25rem; }
+.plan-row > .row:last-child > .icon-button { inline-size: 2.4rem; min-inline-size: 2.4rem; }
+.plan-row > .row:last-child > button:not(.icon-button, .delete-button) { min-block-size: 2.4rem; padding-inline: 0.8rem; font-size: var(--step--1); white-space: nowrap; }
 
 /* Barre chargée (schéma des disques) */
 .bar-load { display: inline-flex; align-items: center; gap: 0.75rem; min-block-size: 48px; }
