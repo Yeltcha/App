@@ -686,7 +686,7 @@ try {
 
   step('L’athlète autonome crée sa propre programmation')
   await athlete.goto(APP)
-  await athlete.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Programmes' }).click()
+  await athlete.getByRole('button', { name: 'Mes programmes' }).click()
   await athlete.getByRole('heading', { name: 'Ma programmation' }).waitFor()
   assert(!(await athlete.getByText('Force 5x5').count()), 'le programme du coach n’apparaît pas dans sa programmation')
   await athlete.getByRole('button', { name: '+ Nouveau programme' }).click()

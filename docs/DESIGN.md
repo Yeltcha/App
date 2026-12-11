@@ -39,6 +39,8 @@ Brief de Youri : fond clair mais thème marin ; boutons et contrastes dans les t
 | Écume foncée | `#D5EBEC` | Bouton choisi de la bascule d'espace, tuile claire |
 | Rouge profond | dégradé `#E26252` → `#A02828` | Bouton Supprimer uniquement |
 
+Ajustements (passe 11 b) : fond d'écume uni, sans halos dans les coins (seule la lueur du cercle de l'accueil reste) ; au centre de l'accueil, le nom de la séance seul (plus de « Prochain entraînement » ni de nom de programme) ; un bouton de verre « Mes programmes » sous le cercle ; cartes en pile (Wallet) translucides à 78-84 % avec flou.
+
 Les variables historiques (`--vert`, `--charbon`, `--aube-*`, `--creme`) pointent vers ces teintes pour ne pas toucher aux composants. Les jours entraînés du calendrier sont de simples points ronds.
 
 ## Palette « Verre solaire » (passe 10, remplacée)
