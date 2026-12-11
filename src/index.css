@@ -50,8 +50,6 @@
 
   /* Légèrement transparent : le verre et le fond transparaissent dans les boutons */
   --degrade: linear-gradient(125deg, rgb(95 176 182 / 0.9) 0%, rgb(14 104 115 / 0.9) 50%, rgb(22 64 72 / 0.9) 100%);
-  /* Forme du halo de l'accueil (2e dessin de Youri) : trois pointes, côtés creusés ; une vers le bord gauche, une vers le coin haut droit, une vers le bas à droite */
-  --halo-forme: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M9 44 C 25 32 50 28 62 19 C 70 13 78 6 87 0 C 82 14 76 28 75 45 C 74 62 76 80 79 100 C 72 92 66 85 56 76 C 44 66 30 58 8 51 C 4 49 4 46 9 44 Z'/%3E%3C/svg%3E");
   --action-verre: rgb(14 104 115 / 0.86);
   --action-verre-fort: rgb(18 84 93 / 0.9);
   --nuit-verre: rgb(26 44 48 / 0.8);
@@ -660,23 +658,53 @@ details > summary {
   aspect-ratio: 1;
   isolation: isolate;
 }
-/* Le halo : une voile à trois pointes aux côtés creusés, étirée vers le bord gauche, le coin
-   haut droit et le bas à droite (dessin de Youri). La forme est sur ::before (masque), le flou sur le parent pour adoucir ses bords. */
+/* Le halo : des nappes de lumière du lagon superposées, comme de l'eau éclairée par en dessous.
+   Un cœur profond derrière le cercle, deux longues nappes inclinées en sens contraires qui
+   débordent largement du cercle, très floues, qui dérivent lentement. */
 .orbit-sun {
   position: absolute;
-  inset: -36% -22%;
+  inset: -30% -18%;
   z-index: -1;
-  filter: blur(20px);
-  opacity: 0.9;
   pointer-events: none;
+  filter: blur(16px);
+  opacity: 0.92;
+  background: radial-gradient(closest-side at 50% 50%, rgb(22 64 72 / 0.85) 0%, rgb(14 104 115 / 0.6) 26%, rgb(95 176 182 / 0.15) 50%, transparent 64%);
 }
-.orbit-sun::before {
+.orbit-sun::before,
+.orbit-sun::after {
   content: '';
   position: absolute;
-  inset: 0;
-  background: radial-gradient(closest-side, var(--aube-3) 0%, var(--aube-2) 26%, var(--aube-1) 55%, rgb(150 210 212 / 0.5) 85%, rgb(150 210 212 / 0.2) 100%);
-  -webkit-mask: var(--halo-forme) center / 100% 100% no-repeat;
-  mask: var(--halo-forme) center / 100% 100% no-repeat;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  translate: -50% -50%;
+  border-radius: 62% 38% 55% 45% / 48% 60% 40% 52%;
+  animation: halo-derive 22s ease-in-out infinite alternate;
+}
+/* Nappe longue, vers le haut à droite et le bas à gauche */
+.orbit-sun::before {
+  inline-size: 100%;
+  block-size: 26%;
+  inset-block-start: 46%;
+  rotate: -34deg;
+  background: linear-gradient(90deg, rgb(150 210 212 / 0) 0%, rgb(95 176 182 / 0.75) 22%, rgb(14 104 115 / 0.85) 50%, rgb(95 176 182 / 0.7) 78%, rgb(150 210 212 / 0) 100%);
+}
+/* Nappe plus claire et plus courte, inclinée dans l'autre sens, un peu plus basse */
+.orbit-sun::after {
+  inline-size: 86%;
+  block-size: 20%;
+  inset-inline-start: 46%;
+  inset-block-start: 58%;
+  rotate: 24deg;
+  background: linear-gradient(90deg, rgb(190 230 231 / 0) 0%, rgb(150 210 212 / 0.85) 28%, rgb(95 176 182 / 0.8) 62%, rgb(190 230 231 / 0) 100%);
+  animation-duration: 28s;
+  animation-direction: alternate-reverse;
+}
+@keyframes halo-derive {
+  from { transform: rotate(-6deg) scale(1); }
+  to { transform: rotate(6deg) scale(1.08); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .orbit-sun::before, .orbit-sun::after { animation: none; }
 }
 .hub {
   position: absolute;
