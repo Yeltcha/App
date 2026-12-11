@@ -4,7 +4,8 @@ import { supabase } from '../lib/supabase'
 import { byId, useExercises } from '../lib/queries'
 import { POSITION_LABELS, SPECIALTY_LABELS, type Exercise, type MachinePosition, type Specialty, type Workout, type WorkoutExercise } from '../lib/types'
 import { decimalText, formatKg, formatNumber, parseDecimal } from '../lib/numbers'
-import { plannedRpeLoad, type ReferenceMax } from '../lib/oneRepMax'
+import { maxFor, plannedRpeLoad, type ReferenceMax } from '../lib/oneRepMax'
+import { historyBrand } from '../lib/lastSession'
 import { formatRpe, RPE_VALUES, rirFor } from '../lib/rpe'
 import { describeTempo, parseTempo } from '../lib/tempo'
 import { formatShortDate } from '../lib/dates'
@@ -107,7 +108,7 @@ export function WorkoutBody({ workout, maxes, assigned, onChanged, onError }: {
                   </button>
                 </li>
               )}
-              <PlanRow item={we} index={ei} count={list.length} max={maxes?.get(we.exercise_id)} slot={slots[ei]}
+              <PlanRow item={we} index={ei} count={list.length} max={maxFor(maxes, we.exercise_id, historyBrand(exerciseNames.get(we.exercise_id), we.machine_brand))} slot={slots[ei]}
                 onEdit={() => setEditing({ item: we })}
                 onVariant={we.specialty === 'cardio' || we.force_block_id ? undefined : () => addVariant(ei)}
                 onMove={(d) => moveExercise(ei, d)}
@@ -317,8 +318,6 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
   const [error, setError] = useState<string | null>(null)
   const cardio = specialty === 'cardio'
   const targetRpe = !cardio && rpe ? Number(rpe) : null
-  const max = maxes?.get(exerciseId)
-  const rpeLoad = targetRpe !== null ? plannedRpeLoad({ specialty, target_rpe: targetRpe, rep_min: Number(repMin) }, max) : null
 
   const allExercises = exercises.data ?? []
   const choices = exerciseChoices(allExercises)
@@ -329,6 +328,9 @@ function PlanForm({ workout, item, nextPosition, assigned, maxes, onDone }: {
     machine_position: machine?.positions?.includes(machinePosition as MachinePosition) ? machinePosition as MachinePosition : null,
     machine_brand: machine?.brands?.includes(machineBrand) ? machineBrand : null,
   }
+  // 1RM de référence : estimé sur la marque par défaut de la machine (un 1RM testé vaut pour toutes)
+  const max = maxFor(maxes, exerciseId, historyBrand(machine, machineValues.machine_brand))
+  const rpeLoad = targetRpe !== null ? plannedRpeLoad({ specialty, target_rpe: targetRpe, rep_min: Number(repMin) }, max) : null
   // Prise : seulement hors cardio
   const gripValues = {
     grip: specialty !== 'cardio' && isGrip(grip) ? grip : null,

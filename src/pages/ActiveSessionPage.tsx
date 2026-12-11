@@ -599,7 +599,7 @@ function SessionRunner({ session }: { session: Session }) {
               {grip && <span className="grip-chip">{grip}</span>}
               {exercise?.requires_equipment && <span>{setupLabel(exercise, { position: group[0].machine_position, brand: group[0].machine_brand })}</span>}
               {!cardio && <span>{prev?.sets.length
-                ? `Dernière fois${prev.date ? ` (${formatShortDate(prev.date)})` : ''} : ${prev.sets.map((p) => `${formatNumber(p.weight_kg)} × ${p.reps}`).join(' · ')}`
+                ? `Dernière fois${prev.date ? ` (${formatShortDate(prev.date)})` : ''} : ${prev.sets.map(describePrevious).join(' · ')}`
                 : grip ? 'Première fois avec cette prise'
                   : historyBrand(exercise, group[0].machine_brand) ? 'Première fois sur cette machine' : 'Première fois sur cet exercice'}</span>}
             </p>
@@ -1003,7 +1003,7 @@ function SetRow({ set, exerciseName, cardio, showTarget, label: shown, before, o
           onBlur={(e) => commitWeight(e.currentTarget)} />
         {before && !cardio && (
           <span className="set-before" title="La même série, la dernière fois">
-            <span className="visually-hidden">La dernière fois : </span>{formatNumber(before.weight_kg)} × {before.reps}
+            <span className="visually-hidden">La dernière fois : </span>{describePrevious(before)}
           </span>
         )}
       </td>
@@ -1246,6 +1246,11 @@ function GripPicker({ exerciseName, value, onSave }: {
       <button type="submit" className="primary">Enregistrer</button>
     </form>
   )
+}
+
+/** Une série de la dernière fois : « 40 × 12 », avec le RPE ressenti s'il a été noté (« 40 × 12 @8 »). */
+function describePrevious(p: PreviousSet): string {
+  return `${formatNumber(p.weight_kg)} × ${p.reps}${p.rpe !== null ? ` @${formatRpe(p.rpe)}` : ''}`
 }
 
 /** Choix de la position ou de la marque de la machine pour la séance ; « Comme la fiche » revient au choix par défaut. */
