@@ -686,7 +686,8 @@ try {
 
   step('L’athlète autonome crée sa propre programmation')
   await athlete.goto(APP)
-  await athlete.getByRole('link', { name: 'Mes séances' }).click()
+  await athlete.goto(`${APP}/seance`)
+  await athlete.getByRole('link', { name: 'Voir toutes mes séances' }).click()
   await athlete.getByRole('heading', { name: 'Mes séances' }).waitFor()
   await athlete.getByRole('link', { name: 'Modifier ma programmation' }).click()
   await athlete.getByRole('heading', { name: 'Ma programmation' }).waitFor()

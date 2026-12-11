@@ -3,10 +3,15 @@ import { Link, useNavigate } from 'react-router'
 import { useAuth } from '../lib/useAuth'
 import { useActiveSession } from '../lib/sessions'
 import { useMyProgram, useNextWorkout } from '../lib/program'
-import type { Workout } from '../lib/types'
+import { useQuery } from '@tanstack/react-query'
+import { supabase, unwrap } from '../lib/supabase'
+import { formatDuration, formatLongDate, formatShortDate, localDateOf } from '../lib/dates'
+import type { SessionSummary, Workout } from '../lib/types'
 import { Dialog } from '../components/Dialog'
 import { StartSessionPicker } from '../components/StartSessionPicker'
 import { Icon, type IconName } from '../components/Icon'
+
+const duration = (s: SessionSummary) => formatDuration(Date.parse(s.started_at), Date.parse(s.ended_at))
 
 /** « jeudi » et « 10 décembre » */
 function todayParts(): { weekday: string, day: string } {
@@ -30,7 +35,7 @@ interface HubState {
 /**
  * Accueil athlète : la date du jour, puis un menu central en cercle.
  * Au centre, le prochain entraînement (le nom de la séance seul) ;
- * autour, le reste du menu, puis le bouton Mes séances. Pas de barre de menu sur cet écran.
+ * autour, le reste du menu, puis une bulle « Ma dernière séance ». Pas de barre de menu sur cet écran.
  */
 export function HomePage() {
   const { profile } = useAuth()
@@ -39,6 +44,12 @@ export function HomePage() {
   const active = useActiveSession(userId)
   const next = useNextWorkout(userId)
   const program = useMyProgram(userId)
+  const last = useQuery({
+    queryKey: ['summaries', userId, 'last'],
+    enabled: Boolean(userId),
+    queryFn: async () => (unwrap(await supabase.from('session_summaries').select('*').eq('athlete_id', userId!)
+      .order('started_at', { ascending: false }).limit(1)) as SessionSummary[])[0] ?? null,
+  })
   // Fenêtre de démarrage : undefined = fermée ; null = séance libre
   const [picker, setPicker] = useState<{ key: number, initial: Workout | null } | undefined>(undefined)
   const openPicker = (initial: Workout | null) => setPicker((prev) => ({ key: (prev?.key ?? 0) + 1, initial }))
@@ -116,11 +127,20 @@ export function HomePage() {
         </nav>
       </div>
 
-      {/* Mes séances : le programme en cours, séance par séance */}
-      <Link to="/mes-seances" className="button home-programs">
-        <Icon name="list" />
-        Mes séances
-      </Link>
+      {/* Ma dernière séance : petite bulle d'info sous le cercle (nom, date, durée), vers son détail */}
+      {last.data && (
+        <Link to={`/historique/${last.data.session_id}`} className="home-last"
+          aria-label={`Ma dernière séance : ${last.data.name}, ${formatLongDate(localDateOf(last.data.started_at))}, ${duration(last.data)}`}>
+          <span className="home-last-label">Ma dernière séance</span>
+          <span className="home-last-line">
+            <span className="home-last-name">{last.data.name}</span>
+            <span className="home-last-facts">
+              <time dateTime={localDateOf(last.data.started_at)}>{formatShortDate(localDateOf(last.data.started_at))}</time>
+              {' · '}{duration(last.data)}
+            </span>
+          </span>
+        </Link>
+      )}
 
       <Dialog open={picker !== undefined} onClose={() => setPicker(undefined)} title="Démarrer une séance">
         {picker && userId && <StartSessionPicker key={picker.key} athleteId={userId} initial={picker.initial} />}

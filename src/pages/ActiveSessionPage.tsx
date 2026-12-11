@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../lib/useAuth'
 import { supabase, unwrap } from '../lib/supabase'
@@ -42,6 +42,8 @@ export default function ActiveSessionPage() {
       <div className="stack">
         <h1>Démarrer une séance</h1>
         {profile && <StartSessionPicker athleteId={profile.id} />}
+        {/* Le programme en cours en entier (et, pour l'athlète autonome, sa programmation) */}
+        <Link to="/mes-seances" className="start-all-sessions">Voir toutes mes séances</Link>
       </div>
     )
   }
