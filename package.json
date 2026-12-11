@@ -20,6 +20,7 @@
     "test:e2e:muscles": "node e2e/muscles.mjs",
     "test:e2e:marques": "node e2e/marques.mjs",
     "test:e2e:drop-sets": "node e2e/drop-sets.mjs",
+    "test:e2e:mes-seances": "node e2e/mes-seances.mjs",
     "typecheck": "tsc -b",
     "db:start": "supabase start",
     "db:reset": "supabase db reset"

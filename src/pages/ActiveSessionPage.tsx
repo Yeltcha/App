@@ -138,6 +138,12 @@ function SessionRunner({ session }: { session: Session }) {
   })
 
   const groups = useMemo(() => groupByExercise(sets.data ?? []), [sets.data])
+  // Au démarrage, seul le premier exercice est déplié : les autres attendent leur tour
+  const firstPosition = groups[0]?.[0]
+  useEffect(() => {
+    if (folded.fresh && firstPosition !== undefined) folded.seed(groups.slice(1).map(([p]) => String(p)))
+  }, [folded, firstPosition, groups])
+  const isFolded = (position: number) => folded.fresh ? position !== firstPosition : folded.isCollapsed(String(position))
 
   // Séances Test 1RM : blocs Force des séries de la séance, et 1RM déjà validés ici
   const blockIds = useMemo(
@@ -551,7 +557,7 @@ function SessionRunner({ session }: { session: Session }) {
         const targetPercent = targetRpe !== null ? percentOf1RM(nextSet.reps, targetRpe) : null
         const slot = supersets.get(position)
         const nextInSuperset = slot && slot.order < slot.size ? groups[index + 1] : undefined
-        const collapsed = folded.isCollapsed(String(position))
+        const collapsed = isFolded(position)
         const bodyId = `ex-body-${position}`
         const doneHere = group.filter((s) => s.done).length
         const planned = planByExercise.get(`${group[0].exercise_id}#${gripKey(group[0])}`) ?? planByExercise.get(group[0].exercise_id)
@@ -961,19 +967,13 @@ function SetRow({ set, exerciseName, cardio, showTarget, label: shown, before, o
     if (value !== set.reps) onUpdate({ reps: value })
   }
   return (
-    <tr className={[done && 'done', shown.drop && 'drop-row', shown.prep && 'prep-row'].filter(Boolean).join(' ') || undefined}>
+    <>
+    <tr className={[done && 'done', shown.drop && 'drop-row', shown.prep && 'prep-row', onAddDrop && 'has-drop-add'].filter(Boolean).join(' ') || undefined}>
       <th scope="row">
         <span className="set-num">
           {shown.drop ? <span className="drop-label" title="Drop set : enchaîné sans repos, charge réduite"><span aria-hidden="true">↳ </span>Drop</span>
             : shown.prep ? <span className="prep-label"><abbr title={SET_KIND_LABELS[set.set_kind]}>{KIND_SHORT[set.set_kind]}</abbr></span>
             : shown.number}
-          {onAddDrop && (
-            <button type="button" className="drop-add" onClick={onAddDrop}
-              aria-label={`Ajouter un drop set à la série ${shown.number}, ${exerciseName}`}
-              title="Ajouter un drop set">
-              <span aria-hidden="true">+</span>
-            </button>
-          )}
         </span>
         {shown.drop !== null && (set.drop_pct != null || set.drop_kg != null) && (
           <span className="set-target">
@@ -1031,6 +1031,19 @@ function SetRow({ set, exerciseName, cardio, showTarget, label: shown, before, o
         <DeleteButton small label={`Supprimer ${label}`} onClick={onRemove} />
       </td>
     </tr>
+    {/* Le « + » du drop set : toute la largeur de la série, juste sous sa ligne */}
+    {onAddDrop && (
+      <tr className={done ? 'drop-add-row done' : 'drop-add-row'}>
+        <td colSpan={6}>
+          <button type="button" className="drop-add" onClick={onAddDrop}
+            aria-label={`Ajouter un drop set à la série ${shown.number}, ${exerciseName}`}
+            title="Ajouter un drop set">
+            <span aria-hidden="true">+</span>
+          </button>
+        </td>
+      </tr>
+    )}
+    </>
   )
 }
 

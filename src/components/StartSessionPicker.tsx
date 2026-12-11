@@ -7,6 +7,7 @@ import type { Workout } from '../lib/types'
 import { ErrorMessage, Loading } from './Feedback'
 import { Wallet, WalletCard } from './Wallet'
 import { WALLET_SKINS } from '../lib/wallet'
+import { WorkoutPreview } from './WorkoutPreview'
 
 interface StartSessionPickerProps {
   athleteId: string
@@ -91,6 +92,7 @@ export function StartSessionPicker({ athleteId, initial }: StartSessionPickerPro
             <p className="wallet-meta">
               {w.is_bonus ? 'Séance bonus, ' : ''}{w.exerciseCount} exercice{w.exerciseCount > 1 ? 's' : ''}
             </p>
+            <WorkoutPreview items={w.preview} label={`Exercices de ${w.name}`} limit={6} />
             <button type="button" className="wallet-start" onClick={() => setChoice(w)}>Démarrer {w.name}</button>
           </WalletCard>
         ))}

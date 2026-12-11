@@ -30,10 +30,10 @@ interface HubState {
 /**
  * Accueil athlète : la date du jour, puis un menu central en cercle.
  * Au centre, le prochain entraînement (le nom de la séance seul) ;
- * autour, le reste du menu, puis le bouton Mes programmes. Pas de barre de menu sur cet écran.
+ * autour, le reste du menu, puis le bouton Mes séances. Pas de barre de menu sur cet écran.
  */
 export function HomePage() {
-  const { profile, isAutonomous, modes, setMode } = useAuth()
+  const { profile } = useAuth()
   const navigate = useNavigate()
   const userId = profile?.id
   const active = useActiveSession(userId)
@@ -116,20 +116,11 @@ export function HomePage() {
         </nav>
       </div>
 
-      {/* Mes programmes : la page de l'athlète autonome, sinon l'espace coach */}
-      {(isAutonomous || modes.includes('coach')) && (
-        <button
-          type="button"
-          className="home-programs"
-          onClick={() => {
-            if (!isAutonomous) setMode('coach')
-            navigate('/programmes')
-          }}
-        >
-          <Icon name="list" />
-          Mes programmes
-        </button>
-      )}
+      {/* Mes séances : le programme en cours, séance par séance */}
+      <Link to="/mes-seances" className="button home-programs">
+        <Icon name="list" />
+        Mes séances
+      </Link>
 
       <Dialog open={picker !== undefined} onClose={() => setPicker(undefined)} title="Démarrer une séance">
         {picker && userId && <StartSessionPicker key={picker.key} athleteId={userId} initial={picker.initial} />}
