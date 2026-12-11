@@ -50,6 +50,8 @@
 
   /* Légèrement transparent : le verre et le fond transparaissent dans les boutons */
   --degrade: linear-gradient(125deg, rgb(95 176 182 / 0.9) 0%, rgb(14 104 115 / 0.9) 50%, rgb(22 64 72 / 0.9) 100%);
+  /* Forme du halo de l'accueil : étoile à quatre branches, côtés creusés, pointes un peu décalées comme sur le dessin */
+  --halo-forme: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M3 22 C 22 26 30 26 38 20 C 46 14 60 18 70 12 C 82 6 90 -2 97 4 C 96 18 80 30 76 42 C 72 54 76 66 94 86 C 90 94 82 92 74 86 C 62 76 50 72 38 76 C 26 80 16 92 4 98 C -2 90 8 80 18 70 C 26 60 28 46 20 38 C 12 30 4 30 3 22 Z'/%3E%3C/svg%3E");
   --action-verre: rgb(14 104 115 / 0.86);
   --action-verre-fort: rgb(18 84 93 / 0.9);
   --nuit-verre: rgb(26 44 48 / 0.8);
@@ -645,7 +647,7 @@ details > summary {
 }
 .home-programs svg { inline-size: 18px; block-size: 18px; }
 .home-shell .page { padding-block-end: max(2rem, env(safe-area-inset-bottom, 0px)); }
-.home-date { justify-self: stretch; }
+.home-date { justify-self: stretch; position: relative; z-index: 1; }
 .home-date h1 { display: grid; gap: 0.15rem; line-height: 0.95; letter-spacing: -0.06em; }
 .home-weekday { font-size: clamp(3rem, 16vw, 4.75rem); font-weight: 700; text-transform: capitalize; }
 .home-day { display: inline-flex; align-items: center; gap: 0.6rem; font-size: var(--step-2); font-weight: 300; letter-spacing: -0.03em; color: var(--texte-2); }
@@ -658,14 +660,23 @@ details > summary {
   aspect-ratio: 1;
   isolation: isolate;
 }
+/* Le halo : une étoile à quatre branches aux côtés creusés, étirée vers les coins de l'écran
+   (dessin de Youri). La forme est sur ::before (masque), le flou sur le parent pour adoucir ses bords. */
 .orbit-sun {
   position: absolute;
-  inset: 14%;
+  inset: -36% -22%;
   z-index: -1;
-  border-radius: 50%;
-  background: radial-gradient(circle at 42% 40%, var(--aube-3) 0%, var(--aube-2) 30%, var(--aube-1) 58%, transparent 74%);
-  filter: blur(22px);
+  filter: blur(20px);
   opacity: 0.9;
+  pointer-events: none;
+}
+.orbit-sun::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(closest-side, var(--aube-3) 0%, var(--aube-2) 26%, var(--aube-1) 55%, rgb(150 210 212 / 0.5) 85%, rgb(150 210 212 / 0.2) 100%);
+  -webkit-mask: var(--halo-forme) center / 100% 100% no-repeat;
+  mask: var(--halo-forme) center / 100% 100% no-repeat;
 }
 .hub {
   position: absolute;
