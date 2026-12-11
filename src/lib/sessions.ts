@@ -5,7 +5,7 @@ import { loadBlockSteps } from './forceBlocks'
 import { referenceMaxes } from './oneRepMax'
 import { plannedSets } from './setPlan'
 import { cardioTarget, sessionCardioColumns } from './cardio'
-import { groupLastSession, historyBrand, historyKey, prefillWeights, previousSetAt, type LastSessionRow, type PreviousSession } from './lastSession'
+import { groupLastSession, historyBrand, historyKey, maxFor, prefillWeights, previousSetAt, type LastSessionRow, type PreviousSession } from './lastSession'
 import { supersetSlots } from './superset'
 import { dropsOf, expandDrops } from './dropSet'
 
@@ -101,8 +101,10 @@ async function prepareSets(session: Session, workout: Workout, athleteId: string
     // Charges préremplies, modifiables : voir prefillWeight (dernière fois en bodybuilding, RPE en force),
     // un back-off en % part de la charge de sa top set, un échauffement en % de celle de sa série de travail
     // Dernière performance sur la même machine et avec la même prise : même exercice, même marque, même prise
-    const previous = last.get(historyKey(p.exercise_id, historyBrand(exercises.get(p.exercise_id), p.machine_brand), p))
-    const weights = prefillWeights(p.specialty, list, previous, maxes.get(p.exercise_id))
+    const brand = historyBrand(exercises.get(p.exercise_id), p.machine_brand)
+    const previous = last.get(historyKey(p.exercise_id, brand, p))
+    // 1RM de référence : estimé sur la même marque de machine (un 1RM testé vaut pour toutes)
+    const weights = prefillWeights(p.specialty, list, previous, maxFor(maxes, p.exercise_id, brand))
     const common = {
       session_id: session.id,
       exercise_id: p.exercise_id,

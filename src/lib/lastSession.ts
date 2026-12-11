@@ -23,6 +23,18 @@ export function historyBrand(exercise: Partial<Pick<Exercise, 'requires_equipmen
   return chosen || (exercise.brands?.length === 1 ? exercise.brands[0] : null)
 }
 
+/**
+ * 1RM de référence pour un exercice fait sur une marque de machine :
+ * le 1RM testé de l'exercice s'il y en a un, sinon l'estimation sur cette marque seulement
+ * (une chest press Matrix ne donne pas la charge d'une Technogym).
+ * Sans marque : la référence de l'exercice.
+ */
+export function maxFor(maxes: Map<string, ReferenceMax> | undefined, exerciseId: string, brand: string | null | undefined): ReferenceMax | undefined {
+  const any = maxes?.get(exerciseId)
+  if (!brand || any?.source === 'test') return any
+  return maxes?.get(historyKey(exerciseId, brand))
+}
+
 /** Une série faite lors de la dernière séance sur l'exercice */
 export interface PreviousSet {
   set_number: number

@@ -1,6 +1,7 @@
 import { supabase, unwrap } from './supabase'
 import { loadFromRpe, type RpeLoad } from './rpe'
 import type { WorkoutExercise } from './types'
+import { historyKey } from './lastSession'
 
 export interface ReferenceMax {
   kg: number
@@ -15,6 +16,7 @@ const ESTIMATE_WEEKS = 12
 /**
  * 1RM de référence de l'athlète pour chaque exercice : le dernier 1RM testé,
  * sinon le meilleur 1RM estimé sur les 12 dernières semaines.
+ * Les estimations sont aussi rangées par marque de machine (clé historyKey) : voir maxFor.
  */
 export async function referenceMaxes(athleteId: string, exerciseIds?: string[]): Promise<Map<string, ReferenceMax>> {
   const result = new Map<string, ReferenceMax>()
@@ -30,14 +32,17 @@ export async function referenceMaxes(athleteId: string, exerciseIds?: string[]):
   }
 
   const since = new Date(Date.now() - ESTIMATE_WEEKS * 7 * 86_400_000).toISOString()
-  let estimated = supabase.from('exercise_progress').select('exercise_id, estimated_1rm_kg, started_at')
+  let estimated = supabase.from('exercise_progress').select('exercise_id, estimated_1rm_kg, started_at, machine_brand')
     .eq('athlete_id', athleteId).gte('started_at', since).not('estimated_1rm_kg', 'is', null)
   if (exerciseIds) estimated = estimated.in('exercise_id', exerciseIds)
-  for (const row of unwrap(await estimated) as { exercise_id: string; estimated_1rm_kg: number; started_at: string }[]) {
-    const current = result.get(row.exercise_id)
-    if (current?.source === 'test') continue
-    if (!current || Number(row.estimated_1rm_kg) > current.kg) {
-      result.set(row.exercise_id, { kg: Number(row.estimated_1rm_kg), source: 'estimé', date: row.started_at.slice(0, 10) })
+  for (const row of unwrap(await estimated) as { exercise_id: string; estimated_1rm_kg: number; started_at: string; machine_brand: string | null }[]) {
+    const keys = row.machine_brand ? [row.exercise_id, historyKey(row.exercise_id, row.machine_brand)] : [row.exercise_id]
+    for (const key of keys) {
+      const current = result.get(key)
+      if (current?.source === 'test') continue
+      if (!current || Number(row.estimated_1rm_kg) > current.kg) {
+        result.set(key, { kg: Number(row.estimated_1rm_kg), source: 'estimé', date: row.started_at.slice(0, 10) })
+      }
     }
   }
   return result

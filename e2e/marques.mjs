@@ -46,15 +46,15 @@ await one(admin.from('exercises').update({ requires_equipment: true, material: n
 
 // Semaine 1 sur une Matrix (40 kg × 12), semaine 2 sur une Technogym (30 kg × 10)
 const daysAgo = (n) => new Date(Date.now() - n * 86_400_000)
-async function pastSession(date, brand, weight, reps) {
+async function pastSession(date, brand, weight, reps, rpe = null) {
   const end = new Date(date.getTime() + 3_600_000)
   const session = await one(admin.from('sessions').insert({ athlete_id: athleteId, name: 'Jambes', started_at: date.toISOString(), ended_at: end.toISOString() }).select().single())
   await one(admin.from('session_sets').insert([1, 2].map((n) => ({
     session_id: session.id, exercise_id: legCurl, exercise_position: 0, set_number: n, reps, weight_kg: weight,
-    machine_brand: brand, specialty: 'bodybuilding', done: true, completed_at: end.toISOString(),
+    machine_brand: brand, rpe, specialty: 'bodybuilding', done: true, completed_at: end.toISOString(),
   }))))
 }
-await pastSession(daysAgo(14), 'Matrix', 40, 12)
+await pastSession(daysAgo(14), 'Matrix', 40, 12, 8)
 await pastSession(daysAgo(7), 'Technogym', 30, 10)
 
 // Séance programmée : leg curl, Technogym par défaut
@@ -100,7 +100,8 @@ try {
   await athlete.getByLabel('Changer de marque, Leg curl').click()
   await athlete.getByRole('dialog').getByText('Matrix', { exact: true }).click()
   await block.getByText('Matrix · assis ou allongé', { exact: true }).waitFor()
-  await block.getByText(/Dernière fois \(.+\) : 40 × 12 · 40 × 12/).waitFor()
+  await block.getByText(/Dernière fois \(.+\) : 40 × 12 @8 · 40 × 12 @8/).waitFor()
+  assert(true, 'Matrix : charges, répétitions et RPE ressenti de la dernière fois sur Matrix')
   await athlete.waitForFunction(() => document.querySelector('[aria-label="Charge, Leg curl, série 2"]')?.value === '40')
   assert(await athlete.getByLabel('Répétitions, Leg curl, série 2').inputValue() === '12', 'Matrix : 40 kg × 12, la dernière fois sur Matrix')
   await athlete.reload()
