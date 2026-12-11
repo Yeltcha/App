@@ -637,8 +637,12 @@ details > summary {
    prochain entraînement (un disque de verre posé sur un soleil flou)
    ========================================================================== */
 .home { display: grid; justify-items: center; gap: clamp(1.25rem, 5dvh, 2.5rem); padding-block: 0.5rem 1rem; }
-/* Mes programmes : bouton de verre sous le cercle */
+/* Mes séances : bouton de verre sous le cercle */
 .home-programs {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  text-decoration: none;
   min-block-size: 3rem;
   padding-inline: 1.6rem;
   -webkit-backdrop-filter: var(--flou);
@@ -1544,6 +1548,29 @@ button.free-session { inline-size: 100%; min-block-size: 3rem; border-style: das
 }
 .wallet-body { display: grid; gap: 0.9rem; padding: 0.4rem 0.75rem 0; }
 .wallet-meta { font-size: var(--step-0); opacity: 0.85; }
+/* Mes séances : le programme en cours, une carte par séance */
+.my-workout { display: grid; gap: 0.85rem; }
+.my-workout.recommended { border-color: var(--accent-clair); }
+.my-workout-head { display: flex; align-items: center; gap: 0.7rem; }
+.my-workout-head h3 { flex: 1; margin: 0; font-size: var(--step-1); }
+.my-workout-head .badge { flex: none; background: var(--action); color: var(--sur-action); font-weight: 600; }
+.my-workout-index {
+  display: grid; place-items: center; flex: none;
+  inline-size: 2rem; block-size: 2rem;
+  border: 1.5px solid currentColor; border-radius: 999px;
+  color: var(--accent-clair); font-size: 0.85rem; font-weight: 700;
+}
+.my-workout .workout-preview { padding-block-start: 0.7rem; border-block-start: 1px solid rgb(26 44 48 / 0.1); }
+.my-workout-start { justify-self: start; }
+.my-workout-active { align-items: center; margin: 0; }
+/* Aperçu d'une séance : ses exercices et leurs séries en bref */
+.workout-preview { display: grid; gap: 0.3rem; margin: 0; padding: 0; list-style: none; font-size: var(--step--1); }
+.workout-preview li { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; }
+.workout-preview li.superset { padding-inline-start: 0.6rem; }
+.workout-preview-name { min-inline-size: 0; overflow-wrap: anywhere; font-weight: 600; }
+.workout-preview-link { opacity: 0.7; }
+.workout-preview-sets { flex: none; font-variant-numeric: tabular-nums; opacity: 0.8; white-space: nowrap; }
+.workout-preview-more, .workout-preview-empty { margin: 0; opacity: 0.75; font-size: var(--step--1); }
 .wallet-start {
   justify-self: start;
   border: 0;
@@ -1593,20 +1620,30 @@ button.workout-choice.bonus { border-style: dashed; }
 .sets-table tr.drop-row th, .sets-table tr.drop-row td { padding-block-start: 0.15rem; }
 .drop-label { color: var(--accent-clair); font-size: 0.8rem; font-weight: 700; white-space: nowrap; }
 .set-num { display: inline-flex; flex-direction: column; align-items: center; gap: 0.2rem; }
-/* Petit « + » pour enchaîner un drop set sur la série */
+/* « + » pour enchaîner un drop set : une barre fine sur toute la largeur de la série, collée sous sa ligne */
+.sets-table tr.has-drop-add th { border-end-start-radius: 0; }
+.sets-table tr.has-drop-add td:last-child { border-end-end-radius: 0; }
+.sets-table tr.drop-add-row td {
+  padding: 0 0.35rem 0.35rem;
+  border-radius: 0 0 var(--r-champ) var(--r-champ);
+}
+.sets-table tr.drop-add-row td:last-child { border-radius: 0 0 var(--r-champ) var(--r-champ); }
+/* Série faite : la teinte de la ligne couvre aussi l’espace entre la ligne et sa barre « + » */
+.sets-table tr.drop-add-row.done td { box-shadow: 0 -0.35rem 0 rgb(14 104 115 / 0.12); }
 .drop-add {
-  display: inline-grid;
+  display: grid;
   place-items: center;
-  inline-size: 1.6rem;
-  block-size: 1.6rem;
+  inline-size: 100%;
+  block-size: 1.9rem;
   min-block-size: 0;
+  margin-block-start: -0.35rem;
   padding: 0;
-  border: 1px solid rgb(26 44 48 / 0.16);
+  border: 1px dashed rgb(14 104 115 / 0.35);
   border-radius: 999px;
   background: transparent;
   box-shadow: none;
   color: var(--accent-clair);
-  font-size: 1rem;
+  font-size: 1.1rem;
   font-weight: 700;
   line-height: 1;
 }

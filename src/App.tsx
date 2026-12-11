@@ -10,6 +10,7 @@ import { HomePage } from './pages/HomePage'
 
 const ActiveSessionPage = lazy(() => import('./pages/ActiveSessionPage'))
 const HistoryPage = lazy(() => import('./pages/HistoryPage'))
+const MySessionsPage = lazy(() => import('./pages/MySessionsPage'))
 const SessionDetailPage = lazy(() => import('./pages/SessionDetailPage'))
 const StatsPage = lazy(() => import('./pages/StatsPage'))
 const ProfilePage = lazy(() => import('./pages/ProfilePage'))
@@ -157,6 +158,7 @@ export function App() {
             <Routes>
               <Route path="/" element={<HomePage />} />
               <Route path="/seance" element={<ActiveSessionPage />} />
+              <Route path="/mes-seances" element={<MySessionsPage />} />
               <Route path="/historique" element={<HistoryPage />} />
               <Route path="/historique/:id" element={<SessionDetailPage />} />
               <Route path="/stats" element={<StatsPage />} />
