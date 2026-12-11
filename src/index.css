@@ -637,19 +637,28 @@ details > summary {
    prochain entraînement (un disque de verre posé sur un soleil flou)
    ========================================================================== */
 .home { display: grid; justify-items: center; gap: clamp(1.25rem, 5dvh, 2.5rem); padding-block: 0.5rem 1rem; }
-/* Mes séances : bouton de verre sous le cercle */
-.home-programs {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  text-decoration: none;
-  min-block-size: 3rem;
-  padding-inline: 1.6rem;
+/* Ma dernière séance : petite bulle de verre sous le cercle */
+.home-last {
+  display: grid;
+  justify-items: center;
+  gap: 0.05rem;
+  max-inline-size: min(100%, 22rem);
+  padding: 0.45rem 1.2rem 0.5rem;
+  border: 1px solid rgb(255 255 255 / 0.6);
+  border-radius: 1.5rem;
+  background: var(--verre);
   -webkit-backdrop-filter: var(--flou);
   backdrop-filter: var(--flou);
-  font-weight: 600;
+  box-shadow: 0 8px 24px rgb(26 44 48 / 0.08);
+  color: inherit;
+  text-align: center;
+  text-decoration: none;
 }
-.home-programs svg { inline-size: 18px; block-size: 18px; }
+.home-last:hover { background: var(--verre-haut); }
+.home-last-label { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--texte-2); }
+.home-last-line { display: flex; align-items: baseline; gap: 0.5rem; max-inline-size: 100%; font-size: var(--step--1); }
+.home-last-name { min-inline-size: 0; overflow: hidden; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.home-last-facts { flex: none; color: var(--texte-2); font-variant-numeric: tabular-nums; }
 .home-shell .page { padding-block-end: max(2rem, env(safe-area-inset-bottom, 0px)); }
 .home-date { justify-self: stretch; position: relative; z-index: 1; }
 .home-date h1 { display: grid; gap: 0.15rem; line-height: 0.95; letter-spacing: -0.06em; }
@@ -2139,3 +2148,4 @@ dialog:has(.exercise-search) { inline-size: min(36rem, calc(100dvw - 1.5rem)); }
 .drop-plan .drop-fields { margin: 0; padding: 0; border: 0; }
 .drop-line { display: block; color: var(--texte-2); }
 .drop-chip { display: block; padding-inline-start: 0.9rem; font-size: 0.75rem; color: var(--accent-clair); }
+.start-all-sessions { justify-self: start; font-weight: 600; }
