@@ -1,0 +1,48 @@
+name: Supabase
+
+# Applique les migrations et déploie la fonction invite-athlete sur le projet Supabase de production
+# à chaque fusion sur main qui touche le dossier supabase/. Lancement manuel possible depuis l'onglet Actions.
+# Secrets requis (Settings > Secrets and variables > Actions) :
+#   SUPABASE_ACCESS_TOKEN, SUPABASE_DB_PASSWORD, SUPABASE_PROJECT_REF
+# Tant qu'ils ne sont pas renseignés, le workflow ne fait rien.
+
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/migrations/**', 'supabase/functions/**']
+  workflow_dispatch:
+
+concurrency:
+  group: supabase-production
+  cancel-in-progress: false
+
+jobs:
+  deployer:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+    steps:
+      - name: Vérifier les secrets
+        id: secrets
+        run: |
+          if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$SUPABASE_DB_PASSWORD" ] && [ -n "$SUPABASE_PROJECT_REF" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Secrets Supabase absents : rien n'est déployé."
+          fi
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ok == 'true'
+      - uses: supabase/setup-cli@v1
+        if: steps.secrets.outputs.ok == 'true'
+        with:
+          version: latest
+      - name: Appliquer les migrations
+        if: steps.secrets.outputs.ok == 'true'
+        run: |
+          supabase link --project-ref "$SUPABASE_PROJECT_REF"
+          supabase db push
+      - name: Déployer la fonction invite-athlete
+        if: steps.secrets.outputs.ok == 'true'
+        run: supabase functions deploy invite-athlete --project-ref "$SUPABASE_PROJECT_REF"
