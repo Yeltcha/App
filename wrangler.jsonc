@@ -2,7 +2,7 @@
 // Toutes les routes inconnues renvoient index.html : c'est le routeur React qui prend le relais.
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "praug",
+  "name": "app",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
