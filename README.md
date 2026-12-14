@@ -65,7 +65,7 @@ npm run test:e2e:muscles            # plusieurs muscles par exercice : fiche, bi
    ```
 3. Dans le tableau de bord Supabase :
    - **Authentication > Sign In / Providers** : désactive « Allow new users to sign up ».
-   - **Authentication > URL Configuration** : mets l'URL du site (ex. `https://praug.<ton-compte>.workers.dev` ou ton domaine) dans *Site URL* et dans *Redirect URLs*.
+   - **Authentication > URL Configuration** : mets l'URL du site (ex. `https://app.<ton-compte>.workers.dev` ou ton domaine) dans *Site URL* et dans *Redirect URLs*.
    - **Authentication > Users > Add user** : crée ton compte. C'est le premier, il devient administrateur.
    - Pour envoyer de vrais emails d'invitation en volume, configure un SMTP (Authentication > Emails > SMTP Settings).
 4. **Cloudflare Workers** : dans Cloudflare > *Workers & Pages* > *Create* > *Import a repository*, choisis ce dépôt.
