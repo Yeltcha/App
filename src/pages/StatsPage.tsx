@@ -14,6 +14,7 @@ import { Empty, ErrorMessage, Loading } from '../components/Feedback'
 import { FoldSection } from '../components/FoldSection'
 import { useFoldSections } from '../lib/foldSections'
 import { best1RM } from '../lib/rpe'
+import { dropShare } from '../lib/dropSet'
 import { historyKey } from '../lib/lastSession'
 import { gripKey, gripLabel, hasGrip, parseGripKey, type GripChoice } from '../lib/grips'
 
@@ -111,6 +112,11 @@ export default function StatsPage() {
   const avgDuration = average(summaries.map((s) => s.duration_sec))
   const avgRpe = average(summaries.flatMap((s) => (s.rpe ? [Number(s.rpe)] : [])))
   const avgVolume = average(summaries.map((s) => Number(s.volume_kg)))
+  // Part du volume faite en drop sets, sur toutes les séances
+  const volumeShare = dropShare(
+    summaries.reduce((t, s) => t + Number(s.volume_kg), 0),
+    summaries.reduce((t, s) => t + Number(s.drop_volume_kg ?? 0), 0),
+  )
 
   const bestFor = (exerciseId: string) => best1RM(exerciseId, progress, maxes)
   // 1RM de la courbe choisie : celui de sa marque et de sa prise (les 1RM testés n'en ont pas, ils comptent sans marque ni prise)
@@ -120,7 +126,12 @@ export default function StatsPage() {
 
   const points = progress
     .filter((p) => selected && historyKey(p.exercise_id, p.machine_brand, p) === selected.key && p[metric] !== null)
-    .map((p) => ({ date: localDateOf(p.started_at), value: Number(p[metric]) }))
+    .map((p) => ({
+      date: localDateOf(p.started_at),
+      value: Number(p[metric]),
+      // Volume : la part faite en drop sets, tracée à part
+      ...(metric === 'volume_kg' ? { part: Number(p.drop_volume_kg ?? 0) } : {}),
+    }))
   const goal = goals.find((g) => g.exercise_id === selectedId && !g.achieved_at)
   const featured = [...favorites].filter((id) => exerciseMap.has(id))
   /** Choix d'une courbe : l'exercice, et sa marque s'il en a une */
@@ -152,7 +163,10 @@ export default function StatsPage() {
           <div className="kpi"><dt>Séances (30 j)</dt><dd>{last30.length}</dd></div>
           <div className="kpi"><dt>Durée moyenne</dt><dd>{avgDuration === null ? '–' : formatDuration(0, avgDuration * 1000)}</dd></div>
           <div className="kpi"><dt>Intensité moyenne</dt><dd>{avgRpe === null ? '–' : `RPE ${formatNumber(avgRpe)}`}</dd></div>
-          <div className="kpi"><dt>Volume moyen</dt><dd>{avgVolume === null ? '–' : formatKg(avgVolume)}</dd></div>
+          <div className="kpi">
+            <dt>Volume moyen{volumeShare !== null && <span className="kpi-note">dont {volumeShare} % en drop sets</span>}</dt>
+            <dd>{avgVolume === null ? '–' : formatKg(avgVolume)}</dd>
+          </div>
         </dl>
       </FoldSection>
 
@@ -215,6 +229,7 @@ export default function StatsPage() {
               title={METRICS.find((m) => m.value === metric)!.label}
               unit="kg"
               points={points}
+              partLabel={metric === 'volume_kg' ? 'Dont drop sets' : undefined}
               target={goal && metric === 'estimated_1rm_kg' ? { value: Number(goal.target_1rm_kg), label: `Objectif ${formatNumber(Number(goal.target_1rm_kg))} kg` } : undefined}
             />
           </>

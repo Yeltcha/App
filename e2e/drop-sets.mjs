@@ -174,13 +174,25 @@ try {
   const progress = await one(admin.from('exercise_progress').select('*').eq('session_id', session.id).single())
   assert(Number(progress.estimated_1rm_kg) === 53.3, `1RM estimé sur les séries de travail seulement (40 × 10 = 53,3 kg), pas sur le drop 40 × 12 : ${progress.estimated_1rm_kg}`)
   assert(Number(progress.top_weight_kg) === 45, 'charge max : 45 kg (série 3)')
-  const done = await one(admin.from('session_sets').select('reps, weight_kg').eq('session_id', session.id).eq('done', true))
+  const done = await one(admin.from('session_sets').select('reps, weight_kg, set_kind').eq('session_id', session.id).eq('done', true))
   const volume = done.reduce((t, s) => t + s.reps * Number(s.weight_kg), 0)
   assert(Number(progress.volume_kg) === volume, `volume avec les drops : ${volume} kg`)
+  const doneDrops = done.filter((s) => s.set_kind === 'drop')
+  const dropVolume = doneDrops.reduce((t, s) => t + s.reps * Number(s.weight_kg), 0)
+  const workSets = done.length - doneDrops.length
+  assert(Number(progress.drop_volume_kg) === dropVolume, `part des drops dans le volume : ${progress.drop_volume_kg} kg`)
+  const summary = await one(admin.from('session_summaries').select('*').eq('session_id', session.id).single())
+  assert(doneDrops.length > 0 && Number(summary.sets_done) === workSets && Number(summary.drop_sets_done) === doneDrops.length,
+    `${workSets} séries + ${doneDrops.length} drops, pas ${done.length} séries : ${summary.sets_done} + ${summary.drop_sets_done}`)
+  assert(Number(summary.drop_volume_kg) === dropVolume, 'résumé de séance : volume des drops à part')
 
   await page.goto(`${APP}/historique/${session.id}`)
   await page.getByText('1RM estimé : 53,3 kg').waitFor()
   assert(true, 'détail de la séance : 1RM estimé sans les drops')
+  assert(await page.locator('.session-facts .fact', { hasText: 'séries' }).locator('dd').textContent() === String(workSets), 'détail : séries sans les drops')
+  assert(await page.locator('.session-facts .fact', { hasText: 'drop sets' }).locator('dd').textContent() === String(doneDrops.length), 'détail : drop sets à part')
+  await page.getByText(/volume, dont \d+ % en drops/).waitFor()
+  assert(true, 'détail : part des drops dans le volume')
   await shot(page, 'drop-sets-historique')
 
   assert(errors.length === 0, `aucune erreur dans la console${errors.length ? ` : ${errors.join(' | ')}` : ''}`)

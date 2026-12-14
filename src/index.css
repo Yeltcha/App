@@ -76,6 +76,7 @@
   --on-brand: var(--sur-action);
   --line: rgb(26 44 48 / 0.1);
   --series-1: var(--aube-3);
+  --series-2: #c0612b;      /* part d'une courbe (drop sets) : corail, distinct du lagon (≥ 4:1 sur le blanc) */
   --chart-grid: rgb(26 44 48 / 0.08);
   --chart-axis: rgb(26 44 48 / 0.18);
 
@@ -1152,6 +1153,13 @@ progress { inline-size: 100%; accent-color: var(--accent); }
 .chart { margin: 0; display: grid; gap: 0.5rem; }
 .chart figcaption { font-weight: 500; color: var(--texte-2); font-size: var(--step--1); }
 .chart-plot { inline-size: 100%; min-inline-size: 0; }
+.chart-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; font-size: var(--step--1); color: var(--texte-2); }
+.chart-legend li { display: flex; align-items: center; gap: 0.4rem; }
+.chart-key { display: inline-block; inline-size: 1.25rem; block-size: 0; border-top: 2px solid var(--series-1); }
+.chart-key.part { border-top: 2px dashed var(--series-2); }
+.kpi-note { display: block; font-size: 0.75rem; color: var(--series-2); }
+.drop-share, .session-fold-drops { color: var(--series-2); }
+.session-fold-drops { font-size: var(--step--1); font-weight: 500; }
 
 .table-scroll { overflow-x: auto; max-inline-size: 100%; }
 .table-scroll table { inline-size: 100%; border-collapse: collapse; }

@@ -294,6 +294,10 @@ export interface SessionSummary {
   specialties: Specialty[]
   /** Un 1RM a été validé pendant la séance */
   has_1rm_test: boolean
+  /** Drop sets faits ; ils ne comptent pas dans sets_done (une série et ses drops = une série) */
+  drop_sets_done: number
+  /** Part de volume_kg faite en drop sets */
+  drop_volume_kg: number
 }
 
 export interface ExerciseProgress {
@@ -310,6 +314,9 @@ export interface ExerciseProgress {
   /** Prise (null : non précisée) ; l'historique est aussi séparé par prise */
   grip?: Grip | null
   grip_width?: GripWidth | null
+  /** Part de volume_kg et de total_reps faite en drop sets */
+  drop_volume_kg: number
+  drop_reps: number
 }
 
 export interface BodyWeight {

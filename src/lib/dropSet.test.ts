@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dropWeight, planDropSet, setLabels } from './dropSet'
+import { dropShare, dropWeight, dropsLabel, planDropSet, setLabels, setTotals } from './dropSet'
 
 const set = (id: string, set_number: number, extra: Partial<{ set_kind: string; done: boolean; completed_at: string | null; weight_kg: number; reps: number; rest_sec: number }> = {}) => ({
   id, set_number, set_kind: 'normal', weight_kg: 100, reps: 8, rest_sec: 120, done: false, completed_at: null, ...extra,
@@ -91,5 +91,36 @@ describe('drop sets programmés', () => {
     const group = [set('a', 1), { ...set('b', 2, { set_kind: 'drop', weight_kg: 90 }), drop_kg: 10 }]
     const plan = planDropSet(group, group[0])
     expect(plan.drop).toMatchObject({ set_number: 3, weight_kg: 80, drop_kg: 10 })
+  })
+})
+
+describe('setTotals', () => {
+  it('compte une série et ses drops pour une série, et met le volume des drops à part', () => {
+    const totals = setTotals([
+      set('a', 1, { done: true, weight_kg: 40, reps: 10 }),
+      set('b', 2, { done: true, weight_kg: 40, reps: 10 }),
+      set('c', 3, { set_kind: 'drop', done: true, weight_kg: 32.5, reps: 8 }),
+      set('d', 4, { set_kind: 'drop', done: true, weight_kg: 25, reps: 8 }),
+      set('e', 5, { done: false, weight_kg: 40, reps: 10 }),
+    ])
+    expect(totals).toEqual({ sets: 2, drops: 2, volumeKg: 1260, dropVolumeKg: 460 })
+  })
+  it('ignore les séries non faites', () => {
+    expect(setTotals([set('a', 1, { set_kind: 'drop' })])).toEqual({ sets: 0, drops: 0, volumeKg: 0, dropVolumeKg: 0 })
+  })
+})
+
+describe('dropShare', () => {
+  it('donne la part des drops en % arrondi', () => {
+    expect(dropShare(1260, 460)).toBe(37)
+    expect(dropShare('1000.00', '2.00')).toBe(1)
+  })
+  it('renvoie null sans drops ni volume', () => {
+    expect(dropShare(1000, 0)).toBeNull()
+    expect(dropShare(0, 0)).toBeNull()
+  })
+  it('accorde « drop »', () => {
+    expect(dropsLabel(1)).toBe('1 drop')
+    expect(dropsLabel(3)).toBe('3 drops')
   })
 })

@@ -2,11 +2,24 @@ import { Link } from 'react-router'
 import type { SessionSummary } from '../lib/types'
 import { formatDuration, formatLongDate, formatMinutes, formatNumericDate, localDateOf } from '../lib/dates'
 import { formatKg } from '../lib/numbers'
+import { dropShare, dropsLabel } from '../lib/dropSet'
 import { Icon } from './Icon'
 
 interface Props {
   summary: SessionSummary
   detailed?: boolean
+}
+
+/** Volume de la séance, et la part faite en drop sets s'il y en a eu */
+function VolumeFacts({ summary: s }: { summary: SessionSummary }) {
+  if (!(Number(s.volume_kg) > 0)) return null
+  const share = dropShare(s.volume_kg, s.drop_volume_kg)
+  return (
+    <>
+      <span>{formatKg(Number(s.volume_kg))} soulevés</span>
+      {share !== null && <span className="drop-share">dont {formatKg(Number(s.drop_volume_kg))} en drop sets ({share} %)</span>}
+    </>
+  )
 }
 
 /** Une séance terminée, en ligne : nom et date à gauche, durée et séries à droite. */
@@ -22,13 +35,13 @@ export function SessionRow({ summary: s, detailed = false }: Props) {
         </span>
         <span className="fact">
           <b>{s.sets_done}</b>
-          <span>séries</span>
+          <span>séries{Number(s.drop_sets_done) > 0 && <> + {dropsLabel(Number(s.drop_sets_done))}</>}</span>
         </span>
       </span>
       <span className="date">{formatLongDate(localDateOf(s.started_at))}</span>
       {showExtra && (
         <span className="extra">
-          {Number(s.volume_kg) > 0 && <span>{formatKg(Number(s.volume_kg))} soulevés</span>}
+          <VolumeFacts summary={s} />
           {s.rpe && <span>RPE {s.rpe}</span>}
         </span>
       )}
@@ -55,7 +68,7 @@ export function SessionFoldCard({ summary: s, kinds = [], open, onToggle }: Fold
         <span className="name">{s.name}</span>
         <span className="facts">
           <span className="session-fold-figures">
-            <span className="session-fold-sets"><b>{s.sets_done}</b> série{s.sets_done > 1 ? 's' : ''}</span>
+            <span className="session-fold-sets"><b>{s.sets_done}</b> série{s.sets_done > 1 ? 's' : ''}{Number(s.drop_sets_done) > 0 && <span className="session-fold-drops"> + {dropsLabel(Number(s.drop_sets_done))}</span>}</span>
             <span className="session-fold-minutes">{formatMinutes(Date.parse(s.started_at), Date.parse(s.ended_at))}</span>
           </span>
           <span className="session-fold-chevron" aria-hidden="true"><Icon name="chevron" /></span>
@@ -69,7 +82,7 @@ export function SessionFoldCard({ summary: s, kinds = [], open, onToggle }: Fold
           </span>
         )}
         <span className="extra">
-          {Number(s.volume_kg) > 0 && <span>{formatKg(Number(s.volume_kg))} soulevés</span>}
+          <VolumeFacts summary={s} />
           {s.rpe && <span>RPE {s.rpe}</span>}
         </span>
         <Link to={`/historique/${s.session_id}`} className="button session-fold-link"
