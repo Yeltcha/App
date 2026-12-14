@@ -60,7 +60,7 @@ npm run test:e2e:muscles            # plusieurs muscles par exercice : fiche, bi
    ```sh
    npx supabase login
    npx supabase link --project-ref <ref-du-projet>
-   npx supabase db push
+   npx supabase db push --remote
    npx supabase functions deploy invite-athlete
    ```
 3. Dans le tableau de bord Supabase :
