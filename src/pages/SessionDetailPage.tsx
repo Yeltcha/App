@@ -6,7 +6,7 @@ import { byId, useExercises } from '../lib/queries'
 import type { Session, SessionExerciseNote, SessionSet } from '../lib/types'
 import { formatDuration, formatLongDate, localDateOf } from '../lib/dates'
 import { estimate1RM, formatKg, formatNumber } from '../lib/numbers'
-import { dropStepLabel } from '../lib/dropSet'
+import { dropShare, dropStepLabel, dropsLabel, setTotals } from '../lib/dropSet'
 import { formatRpe } from '../lib/rpe'
 import { SET_KIND_LABELS } from '../lib/setPlan'
 import { groupLabel, sessionSupersets, slotLabel } from '../lib/superset'
@@ -43,6 +43,9 @@ export default function SessionDetailPage() {
   const { session, sets, notes } = data.data
 
   const groups = groupByExercise(sets)
+  // Une série et ses drops comptent pour une série ; les drops comptent dans le volume, leur part à côté
+  const totals = setTotals(sets)
+  const share = dropShare(totals.volumeKg, totals.dropVolumeKg)
   const supersets = sessionSupersets(groups.map(([position, g]) => ({ position, group: g[0].superset_group })))
 
   async function remove() {
@@ -62,7 +65,11 @@ export default function SessionDetailPage() {
           {session.ended_at && (
             <div className="fact"><dt>durée</dt><dd>{formatDuration(Date.parse(session.started_at), Date.parse(session.ended_at))}</dd></div>
           )}
-          <div className="fact"><dt>séries</dt><dd>{sets.length}</dd></div>
+          <div className="fact"><dt>séries</dt><dd>{totals.sets}</dd></div>
+          {totals.drops > 0 && <div className="fact"><dt>drop sets</dt><dd>{totals.drops}</dd></div>}
+          {totals.volumeKg > 0 && (
+            <div className="fact"><dt>volume{share !== null ? `, dont ${share} % en drops` : ''}</dt><dd>{formatKg(totals.volumeKg)}</dd></div>
+          )}
           {session.rpe && <div className="fact"><dt>RPE</dt><dd>{session.rpe}/10</dd></div>}
         </dl>
         {session.notes && <p className="notes">{session.notes}</p>}
@@ -76,6 +83,7 @@ export default function SessionDetailPage() {
         const sameTempo = group.every((s) => s.tempo === group[0].tempo)
         const tempo = sameTempo ? group[0].tempo : null
         // Les drop sets (charge allégée, enchaînés sans repos) ne comptent pas pour le 1RM estimé
+        const exTotals = setTotals(group)
         const best = group[0].specialty === 'cardio' ? 0 : Math.max(0, ...group.filter((s) => s.set_kind !== 'drop').map((s) => estimate1RM(Number(s.weight_kg), s.reps) ?? 0))
         return (
           <section key={pos} className="card" aria-labelledby={`d-${pos}`}>
@@ -97,7 +105,13 @@ export default function SessionDetailPage() {
                 </li>
               ))}
             </ol>
-            {best > 0 && <p className="small muted">1RM estimé : {formatKg(best)}</p>}
+            {(best > 0 || exTotals.drops > 0) && (
+              <p className="small muted">
+                {best > 0 && <>1RM estimé : {formatKg(best)}</>}
+                {best > 0 && exTotals.drops > 0 && ' · '}
+                {exTotals.drops > 0 && <>{dropsLabel(exTotals.drops)} : {formatKg(exTotals.dropVolumeKg)} sur {formatKg(exTotals.volumeKg)} de volume</>}
+              </p>
+            )}
             {notes.get(pos) && <p className="exercise-comment"><span className="visually-hidden">Commentaire : </span>{notes.get(pos)}</p>}
           </section>
         )

@@ -263,3 +263,54 @@ export function withDropChains<T extends DropChainSet>(group: T[], updates: { id
   }
   return out
 }
+
+/* ------------------------------------------------------------------ */
+/* Drop sets dans le volume et les statistiques                        */
+/* ------------------------------------------------------------------ */
+
+interface CountedSet {
+  set_kind: string
+  done: boolean
+  weight_kg: number | string
+  reps: number
+}
+
+/** Séries faites d'une séance, les drops à part */
+export interface SetTotals {
+  /** Séries faites hors drops : une série et ses drops comptent pour une */
+  sets: number
+  /** Drops faits */
+  drops: number
+  /** Volume total (charge × reps), drops compris */
+  volumeKg: number
+  /** Part du volume faite en drops */
+  dropVolumeKg: number
+}
+
+/** Comptes d'une séance, comme la vue session_summaries. */
+export function setTotals(sets: CountedSet[]): SetTotals {
+  const out: SetTotals = { sets: 0, drops: 0, volumeKg: 0, dropVolumeKg: 0 }
+  for (const s of sets) {
+    if (!s.done) continue
+    const volume = Number(s.weight_kg) * s.reps
+    out.volumeKg += volume
+    if (s.set_kind === 'drop') {
+      out.drops += 1
+      out.dropVolumeKg += volume
+    } else {
+      out.sets += 1
+    }
+  }
+  return out
+}
+
+/** Part des drops dans le volume, en % arrondi ; null sans drops ni volume. */
+export function dropShare(volumeKg: number | string, dropVolumeKg: number | string): number | null {
+  const total = Number(volumeKg)
+  const drop = Number(dropVolumeKg)
+  if (!(total > 0) || !(drop > 0)) return null
+  return Math.max(1, Math.round((drop / total) * 100))
+}
+
+/** « 1 drop », « 3 drops » */
+export const dropsLabel = (count: number): string => `${count} drop${count > 1 ? 's' : ''}`
