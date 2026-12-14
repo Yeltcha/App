@@ -11,6 +11,13 @@ on:
     branches: [main]
     paths: ['supabase/migrations/**', 'supabase/functions/**']
   workflow_dispatch:
+    inputs:
+      marquer_appliquees_jusqu_a:
+        description: >-
+          Réparation ponctuelle : version (ex. 20261223000000) jusqu'à laquelle les migrations sont déjà
+          présentes en production sans être inscrites dans l'historique. Laisser vide en temps normal.
+        required: false
+        default: ''
 
 concurrency:
   group: supabase-production
@@ -38,11 +45,21 @@ jobs:
         if: steps.secrets.outputs.ok == 'true'
         with:
           version: 3.2.0
+      - name: Relier le projet
+        if: steps.secrets.outputs.ok == 'true'
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
+      - name: Inscrire dans l'historique les migrations déjà présentes
+        if: steps.secrets.outputs.ok == 'true' && inputs.marquer_appliquees_jusqu_a != ''
+        env:
+          JUSQU_A: ${{ inputs.marquer_appliquees_jusqu_a }}
+        run: |
+          [[ "$JUSQU_A" =~ ^[0-9]{14}$ ]] || { echo "Version invalide : $JUSQU_A"; exit 1; }
+          versions=$(ls supabase/migrations/*.sql | xargs -n1 basename | cut -d_ -f1 | awk -v max="$JUSQU_A" '$1 <= max')
+          echo "Inscrites comme appliquées : $versions"
+          supabase migration repair --status applied $versions --remote --yes
       - name: Appliquer les migrations
         if: steps.secrets.outputs.ok == 'true'
-        run: |
-          supabase link --project-ref "$SUPABASE_PROJECT_REF"
-          supabase db push --remote
+        run: supabase db push --remote --yes
       - name: Déployer la fonction invite-athlete
         if: steps.secrets.outputs.ok == 'true'
-        run: supabase functions deploy invite-athlete --remote
+        run: supabase functions deploy invite-athlete --remote --yes
