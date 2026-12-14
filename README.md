@@ -76,7 +76,7 @@ npm run test:e2e:muscles            # plusieurs muscles par exercice : fiche, bi
    `wrangler.jsonc` sert le dossier `dist` et renvoie les routes inconnues vers `index.html`. `public/_headers` empêche la mise en cache du service worker. Chaque fusion sur `main` redéploie le site ; chaque PR reçoit une adresse de prévisualisation. Pour déployer depuis ton poste : `npx wrangler login` puis `npm run deploy`.
 5. **Migrations automatiques** : ajoute dans GitHub (*Settings > Secrets and variables > Actions*) les secrets `SUPABASE_ACCESS_TOKEN` (supabase.com > Account > Access Tokens), `SUPABASE_DB_PASSWORD` et `SUPABASE_PROJECT_REF`. Le workflow `Supabase` applique alors les migrations et redéploie `invite-athlete` à chaque fusion sur `main` qui touche `supabase/`.
 
-L'ancien hébergement Vercel (`vercel.json`) reste en place le temps de la bascule.
+Adresse de production : https://app.saillardyouri.workers.dev (à mettre dans Supabase > Authentication > URL Configuration, *Site URL* et *Redirect URLs*).
 
 La clé « anon » est publique par conception : la sécurité repose sur les règles RLS de la base. Ne mets jamais la clé `service_role` dans le front.
 

@@ -1,4 +1,4 @@
-# En-têtes HTTP servis par Cloudflare (ignoré par Vercel).
+# En-têtes HTTP servis par Cloudflare Workers.
 # Le service worker doit toujours être revérifié, sinon l'appli installée ne voit pas les mises à jour.
 /sw.js
   Cache-Control: no-cache
