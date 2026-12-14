@@ -1,0 +1,11 @@
+// Hébergement du site sur Cloudflare Workers (fichiers statiques uniquement, pas de code serveur).
+// Toutes les routes inconnues renvoient index.html : c'est le routeur React qui prend le relais.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "praug",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application"
+  }
+}

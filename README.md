@@ -65,10 +65,18 @@ npm run test:e2e:muscles            # plusieurs muscles par exercice : fiche, bi
    ```
 3. Dans le tableau de bord Supabase :
    - **Authentication > Sign In / Providers** : désactive « Allow new users to sign up ».
-   - **Authentication > URL Configuration** : mets l'URL du site (ex. `https://muscu.vercel.app`) dans *Site URL* et dans *Redirect URLs*.
+   - **Authentication > URL Configuration** : mets l'URL du site (ex. `https://praug.<ton-compte>.workers.dev` ou ton domaine) dans *Site URL* et dans *Redirect URLs*.
    - **Authentication > Users > Add user** : crée ton compte. C'est le premier, il devient administrateur.
    - Pour envoyer de vrais emails d'invitation en volume, configure un SMTP (Authentication > Emails > SMTP Settings).
-4. **Vercel** : importe le dépôt GitHub, framework « Vite », et ajoute les variables `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` (Supabase > Project Settings > API). Le fichier `vercel.json` gère les routes de l'application.
+4. **Cloudflare Workers** : dans Cloudflare > *Workers & Pages* > *Create* > *Import a repository*, choisis ce dépôt.
+   - Build command : `npm run build`
+   - Deploy command : `npx wrangler deploy`
+   - Variables de build : `VITE_SUPABASE_URL` et `VITE_SUPABASE_ANON_KEY` (Supabase > Project Settings > API).
+
+   `wrangler.jsonc` sert le dossier `dist` et renvoie les routes inconnues vers `index.html`. `public/_headers` empêche la mise en cache du service worker. Chaque fusion sur `main` redéploie le site ; chaque PR reçoit une adresse de prévisualisation. Pour déployer depuis ton poste : `npx wrangler login` puis `npm run deploy`.
+5. **Migrations automatiques** : ajoute dans GitHub (*Settings > Secrets and variables > Actions*) les secrets `SUPABASE_ACCESS_TOKEN` (supabase.com > Account > Access Tokens), `SUPABASE_DB_PASSWORD` et `SUPABASE_PROJECT_REF`. Le workflow `Supabase` applique alors les migrations et redéploie `invite-athlete` à chaque fusion sur `main` qui touche `supabase/`.
+
+L'ancien hébergement Vercel (`vercel.json`) reste en place le temps de la bascule.
 
 La clé « anon » est publique par conception : la sécurité repose sur les règles RLS de la base. Ne mets jamais la clé `service_role` dans le front.
 
