@@ -37,12 +37,12 @@ jobs:
       - uses: supabase/setup-cli@v1
         if: steps.secrets.outputs.ok == 'true'
         with:
-          version: latest
+          version: 3.2.0
       - name: Appliquer les migrations
         if: steps.secrets.outputs.ok == 'true'
         run: |
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
-          supabase db push
+          supabase db push --remote
       - name: Déployer la fonction invite-athlete
         if: steps.secrets.outputs.ok == 'true'
-        run: supabase functions deploy invite-athlete --project-ref "$SUPABASE_PROJECT_REF"
+        run: supabase functions deploy invite-athlete --remote
